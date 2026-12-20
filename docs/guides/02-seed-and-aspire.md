@@ -77,7 +77,11 @@ services:
 
 ## .NET Aspire
 
-In your AppHost, build DevEcho from its Dockerfile (or use `AddContainer` with an image you pushed), mount the exported file, and set the seed variable. Secrets come from Aspire parameters, so they stay out of the file and out of source control:
+The `DevEcho.Aspire.Hosting` NuGet package adds DevEcho to an Aspire AppHost in one line, seeds it with templates and your exported file, and hands its endpoints to your other resources:
+
+```powershell
+dotnet add package DevEcho.Aspire.Hosting
+```
 
 ```csharp
 var builder = DistributedApplication.CreateBuilder(args);
@@ -85,29 +89,47 @@ var builder = DistributedApplication.CreateBuilder(args);
 // Secrets that the exported file refers to as {{ env.DEVECHO_LOGIN_SECRET }}.
 var loginSecret = builder.AddParameter("devecho-login-secret", secret: true);
 
-var devEcho = builder
-    .AddDockerfile("devecho", "../dev-echo", "DevEcho.Server/Dockerfile")
-    // Or: builder.AddContainer("devecho", "your-registry/devecho", "latest")
-    .WithHttpEndpoint(port: 5080, targetPort: 8080, name: "http")
-    .WithEndpoint(port: 2525, targetPort: 2525, name: "smtp", scheme: "tcp")
-    .WithBindMount("./mocks/flows.json", "/seed/flows.json", isReadOnly: true)
-    .WithEnvironment("DevEcho__SeedFile", "/seed/flows.json")
-    .WithEnvironment("DevEcho__SeedMode", "replace")
-    .WithEnvironment("DEVECHO_LOGIN_SECRET", loginSecret)
-    .WithHttpHealthCheck("/admin/health/ready");
+var devEcho = builder.AddDevEcho()
+    .WithTemplates(DevEchoTemplates.Payments.Stripe.All)   // ready-made mocks
+    .WithFlows("mocks/flows.json")                         // your exported flows
+    .WithEnvironment("DEVECHO_LOGIN_SECRET", loginSecret);
 
-builder.AddProject<Projects.MyApi>("api")
-    .WithEnvironment("Payments__BaseUrl", devEcho.GetEndpoint("http"))
+builder.AddDotnetProject("api", "../MyApi/MyApi.csproj")
+    .WithDevEchoUrl(devEcho, "Payments__BaseUrl")   // http://localhost:<port>
+    .WithDevEchoSmtp(devEcho)                       // Smtp__Host and Smtp__Port: the Inbox
+    .WithDevEchoProxy(devEcho)                      // outgoing calls show on the Traffic page
     .WaitFor(devEcho);
 
 builder.Build().Run();
 ```
 
-Set the parameter in the AppHost's user secrets (`Parameters:devecho-login-secret`). `replace` suits Aspire well: each run starts from the file, and changes you want to keep go back into it with **Export selected**. Without a data volume, each run starts with an empty database anyway, so the file is everything.
+- `AddDevEcho()` runs the `ghcr.io/odickins/devecho` image whose tag matches the package version, waits for `/admin/health/ready`, and links the admin UI from the Aspire dashboard. Ports are picked for you; pass `httpPort: 5080` (and `smtpPort`, `proxyPort`) to fix them.
+- `WithTemplates` takes anything from `DevEchoTemplates`, which lists every template in the **New from template** picker, grouped the same way (`DevEchoTemplates.Email.SendGrid`, `DevEchoTemplates.Payments.All`, `DevEchoTemplates.All`). It's generated from the `seeds/` folder when the package is built.
+- `WithFlows` reads your file (relative to the AppHost project) each time the AppHost starts DevEcho. Templates and files are merged in order; a flow with the same method and path as an earlier one replaces it.
+- The seed runs in `replace` mode, so each start matches the AppHost. Add `WithDataVolume()` to keep history and inbox between runs, and `WithSeedMode(DevEchoSeedMode.Add)` if you'd rather keep flows you edit in the UI.
+- `devEcho.Resource` has every endpoint for your own settings: `BaseUrl`, `UrlFor("/path")`, `AdminUrl`, `SmtpHost`, `SmtpPort`, `ProxyUrl`. `WithReference(devEcho)` gives the usual service discovery variables.
+
+`samples/DevEcho.Sample.AppHost` in the repository is a working example.
 
 The workflow:
 
-1. Run DevEcho, build and test flows in the UI.
+1. Run the AppHost, open DevEcho from the dashboard, build and test flows in the UI.
 2. **Select** the flows, **Export selected**, and save the file as `mocks/flows.json` next to your AppHost.
-3. Set the environment variables the Flows page listed.
-4. Run the AppHost. DevEcho starts with every flow in place.
+3. Add parameters for the environment variables the Flows page listed.
+4. Restart the AppHost. DevEcho starts with every flow in place.
+
+### Without the package
+
+Any AppHost can run the image directly, mount the exported file and set the seed variables:
+
+```csharp
+var devEcho = builder
+    .AddContainer("devecho", "ghcr.io/odickins/devecho", "latest")
+    // Or build it from source: .AddDockerfile("devecho", "../dev-echo", "DevEcho.Server/Dockerfile")
+    .WithHttpEndpoint(port: 5080, targetPort: 8080, name: "http")
+    .WithEndpoint(port: 2525, targetPort: 2525, name: "smtp", scheme: "tcp")
+    .WithBindMount("./mocks/flows.json", "/seed/flows.json", isReadOnly: true)
+    .WithEnvironment("DevEcho__SeedFile", "/seed/flows.json")
+    .WithEnvironment("DevEcho__SeedMode", "replace")
+    .WithHttpHealthCheck("/admin/health/ready");
+```

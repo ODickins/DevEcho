@@ -61,6 +61,7 @@ Images are built for `linux/amd64` and `linux/arm64` and published to `ghcr.io/o
 
 No flow can use a path under the admin path. With `RedirectRootToAdmin` on, `/` redirects to the admin UI and no flow can use `/` either.
 - `DevEcho.Tests`: xUnit integration tests against the real server in memory.
+- `DevEcho.Aspire.Hosting`: the .NET Aspire integration (NuGet package), with its build-time template generator and tests. `samples/` has an example AppHost.
 
 ## Run it from source
 
@@ -137,6 +138,28 @@ Templates use [Scriban](https://github.com/scriban/scriban). Available values:
 **New from template** on the Flows page adds a ready-made mock of a common service: SendGrid, Twilio, Stripe, Auth0, OpenAI, DVLA, postcodes.io and about 60 more. Each one checks auth and required fields and answers with the service's own error bodies, not just a 200. Every template is also a single file in [`seeds/`](seeds), so you can import one by hand. See the "Flow templates" guide (docs/guides/17-flow-templates.md).
 
 > These templates were written by an AI from each service's public docs. They haven't been confirmed as exact, because we don't have access to the real services to check them. Treat them as a close starting point, and tell us (or send a fix) when one differs.
+
+## .NET Aspire
+
+The `DevEcho.Aspire.Hosting` package runs DevEcho from an Aspire AppHost:
+
+```csharp
+var builder = DistributedApplication.CreateBuilder(args);
+
+var devEcho = builder.AddDevEcho()
+    .WithTemplates(DevEchoTemplates.Sms.Twilio, DevEchoTemplates.Email.SendGrid)
+    .WithFlows("mocks/flows.json");
+
+builder.AddDotnetProject("api", "../Shop.Api/Shop.Api.csproj")
+    .WithDevEchoUrl(devEcho, "Twilio__BaseUrl")
+    .WithDevEchoSmtp(devEcho)
+    .WithDevEchoProxy(devEcho)
+    .WaitFor(devEcho);
+
+builder.Build().Run();
+```
+
+`DevEchoTemplates` is generated from `seeds/` when the package builds, so every flow template is a typed property. The mock, SMTP and proxy endpoints are on `devEcho.Resource`. See the [package readme](DevEcho.Aspire.Hosting/README.md) and the "Seed flows and use with Aspire" guide (docs/guides/02-seed-and-aspire.md).
 
 ## Configuration
 
