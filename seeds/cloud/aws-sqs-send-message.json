@@ -1,0 +1,188 @@
+[
+  {
+    "name": "AWS SQS: send a message",
+    "description": "Mocks Amazon SQS SendMessage over the JSON protocol current AWS SDKs use (https://docs.aws.amazon.com/AWSSimpleQueueService/latest/APIReference/API_SendMessage.html). SQS normally answers on \"/\", which we keep for the admin redirect, so set the SDK's ServiceURL to http://<devecho>/aws/sqs. Needs an AWS Signature V4 Authorization header (not checked) and X-Amz-Target AmazonSQS.SendMessage. Checks QueueUrl and MessageBody (256 KB at most) and DelaySeconds (0 to 900), answering SQS's { __type, message } errors. A QueueUrl ending in /missing gets QueueDoesNotExist. A good request gets the message's MD5 and id.",
+    "method": "POST",
+    "pathTemplate": "/aws/sqs",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Missing signature",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(request.headers[\"authorization\"] | string.starts_with \"AWS4-HMAC-SHA256 \") }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": [
+                {
+                  "name": "x-amzn-query-error",
+                  "value": "MissingAuthenticationToken;Sender"
+                }
+              ]
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"__type\": \"com.amazon.coral.service#MissingAuthenticationTokenException\", \"message\": \"Request is missing Authentication Token\" }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Unknown operation",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "header",
+            "key": "X-Amz-Target",
+            "operator": "notEquals",
+            "value": "AmazonSQS.SendMessage",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"__type\": \"com.amazon.coral.service#UnknownOperationException\" }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Invalid message",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; (((j.QueueUrl) == null || (j.QueueUrl) == '')) || (((j.MessageBody) == null || (j.MessageBody) == '')) || (j.MessageBody.size > 262144) || (j.DelaySeconds != null && (j.DelaySeconds < 0 || j.DelaySeconds > 900)) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": [
+                {
+                  "name": "x-amzn-query-error",
+                  "value": "AWS.SimpleQueueService.MissingParameter;Sender"
+                }
+              ]
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if ((j.QueueUrl) == null || (j.QueueUrl) == '')\n    errs = errs | array.add ({ __type: \"com.amazonaws.sqs#MissingParameter\", message: \"The request must contain the parameter QueueUrl.\" })\n  end\n  if ((j.MessageBody) == null || (j.MessageBody) == '')\n    errs = errs | array.add ({ __type: \"com.amazonaws.sqs#MissingParameter\", message: \"The request must contain the parameter MessageBody.\" })\n  end\n  if j.MessageBody.size > 262144\n    errs = errs | array.add ({ __type: \"com.amazonaws.sqs#InvalidParameterValue\", message: \"One or more parameters are invalid. Reason: Message must be shorter than 262144 bytes.\" })\n  end\n  if j.DelaySeconds != null && (j.DelaySeconds < 0 || j.DelaySeconds > 900)\n    errs = errs | array.add ({ __type: \"com.amazonaws.sqs#InvalidParameterValue\", message: \"Value for parameter DelaySeconds is invalid. Reason: DelaySeconds must be >= 0 and <= 900.\" })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Queue does not exist",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "json",
+            "key": "QueueUrl",
+            "operator": "regex",
+            "value": "/missing$",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": [
+                {
+                  "name": "x-amzn-query-error",
+                  "value": "AWS.SimpleQueueService.NonExistentQueue;Sender"
+                }
+              ]
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"__type\": \"com.amazonaws.sqs#QueueDoesNotExist\", \"message\": \"The specified queue does not exist.\" }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": [
+                {
+                  "name": "Content-Type",
+                  "value": "application/x-amz-json-1.0"
+                },
+                {
+                  "name": "x-amzn-RequestId",
+                  "value": "{{ guid }}"
+                }
+              ]
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{\n  \"MD5OfMessageBody\": \"{{ request.json.MessageBody | string.md5 }}\",\n  {{~ if request.json.MessageAttributes ~}}\n  \"MD5OfMessageAttributes\": \"{{ request.json.MessageAttributes | to_json | string.md5 }}\",\n  {{~ end ~}}\n  {{~ if request.json.QueueUrl | string.ends_with \".fifo\" ~}}\n  \"SequenceNumber\": \"1862{{ date.now | date.to_string '%s' }}00000\",\n  {{~ end ~}}\n  \"MessageId\": \"{{ guid }}\"\n}",
+              "contentType": "application/x-amz-json-1.0"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

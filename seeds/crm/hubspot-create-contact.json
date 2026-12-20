@@ -1,0 +1,168 @@
+[
+  {
+    "name": "HubSpot: create a contact",
+    "description": "Mocks HubSpot's CRM create contact API (https://developers.hubspot.com/docs/api-reference/crm-contacts-v3/basic/post-crm-v3-objects-contacts). Point the client's base path (api.hubapi.com) at DevEcho. Needs \"Authorization: Bearer <private app token>\". Checks properties.email, answering 400 VALIDATION_ERROR for a bad address and 409 CONFLICT for an email already created in the last week (contacts are kept in a store), using HubSpot's { status, message, correlationId, category } body.",
+    "method": "POST",
+    "pathTemplate": "/crm/v3/objects/contacts",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Missing token",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(request.headers[\"authorization\"] | string.starts_with \"Bearer \") }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{ { status: 'error', message: \"Authentication credentials not found. This API supports OAuth 2.0 authentication and you can find more details at https://developers.hubspot.com/docs/methods/auth/oauth-overview\", correlationId: guid, category: \"INVALID_AUTHENTICATION\" } | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Invalid contact",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; (j == null || j.properties == null) || (j.properties.email != null && !((regex.match ((j.properties.email) ?? '') `^([^<>]*<)?\\s*[^@\\s<>]+@[^@\\s<>]+\\.[^@\\s<>]+\\s*>?$`).size > 0)) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if j == null || j.properties == null\n    errs = errs | array.add ({ status: 'error', message: \"Invalid input JSON on line 1, column 2: Cannot build SimplePublicObjectInputForCreate, some of required attributes are not set [properties]\", correlationId: guid, category: \"VALIDATION_ERROR\" })\n  end\n  if j.properties.email != null && !((regex.match ((j.properties.email) ?? '') `^([^<>]*<)?\\s*[^@\\s<>]+@[^@\\s<>]+\\.[^@\\s<>]+\\s*>?$`).size > 0)\n    errs = errs | array.add ({ status: 'error', message: 'Property values were not valid: [{\"isValid\":false,\"message\":\"Email address ' + j.properties.email + ' is invalid\",\"error\":\"INVALID_EMAIL\",\"name\":\"email\",\"localizedErrorMessage\":\"Email address ' + j.properties.email + ' is invalid\"}]', correlationId: guid, category: \"VALIDATION_ERROR\" })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Contact exists",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ request.json.properties.email != null && store.hubspot_contacts[request.json.properties.email | string.downcase] != null }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 409,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{ { status: 'error', message: 'Contact already exists. Existing ID: ' + store.hubspot_contacts[request.json.properties.email | string.downcase].id, correlationId: guid, category: \"CONFLICT\" } | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 201,
+              "headers": []
+            }
+          },
+          {
+            "type": "store",
+            "enabled": true,
+            "settings": {
+              "storeName": "hubspot_ids",
+              "scope": "all",
+              "key": "contacts",
+              "forgetAfter": "7.00:00:00",
+              "actions": [
+                {
+                  "action": "increment",
+                  "field": "next",
+                  "value": "1"
+                }
+              ]
+            },
+            "name": "Next contact id"
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ id = 100 + store.hubspot_ids.contacts.next\n    now = date.now | date.to_string \"%FT%T.000Z\"\n    p = request.json.properties\n    props = { createdate: now, hs_object_id: id + \"\", lastmodifieddate: now }\n    for k in (object.keys p); props[k] = p[k]; end ~}}\n{\n  \"id\": \"{{ id }}\",\n  \"properties\": {{ props | to_json }},\n  \"createdAt\": \"{{ now }}\",\n  \"updatedAt\": \"{{ now }}\",\n  \"archived\": false\n}",
+              "contentType": "application/json"
+            }
+          },
+          {
+            "type": "store",
+            "enabled": true,
+            "settings": {
+              "storeName": "hubspot_contacts",
+              "scope": "all",
+              "key": "{{ request.json.properties.email | string.downcase }}",
+              "forgetAfter": "7.00:00:00",
+              "actions": [
+                {
+                  "action": "set",
+                  "field": "id",
+                  "value": "{{ response.json.id }}"
+                }
+              ]
+            },
+            "name": "Remember the email"
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,183 @@
+[
+  {
+    "name": "AWS S3: upload an object (presigned or signed)",
+    "description": "Mocks Amazon S3 PutObject in path style (https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutObject.html), including uploads to presigned URLs. C#: set ServiceURL to DevEcho and ForcePathStyle = true, then call PutObject or GetPreSignedURL. Only answers requests signed with AWS Signature V4 (an Authorization header or X-Amz-Signature in the query), so other PUTs fall through to your other flows; its priority is low for the same reason. Presigned URLs past X-Amz-Date + X-Amz-Expires get 403 AccessDenied \"Request has expired\". Good uploads get 200 with an ETag and the file is kept with Capture upload (bucket \"s3\"), so you can see it in History.",
+    "method": "PUT",
+    "pathTemplate": "/{bucket}/{*key}",
+    "priority": -10,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Presigned URL expired",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "query",
+            "key": "X-Amz-Signature",
+            "operator": "exists",
+            "value": null,
+            "ignoreCase": false
+          },
+          {
+            "source": "query",
+            "key": "X-Amz-Date",
+            "operator": "regex",
+            "value": "^[0-9]{8}T[0-9]{6}Z$",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ d = (request.query['X-Amz-Date'] ?? ''); signed = date.parse ((d | string.slice 0 4) + '-' + (d | string.slice 4 2) + '-' + (d | string.slice 6 2) + 'T' + (d | string.slice 9 2) + ':' + (d | string.slice 11 2) + ':' + (d | string.slice 13 2) + 'Z'); (signed | date.add_seconds ((request.query['X-Amz-Expires'] ?? '0') | string.to_int)) < date.now }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 403,
+              "headers": [
+                {
+                  "name": "x-amz-request-id",
+                  "value": "{{ guid | string.replace '-' '' | string.slice 0 16 | string.upcase }}"
+                }
+              ]
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>AccessDenied</Code><Message>Request has expired</Message><X-Amz-Expires>{{ request.query['X-Amz-Expires'] }}</X-Amz-Expires><Expires>{{ date.now | date.to_string '%FT%TZ' }}</Expires><ServerTime>{{ date.now | date.to_string '%FT%TZ' }}</ServerTime><RequestId>{{ guid | string.replace '-' '' | string.slice 0 16 | string.upcase }}</RequestId><HostId>{{ guid | string.base64_encode }}</HostId></Error>",
+              "contentType": "application/xml"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Presigned URL",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "query",
+            "key": "X-Amz-Signature",
+            "operator": "exists",
+            "value": null,
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": [
+                {
+                  "name": "ETag",
+                  "value": "\"{{ request.body | string.md5 }}\""
+                },
+                {
+                  "name": "x-amz-request-id",
+                  "value": "{{ guid | string.replace '-' '' | string.slice 0 16 | string.upcase }}"
+                },
+                {
+                  "name": "x-amz-server-side-encryption",
+                  "value": "AES256"
+                }
+              ]
+            }
+          },
+          {
+            "type": "capture-upload",
+            "enabled": true,
+            "settings": {
+              "bucket": "s3",
+              "what": "body",
+              "fileName": "{{ request.route.key | string.split '/' | array.last }}",
+              "saveAs": "uploads"
+            },
+            "name": "Keep the uploaded file"
+          }
+        ]
+      },
+      {
+        "name": "Signed request",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "header",
+            "key": "Authorization",
+            "operator": "startsWith",
+            "value": "AWS4-HMAC-SHA256 ",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": [
+                {
+                  "name": "ETag",
+                  "value": "\"{{ request.body | string.md5 }}\""
+                },
+                {
+                  "name": "x-amz-request-id",
+                  "value": "{{ guid | string.replace '-' '' | string.slice 0 16 | string.upcase }}"
+                },
+                {
+                  "name": "x-amz-server-side-encryption",
+                  "value": "AES256"
+                }
+              ]
+            }
+          },
+          {
+            "type": "capture-upload",
+            "enabled": true,
+            "settings": {
+              "bucket": "s3",
+              "what": "body",
+              "fileName": "{{ request.route.key | string.split '/' | array.last }}",
+              "saveAs": "uploads"
+            },
+            "name": "Keep the uploaded file"
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": false,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 403,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>AccessDenied</Code><Message>Access Denied</Message><RequestId>{{ guid | string.replace '-' '' | string.slice 0 16 | string.upcase }}</RequestId><HostId>{{ guid | string.base64_encode }}</HostId></Error>",
+              "contentType": "application/xml"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -1667,5 +1667,440 @@
     "status": 200,
     "contains": "\"Error\":\"2\"",
     "headers": {}
+  },
+  {
+    "template": "cloud/aws-s3-put-object",
+    "kind": "happy",
+    "method": "PUT",
+    "path": "/uploads/reports/2026/q4.csv?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIDEXAMPLE%2F20991220%2Feu-west-2%2Fs3%2Faws4_request&X-Amz-Date=20991220T000000Z&X-Amz-Expires=3600&X-Amz-SignedHeaders=host&X-Amz-Signature=abc123",
+    "status": 200,
+    "contains": "",
+    "headers": {},
+    "body": "id,total\n1,10\n",
+    "contentType": "text/csv"
+  },
+  {
+    "template": "cloud/aws-s3-put-object",
+    "kind": "failure",
+    "method": "PUT",
+    "path": "/uploads/reports/2026/q4.csv?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIDEXAMPLE%2F20200101%2Feu-west-2%2Fs3%2Faws4_request&X-Amz-Date=20200101T000000Z&X-Amz-Expires=3600&X-Amz-SignedHeaders=host&X-Amz-Signature=abc123",
+    "status": 403,
+    "contains": "Request has expired",
+    "headers": {},
+    "body": "id,total\n1,10\n",
+    "contentType": "text/csv"
+  },
+  {
+    "template": "cloud/azure-blob-put",
+    "kind": "happy",
+    "method": "PUT",
+    "path": "/devstoreaccount1/reports/2026/q4.csv?sv=2025-01-05&se=2099-01-01T00%3A00%3A00Z&sr=b&sp=cw&sig=abc",
+    "status": 201,
+    "contains": "",
+    "headers": {
+      "x-ms-blob-type": "BlockBlob",
+      "x-ms-version": "2025-01-05"
+    },
+    "body": "id,total\n1,10\n",
+    "contentType": "text/csv"
+  },
+  {
+    "template": "cloud/azure-blob-put",
+    "kind": "failure",
+    "method": "PUT",
+    "path": "/devstoreaccount1/reports/2026/q4.csv?sv=2025-01-05&sig=abc",
+    "status": 400,
+    "contains": "x-ms-blob-type",
+    "headers": {
+      "x-ms-version": "2025-01-05"
+    },
+    "body": "id,total\n1,10\n",
+    "contentType": "text/csv"
+  },
+  {
+    "template": "cloud/aws-sqs-send-message",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/aws/sqs",
+    "status": 200,
+    "contains": "\"MessageId\"",
+    "headers": {
+      "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261220/eu-west-2/sqs/aws4_request, SignedHeaders=host, Signature=abc",
+      "X-Amz-Target": "AmazonSQS.SendMessage"
+    },
+    "body": "{\"QueueUrl\": \"https://sqs.eu-west-2.amazonaws.com/123456789012/orders\", \"MessageBody\": \"hello\"}",
+    "contentType": "application/x-amz-json-1.0"
+  },
+  {
+    "template": "cloud/aws-sqs-send-message",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/aws/sqs",
+    "status": 400,
+    "contains": "The request must contain the parameter MessageBody.",
+    "headers": {
+      "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261220/eu-west-2/sqs/aws4_request, SignedHeaders=host, Signature=abc",
+      "X-Amz-Target": "AmazonSQS.SendMessage"
+    },
+    "body": "{\"QueueUrl\": \"https://sqs.eu-west-2.amazonaws.com/123456789012/orders\"}",
+    "contentType": "application/x-amz-json-1.0"
+  },
+  {
+    "template": "devtools/github-create-issue",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/repos/acme/widgets/issues",
+    "status": 201,
+    "contains": "\"state\": \"open\"",
+    "headers": {
+      "Authorization": "Bearer ghp_test",
+      "User-Agent": "my-app",
+      "Accept": "application/vnd.github+json"
+    },
+    "json": {
+      "title": "Found a bug",
+      "body": "It breaks",
+      "labels": [
+        "bug"
+      ]
+    }
+  },
+  {
+    "template": "devtools/github-create-issue",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/repos/acme/widgets/issues",
+    "status": 422,
+    "contains": "wasn't supplied",
+    "headers": {
+      "Authorization": "Bearer ghp_test",
+      "User-Agent": "my-app",
+      "Accept": "application/vnd.github+json"
+    },
+    "json": {
+      "body": "It breaks"
+    }
+  },
+  {
+    "template": "devtools/github-create-webhook",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/repos/acme/widgets/hooks",
+    "status": 201,
+    "contains": "\"name\": \"web\"",
+    "headers": {
+      "Authorization": "Bearer ghp_test",
+      "User-Agent": "my-app",
+      "Accept": "application/vnd.github+json"
+    },
+    "json": {
+      "name": "web",
+      "active": true,
+      "events": [
+        "push",
+        "pull_request"
+      ],
+      "config": {
+        "url": "https://example.test/webhook",
+        "content_type": "json",
+        "insecure_ssl": "0"
+      }
+    }
+  },
+  {
+    "template": "devtools/github-create-webhook",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/repos/acme/widgets/hooks",
+    "status": 422,
+    "contains": "Config must contain URL for webhooks",
+    "headers": {
+      "Authorization": "Bearer ghp_test",
+      "User-Agent": "my-app",
+      "Accept": "application/vnd.github+json"
+    },
+    "json": {
+      "name": "web",
+      "config": {
+        "content_type": "json"
+      }
+    }
+  },
+  {
+    "template": "devtools/jira-create-issue",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/rest/api/3/issue",
+    "status": 201,
+    "contains": "\"key\": \"PROJ-",
+    "headers": {
+      "Authorization": "Basic ZGV2QGV4YW1wbGUudGVzdDphcGktdG9rZW4="
+    },
+    "json": {
+      "fields": {
+        "project": {
+          "key": "PROJ"
+        },
+        "summary": "Login fails",
+        "issuetype": {
+          "name": "Bug"
+        }
+      }
+    }
+  },
+  {
+    "template": "devtools/jira-create-issue",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/rest/api/3/issue",
+    "status": 400,
+    "contains": "You must specify a summary of the issue.",
+    "headers": {
+      "Authorization": "Basic ZGV2QGV4YW1wbGUudGVzdDphcGktdG9rZW4="
+    },
+    "json": {
+      "fields": {
+        "project": {
+          "key": "PROJ"
+        },
+        "issuetype": {
+          "name": "Bug"
+        }
+      }
+    }
+  },
+  {
+    "template": "devtools/sentry-envelope",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/api/1/envelope/",
+    "status": 200,
+    "contains": "9ec79c33ec9942ab8353589fcb2e04dc",
+    "headers": {
+      "X-Sentry-Auth": "Sentry sentry_version=7, sentry_client=sentry.dotnet/5.0.0, sentry_key=public"
+    },
+    "body": "{\"event_id\":\"9ec79c33ec9942ab8353589fcb2e04dc\",\"dsn\":\"http://public@localhost/1\",\"sent_at\":\"2026-12-20T08:00:00Z\"}\n{\"type\":\"event\",\"length\":41}\n{\"message\":\"hello\",\"level\":\"error\"}\n",
+    "contentType": "application/x-sentry-envelope"
+  },
+  {
+    "template": "devtools/sentry-envelope",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/api/1/envelope/",
+    "status": 401,
+    "contains": "missing authorization information",
+    "headers": {},
+    "body": "{\"event_id\":\"9ec79c33ec9942ab8353589fcb2e04dc\",\"dsn\":\"http://public@localhost/1\",\"sent_at\":\"2026-12-20T08:00:00Z\"}\n{\"type\":\"event\",\"length\":41}\n{\"message\":\"hello\",\"level\":\"error\"}\n",
+    "contentType": "application/x-sentry-envelope"
+  },
+  {
+    "template": "other/recaptcha-verify",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/recaptcha/api/siteverify",
+    "status": 200,
+    "contains": "\"success\": true",
+    "headers": {},
+    "form": {
+      "secret": "6LeIxAcTAAAAAGG-vFI1TnRWxMZNFuojJ4WifJWe",
+      "response": "token-from-widget"
+    }
+  },
+  {
+    "template": "other/recaptcha-verify",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/recaptcha/api/siteverify",
+    "status": 200,
+    "contains": "invalid-input-response",
+    "headers": {},
+    "form": {
+      "secret": "s",
+      "response": "fail"
+    }
+  },
+  {
+    "template": "other/hcaptcha-verify",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/siteverify",
+    "status": 200,
+    "contains": "\"success\": true",
+    "headers": {},
+    "form": {
+      "secret": "0x0000000000000000000000000000000000000000",
+      "response": "10000000-aaaa-bbbb-cccc-000000000001"
+    }
+  },
+  {
+    "template": "other/hcaptcha-verify",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/siteverify",
+    "status": 200,
+    "contains": "missing-input-secret",
+    "headers": {},
+    "form": {
+      "response": "abc"
+    }
+  },
+  {
+    "template": "other/openweather-current",
+    "kind": "happy",
+    "method": "GET",
+    "path": "/data/2.5/weather?q=London,uk&appid=test&units=metric",
+    "status": 200,
+    "contains": "\"name\": \"London\"",
+    "headers": {}
+  },
+  {
+    "template": "other/openweather-current",
+    "kind": "failure",
+    "method": "GET",
+    "path": "/data/2.5/weather?q=London,uk",
+    "status": 401,
+    "contains": "Invalid API key",
+    "headers": {}
+  },
+  {
+    "template": "other/exchange-rates-latest",
+    "kind": "happy",
+    "method": "GET",
+    "path": "/api/latest.json?app_id=test&base=GBP&symbols=USD,EUR",
+    "status": 200,
+    "contains": "\"base\": \"GBP\"",
+    "headers": {}
+  },
+  {
+    "template": "other/exchange-rates-latest",
+    "kind": "failure",
+    "method": "GET",
+    "path": "/api/latest.json?app_id=test&base=XYZ",
+    "status": 400,
+    "contains": "invalid_base",
+    "headers": {}
+  },
+  {
+    "template": "commerce/shopify-products",
+    "kind": "happy",
+    "method": "GET",
+    "path": "/shopify/admin/api/2025-10/products.json?limit=3",
+    "status": 200,
+    "contains": "\"title\": \"Canvas Tote\"",
+    "headers": {
+      "X-Shopify-Access-Token": "shpat_test"
+    }
+  },
+  {
+    "template": "commerce/shopify-products",
+    "kind": "failure",
+    "method": "GET",
+    "path": "/shopify/admin/api/2025-10/products.json?limit=999",
+    "status": 400,
+    "contains": "Limit must be between 1 and 250",
+    "headers": {
+      "X-Shopify-Access-Token": "shpat_test"
+    }
+  },
+  {
+    "template": "crm/hubspot-create-contact",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/crm/v3/objects/contacts",
+    "status": 201,
+    "contains": "\"archived\": false",
+    "headers": {
+      "Authorization": "Bearer pat-eu1-test"
+    },
+    "json": {
+      "properties": {
+        "email": "first.contact@example.test",
+        "firstname": "Jane",
+        "lastname": "Doe"
+      }
+    }
+  },
+  {
+    "template": "crm/hubspot-create-contact",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/crm/v3/objects/contacts",
+    "status": 400,
+    "contains": "INVALID_EMAIL",
+    "headers": {
+      "Authorization": "Bearer pat-eu1-test"
+    },
+    "json": {
+      "properties": {
+        "email": "not-an-email",
+        "firstname": "Jane"
+      }
+    }
+  },
+  {
+    "template": "crm/salesforce-create-contact",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/services/data/v62.0/sobjects/Contact/",
+    "status": 201,
+    "contains": "\"success\": true",
+    "headers": {
+      "Authorization": "Bearer 00D000000000001!AQ0AQtest"
+    },
+    "json": {
+      "FirstName": "Jane",
+      "LastName": "Doe",
+      "Email": "jane@example.test"
+    }
+  },
+  {
+    "template": "crm/salesforce-create-contact",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/services/data/v62.0/sobjects/Contact/",
+    "status": 400,
+    "contains": "Required fields are missing: [LastName]",
+    "headers": {
+      "Authorization": "Bearer 00D000000000001!AQ0AQtest"
+    },
+    "json": {
+      "FirstName": "Jane"
+    }
+  },
+  {
+    "template": "crm/zendesk-create-ticket",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/api/v2/tickets.json",
+    "status": 201,
+    "contains": "\"status\": \"new\"",
+    "headers": {
+      "Authorization": "Basic YWdlbnRAZXhhbXBsZS50ZXN0L3Rva2VuOmFwaS10b2tlbg=="
+    },
+    "json": {
+      "ticket": {
+        "subject": "My printer is on fire!",
+        "comment": {
+          "body": "The smoke is very colorful."
+        },
+        "priority": "urgent"
+      }
+    }
+  },
+  {
+    "template": "crm/zendesk-create-ticket",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/api/v2/tickets.json",
+    "status": 422,
+    "contains": "Description: cannot be blank",
+    "headers": {
+      "Authorization": "Basic YWdlbnRAZXhhbXBsZS50ZXN0L3Rva2VuOmFwaS10b2tlbg=="
+    },
+    "json": {
+      "ticket": {
+        "subject": "Empty"
+      }
+    }
   }
 ]

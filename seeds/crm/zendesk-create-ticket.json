@@ -1,0 +1,128 @@
+[
+  {
+    "name": "Zendesk: create a ticket",
+    "description": "Mocks Zendesk Support's create ticket API (https://developer.zendesk.com/api-reference/ticketing/tickets/tickets/#create-ticket). Point the subdomain URL at DevEcho. Needs HTTP Basic auth (\"email/token\" and an API token) or a Bearer token. Checks ticket.comment (body or html_body), priority and status values, answering 422 RecordInvalid with Zendesk's details. Ticket ids count up.",
+    "method": "POST",
+    "pathTemplate": "/api/v2/tickets.json",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Not authenticated",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(request.headers.authorization | string.starts_with \"Basic \") && !(request.headers.authorization | string.starts_with \"Bearer \") }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": [
+                {
+                  "name": "WWW-Authenticate",
+                  "value": "Basic realm=\"Web Password\""
+                }
+              ]
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"error\": \"Couldn't authenticate you\" }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Invalid ticket",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; (j == null || j.ticket == null) || (((j.ticket.comment.body) == null || (j.ticket.comment.body) == '') && ((j.ticket.comment.html_body) == null || (j.ticket.comment.html_body) == '')) || (j.ticket.priority != null && !(['urgent','high','normal','low'] | array.contains j.ticket.priority)) || (j.ticket.status != null && !(['new','open','pending','hold','solved','closed'] | array.contains j.ticket.status)) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 422,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if j == null || j.ticket == null\n    errs = errs | array.add ({ error: 'RecordInvalid', description: 'Record validation errors', details: { base: [{ description: 'Ticket: cannot be blank', error: 'BlankValue' }] } })\n  end\n  if ((j.ticket.comment.body) == null || (j.ticket.comment.body) == '') && ((j.ticket.comment.html_body) == null || (j.ticket.comment.html_body) == '')\n    errs = errs | array.add ({ error: 'RecordInvalid', description: 'Record validation errors', details: { base: [{ description: 'Description: cannot be blank', error: 'BlankValue', field_key: 'description' }] } })\n  end\n  if j.ticket.priority != null && !(['urgent','high','normal','low'] | array.contains j.ticket.priority)\n    errs = errs | array.add ({ error: 'RecordInvalid', description: 'Record validation errors', details: { priority: [{ description: 'Priority: is not valid', error: 'InvalidValue' }] } })\n  end\n  if j.ticket.status != null && !(['new','open','pending','hold','solved','closed'] | array.contains j.ticket.status)\n    errs = errs | array.add ({ error: 'RecordInvalid', description: 'Record validation errors', details: { status: [{ description: 'Status: is not valid', error: 'InvalidValue' }] } })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 201,
+              "headers": [
+                {
+                  "name": "Location",
+                  "value": "https://example.zendesk.com/api/v2/tickets/{{ response.json.ticket.id }}.json"
+                }
+              ]
+            }
+          },
+          {
+            "type": "store",
+            "enabled": true,
+            "settings": {
+              "storeName": "zendesk_ids",
+              "scope": "all",
+              "key": "tickets",
+              "forgetAfter": "7.00:00:00",
+              "actions": [
+                {
+                  "action": "increment",
+                  "field": "next",
+                  "value": "1"
+                }
+              ]
+            },
+            "name": "Next ticket id"
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ t = request.json.ticket\n    id = 35435 + store.zendesk_ids.tickets.next\n    now = date.now | date.to_string \"%FT%TZ\"\n    text = t.comment.body ?? (t.comment.html_body | string.replace \"<p>\" \"\" | string.replace \"</p>\" \"\")\n    requester = 20978392 + (t.requester.email ?? \"user\" | string.size) ~}}\n{\n  \"ticket\": {\n    \"url\": \"https://example.zendesk.com/api/v2/tickets/{{ id }}.json\",\n    \"id\": {{ id }},\n    \"external_id\": {{ t.external_id | to_json }},\n    \"via\": { \"channel\": \"api\", \"source\": { \"from\": {}, \"to\": {}, \"rel\": null } },\n    \"created_at\": \"{{ now }}\",\n    \"updated_at\": \"{{ now }}\",\n    \"type\": {{ t.type | to_json }},\n    \"subject\": {{ t.subject ?? (text | string.truncate 60) | to_json }},\n    \"raw_subject\": {{ t.subject ?? (text | string.truncate 60) | to_json }},\n    \"description\": {{ text | to_json }},\n    \"priority\": {{ t.priority | to_json }},\n    \"status\": \"{{ t.status ?? 'new' }}\",\n    \"requester_id\": {{ requester }},\n    \"submitter_id\": {{ requester }},\n    \"assignee_id\": null,\n    \"group_id\": null,\n    \"tags\": {{ t.tags ?? [] | to_json }},\n    \"custom_fields\": {{ t.custom_fields ?? [] | to_json }},\n    \"is_public\": {{ t.comment.public ?? true }},\n    \"brand_id\": 360000000001\n  },\n  \"audit\": {\n    \"id\": {{ 1000000000 + id }},\n    \"ticket_id\": {{ id }},\n    \"created_at\": \"{{ now }}\",\n    \"author_id\": {{ requester }},\n    \"events\": [{ \"id\": {{ 2000000000 + id }}, \"type\": \"Comment\", \"body\": {{ text | to_json }}, \"public\": {{ t.comment.public ?? true }} }]\n  }\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

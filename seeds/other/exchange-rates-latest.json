@@ -1,0 +1,100 @@
+[
+  {
+    "name": "Open Exchange Rates: latest rates",
+    "description": "Mocks Open Exchange Rates' latest.json (https://docs.openexchangerates.org/reference/latest-json). Needs app_id. Takes base (default USD) and symbols (comma separated). Rates are a fixed table of 15 common currencies against USD, converted to the base you ask for, so results are stable for tests. Answers 401 missing_app_id and 400 invalid_base with the API's { error, status, message, description } body.",
+    "method": "GET",
+    "pathTemplate": "/api/latest.json",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Missing app id",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ ((request.query.app_id) == null || (request.query.app_id) == '') }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"error\": true, \"status\": 401, \"message\": \"missing_app_id\", \"description\": \"No App ID provided. Please sign up at https://openexchangerates.org/signup, or contact support@openexchangerates.org.\" }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Invalid base",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ rates = parse_json '{ \"USD\": 1, \"GBP\": 0.7891, \"EUR\": 0.9234, \"JPY\": 151.42, \"CAD\": 1.3712, \"AUD\": 1.5236, \"CHF\": 0.8853, \"CNY\": 7.2361, \"INR\": 83.412, \"NZD\": 1.6677, \"SEK\": 10.6422, \"NOK\": 10.8135, \"DKK\": 6.8864, \"PLN\": 3.9852, \"ZAR\": 18.2114 }'; request.query.base != null && rates[request.query.base | string.upcase] == null }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"error\": true, \"status\": 400, \"message\": \"invalid_base\", \"description\": \"Client requested rates for an unsupported base currency\" }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ rates = parse_json '{ \"USD\": 1, \"GBP\": 0.7891, \"EUR\": 0.9234, \"JPY\": 151.42, \"CAD\": 1.3712, \"AUD\": 1.5236, \"CHF\": 0.8853, \"CNY\": 7.2361, \"INR\": 83.412, \"NZD\": 1.6677, \"SEK\": 10.6422, \"NOK\": 10.8135, \"DKK\": 6.8864, \"PLN\": 3.9852, \"ZAR\": 18.2114 }'\n    base = (request.query.base ?? \"USD\") | string.upcase\n    wanted = request.query.symbols ? (request.query.symbols | string.upcase | string.split \",\") : (object.keys rates)\n    picked = []\n    for code in wanted\n      code = code | string.strip\n      if rates[code] != null; picked = picked | array.add code; end\n    end ~}}\n{\n  \"disclaimer\": \"Usage subject to terms: https://openexchangerates.org/terms\",\n  \"license\": \"https://openexchangerates.org/license\",\n  \"timestamp\": {{ date.now | date.to_string '%s' | string.to_int / 3600 | math.floor | math.times 3600 }},\n  \"base\": \"{{ base }}\",\n  \"rates\": { {{~ for code in picked ~}}\"{{ code }}\": {{ (rates[code] / rates[base]) | math.format \"0.######\" }}{{ if !for.last }}, {{ end }}{{~ end ~}} }\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,163 @@
+[
+  {
+    "name": "OpenWeather: current weather",
+    "description": "Mocks OpenWeather's Current Weather API (https://openweathermap.org/current). Needs appid and one of q, lat and lon, id or zip. Answers 401 for a missing key, 400 \"Nothing to geocode\", and 404 \"city not found\" for q=nowhere, using OpenWeather's { cod, message } body. Other places get repeatable weather; units=metric or imperial converts from Kelvin.",
+    "method": "GET",
+    "pathTemplate": "/data/2.5/weather",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Missing API key",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ ((request.query.appid) == null || (request.query.appid) == '') }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"cod\": 401, \"message\": \"Invalid API key. Please see https://openweathermap.org/faq#error401 for more info.\" }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Nothing to geocode",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ ((request.query.q) == null || (request.query.q) == '') && ((request.query.lat) == null || (request.query.lat) == '') && ((request.query.id) == null || (request.query.id) == '') && ((request.query.zip) == null || (request.query.zip) == '') }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"cod\": \"400\", \"message\": \"Nothing to geocode\" }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "City not found",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "query",
+            "key": "q",
+            "operator": "equals",
+            "value": "nowhere",
+            "ignoreCase": true
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 404,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"cod\": \"404\", \"message\": \"city not found\" }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "fake-data",
+            "enabled": true,
+            "settings": {
+              "locale": "en_GB",
+              "seed": "{{ request.query.q ?? request.query.id ?? request.query.zip ?? (request.query.lat + ',' + request.query.lon) | string.downcase }}",
+              "saveAs": "fake",
+              "shape": "one",
+              "countMode": "fixed",
+              "count": 1,
+              "values": [
+                {
+                  "name": "r1",
+                  "kind": "random.double"
+                },
+                {
+                  "name": "r2",
+                  "kind": "random.double"
+                },
+                {
+                  "name": "r3",
+                  "kind": "random.double"
+                },
+                {
+                  "name": "city",
+                  "kind": "address.city"
+                }
+              ]
+            },
+            "name": "Make the data"
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ w = vars.fake\n    k = 273.15 + 2 + w.r1 * 18\n    units = request.query.units ?? \"standard\"\n    func t(x); if units == \"metric\"; ret (x - 273.15) | math.round 2; else if units == \"imperial\"; ret ((x - 273.15) * 9 / 5 + 32) | math.round 2; else; ret x | math.round 2; end; end\n    conds = [[800, \"Clear\", \"clear sky\", \"01d\"], [801, \"Clouds\", \"few clouds\", \"02d\"], [803, \"Clouds\", \"broken clouds\", \"04d\"], [500, \"Rain\", \"light rain\", \"10d\"], [741, \"Fog\", \"fog\", \"50d\"]]\n    c = conds[w.r2 * 5 | math.floor | object.format \"0\" | string.to_int]\n    name = request.query.q ? (request.query.q | string.split \",\" | array.first) : w.city ~}}\n{\n  \"coord\": { \"lon\": {{ request.query.lon ?? (-0.1257 + w.r3) | math.round 4 }}, \"lat\": {{ request.query.lat ?? (51.5085 + w.r1) | math.round 4 }} },\n  \"weather\": [{ \"id\": {{ c[0] }}, \"main\": \"{{ c[1] }}\", \"description\": \"{{ c[2] }}\", \"icon\": \"{{ c[3] }}\" }],\n  \"base\": \"stations\",\n  \"main\": {\n    \"temp\": {{ t k }},\n    \"feels_like\": {{ t (k - 1.5) }},\n    \"temp_min\": {{ t (k - 1) }},\n    \"temp_max\": {{ t (k + 1) }},\n    \"pressure\": {{ 995 + (w.r3 * 40 | math.floor) }},\n    \"humidity\": {{ 50 + (w.r2 * 45 | math.floor) }},\n    \"sea_level\": {{ 995 + (w.r3 * 40 | math.floor) }},\n    \"grnd_level\": {{ 990 + (w.r3 * 40 | math.floor) }}\n  },\n  \"visibility\": 10000,\n  \"wind\": { \"speed\": {{ w.r1 * 12 | math.round 2 }}, \"deg\": {{ w.r3 * 360 | math.floor }} },\n  \"clouds\": { \"all\": {{ w.r2 * 100 | math.floor }} },\n  \"dt\": {{ date.now | date.to_string '%s' }},\n  \"sys\": { \"type\": 2, \"id\": 2075535, \"country\": \"GB\", \"sunrise\": {{ date.now | date.to_string '%s' | string.to_int | math.minus 20000 }}, \"sunset\": {{ date.now | date.to_string '%s' | string.to_int | math.plus 10000 }} },\n  \"timezone\": 0,\n  \"id\": {{ 2643000 + (w.r1 * 999 | math.floor) }},\n  \"name\": {{ name | to_json }},\n  \"cod\": 200\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

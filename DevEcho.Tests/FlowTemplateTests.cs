@@ -26,7 +26,7 @@ public sealed class FlowTemplateTests(FlowTemplateTests.Host host) : IClassFixtu
     [Fact]
     public void The_library_holds_templates()
     {
-        Assert.True(FlowTemplates.List(TemplatesFolder).Count >= 6, $"No templates found in {TemplatesFolder}.");
+        Assert.True(FlowTemplates.List(TemplatesFolder).Count >= 60, $"No templates found in {TemplatesFolder}.");
     }
 
     [Theory]
@@ -117,6 +117,45 @@ public sealed class FlowTemplateTests(FlowTemplateTests.Host host) : IClassFixtu
         }
 
         return request;
+    }
+
+    /// <summary>
+    /// Templates build bodies by hand from whatever arrives, so junk must give the service's error, never a 500:
+    /// each happy-path request is sent again with an empty JSON object, a JSON array, an empty form, no body and plain
+    /// text, with and without its headers.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(TemplateIds))]
+    public async Task Template_never_fails_on_junk_bodies(string id)
+    {
+        await host.CreateAllAsync();
+        var happy = Cases().First(c => c.Template == id && c.Kind == "happy");
+        var path = happy.Path.Replace("{captured}", "missing", StringComparison.Ordinal);
+        Func<HttpContent?>[] bodies =
+        [
+            () => new StringContent("{}", Encoding.UTF8, "application/json"),
+            () => new StringContent("[]", Encoding.UTF8, "application/json"),
+            () => new FormUrlEncodedContent([]),
+            () => null,
+            () => new StringContent("hello", Encoding.UTF8, "text/plain"),
+        ];
+        foreach (var withHeaders in new[] { true, false })
+        {
+            foreach (var makeBody in bodies)
+            {
+                var content = makeBody();
+                using var request = new HttpRequestMessage(new HttpMethod(happy.Method), path) { Content = content };
+                foreach (var (header, value) in withHeaders ? happy.Headers ?? [] : [])
+                {
+                    request.Headers.TryAddWithoutValidation(header, value);
+                }
+
+                using var response = await host.Client.SendAsync(request, TestContext.Current.CancellationToken);
+                var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+                Assert.True((int)response.StatusCode < 500,
+                    $"{id} answered {(int)response.StatusCode} to {content?.Headers.ContentType?.MediaType ?? "no body"} ({(withHeaders ? "with" : "without")} headers): {body}");
+            }
+        }
     }
 
     [Fact]

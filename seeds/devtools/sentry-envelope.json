@@ -1,0 +1,105 @@
+[
+  {
+    "name": "Sentry: ingest an envelope",
+    "description": "Mocks Sentry's envelope ingestion endpoint (https://develop.sentry.dev/sdk/data-model/envelopes/). Point the SDK's DSN at DevEcho, e.g. http://<public key>@<devecho>/1, and errors and transactions land here (see them in History). Needs the key in X-Sentry-Auth (sentry_key=...) or the sentry_key query value. Answers 400 for an empty or unreadable envelope and 200 with the event id from the envelope header.",
+    "method": "POST",
+    "pathTemplate": "/api/{projectId}/envelope/",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Missing key",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(request.headers['x-sentry-auth'] | string.contains 'sentry_key=') && ((request.query.sentry_key) == null || (request.query.sentry_key) == '') }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"detail\": \"missing authorization information\" }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Empty envelope",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ (request.body ?? '') == '' || (parse_json (request.body | string.split '\\n' | array.first)) == null }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"detail\": \"invalid event envelope\", \"causes\": [\"empty envelope\"] }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": [
+                {
+                  "name": "X-Sentry-Rate-Limits",
+                  "value": ""
+                }
+              ]
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{ \"id\": {{ ((parse_json (request.body | string.split \"\\n\" | array.first)).event_id ?? (guid | string.replace \"-\" \"\")) | to_json }} }",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

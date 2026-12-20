@@ -1,0 +1,176 @@
+[
+  {
+    "name": "GitHub: create an issue",
+    "description": "Mocks GitHub's REST create an issue API (https://docs.github.com/rest/issues/issues#create-an-issue). Point the client at DevEcho instead of api.github.com (Octokit treats any other address as GitHub Enterprise and adds /api/v3, so add that to the flow path if you use it). Needs a User-Agent and \"Authorization: Bearer <token>\" (or \"token <token>\"). Checks title, answering 422 like GitHub. Issue numbers count up per repository.",
+    "method": "POST",
+    "pathTemplate": "/repos/{owner}/{repo}/issues",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Missing User-Agent",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ ((request.headers[\"user-agent\"]) == null || (request.headers[\"user-agent\"]) == '') }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 403,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "text/plain",
+              "body": "Request forbidden by administrative rules. Please make sure your request has a User-Agent header (https://docs.github.com/en/rest/overview/resources-in-the-rest-api#user-agent-required). Check https://developer.github.com for other possible causes."
+            }
+          }
+        ]
+      },
+      {
+        "name": "Requires authentication",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(request.headers.authorization | string.starts_with \"Bearer \") && !(request.headers.authorization | string.starts_with \"token \") }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": [
+                {
+                  "name": "X-GitHub-Request-Id",
+                  "value": "{{ guid | string.upcase | string.slice 0 20 }}"
+                }
+              ]
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{ \"message\": \"Requires authentication\", \"documentation_url\": \"https://docs.github.com/rest/issues/issues#create-an-issue\", \"status\": \"401\" }",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Invalid request",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; (j == null) || (j.title == null || j.title == '') || (j.labels != null && (j.labels | object.typeof) != 'array') }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 422,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if j == null\n    errs = errs | array.add ({ message: \"Problems parsing JSON\", documentation_url: 'https://docs.github.com/rest/issues/issues#create-an-issue', status: '422' })\n  end\n  if j.title == null || j.title == ''\n    errs = errs | array.add ({ message: \"Invalid request.\\n\\n\\\"title\\\" wasn't supplied.\", documentation_url: 'https://docs.github.com/rest/issues/issues#create-an-issue', status: '422' })\n  end\n  if j.labels != null && (j.labels | object.typeof) != 'array'\n    errs = errs | array.add ({ message: \"Invalid request.\n\nFor 'properties/labels', \"\" + (j.labels | to_json) + \"\" is not an array.\", documentation_url: 'https://docs.github.com/rest/issues/issues#create-an-issue', status: '422' })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 201,
+              "headers": [
+                {
+                  "name": "X-GitHub-Api-Version",
+                  "value": "2022-11-28"
+                },
+                {
+                  "name": "X-RateLimit-Limit",
+                  "value": "5000"
+                },
+                {
+                  "name": "X-RateLimit-Remaining",
+                  "value": "4999"
+                },
+                {
+                  "name": "X-GitHub-Request-Id",
+                  "value": "{{ guid | string.upcase | string.slice 0 20 }}"
+                },
+                {
+                  "name": "Location",
+                  "value": "https://api.github.com/repos/{{ request.route.owner }}/{{ request.route.repo }}/issues/{{ store.github_issue_numbers[request.route.owner + '/' + request.route.repo].next }}"
+                }
+              ]
+            }
+          },
+          {
+            "type": "store",
+            "enabled": true,
+            "settings": {
+              "storeName": "github_issue_numbers",
+              "scope": "all",
+              "key": "{{ request.route.owner }}/{{ request.route.repo }}",
+              "forgetAfter": "7.00:00:00",
+              "actions": [
+                {
+                  "action": "increment",
+                  "field": "next",
+                  "value": "1"
+                }
+              ]
+            },
+            "name": "Next issue number"
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ r = request.route\n    n = store.github_issue_numbers[r.owner + \"/\" + r.repo].next\n    api = \"https://api.github.com/repos/\" + r.owner + \"/\" + r.repo\n    now = date.now | date.to_string \"%FT%TZ\"\n    labels = [] \n    for l in (request.json.labels ?? []); labels = labels | array.add { id: 208045946 + for.index, name: ((l | object.typeof) == \"string\" ? l : l.name), color: \"f29513\", default: false, description: null }; end ~}}\n{\n  \"id\": {{ 1000000000 + n }},\n  \"node_id\": \"I_kwDO{{ guid | string.replace '-' '' | string.slice 0 14 }}\",\n  \"url\": \"{{ api }}/issues/{{ n }}\",\n  \"repository_url\": \"{{ api }}\",\n  \"labels_url\": \"{{ api }}/issues/{{ n }}/labels{/name}\",\n  \"comments_url\": \"{{ api }}/issues/{{ n }}/comments\",\n  \"events_url\": \"{{ api }}/issues/{{ n }}/events\",\n  \"html_url\": \"https://github.com/{{ r.owner }}/{{ r.repo }}/issues/{{ n }}\",\n  \"number\": {{ n }},\n  \"state\": \"open\",\n  \"state_reason\": null,\n  \"title\": {{ request.json.title | to_json }},\n  \"body\": {{ request.json.body | to_json }},\n  \"user\": { \"login\": \"octocat\", \"id\": 1, \"node_id\": \"MDQ6VXNlcjE=\", \"avatar_url\": \"https://github.com/images/error/octocat_happy.gif\", \"type\": \"User\", \"site_admin\": false },\n  \"labels\": {{ labels | to_json }},\n  \"assignee\": null,\n  \"assignees\": [],\n  \"milestone\": null,\n  \"locked\": false,\n  \"comments\": 0,\n  \"closed_at\": null,\n  \"created_at\": \"{{ now }}\",\n  \"updated_at\": \"{{ now }}\",\n  \"author_association\": \"OWNER\",\n  \"reactions\": { \"url\": \"{{ api }}/issues/{{ n }}/reactions\", \"total_count\": 0, \"+1\": 0, \"-1\": 0, \"laugh\": 0, \"hooray\": 0, \"confused\": 0, \"heart\": 0, \"rocket\": 0, \"eyes\": 0 }\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

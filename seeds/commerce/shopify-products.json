@@ -1,0 +1,109 @@
+[
+  {
+    "name": "Shopify Admin: list products",
+    "description": "Mocks the Shopify Admin REST API's list products (https://shopify.dev/docs/api/admin-rest/latest/resources/product#get-products). Shopify serves it under /admin/api, which clashes with our admin path, so this template lives under /shopify: point your HTTP client at http://<devecho>/shopify (or run DevEcho with another DevEcho__AdminPath and drop the prefix from the flow path). Needs X-Shopify-Access-Token. Takes limit (1 to 250, default 50). Returns repeatable products.",
+    "method": "GET",
+    "pathTemplate": "/shopify/admin/api/{version}/products.json",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Missing access token",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ ((request.headers[\"x-shopify-access-token\"]) == null || (request.headers[\"x-shopify-access-token\"]) == '') }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"errors\": \"[API] Invalid API key or access token (unrecognized login or wrong password)\" }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Bad limit",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ request.query.limit != null && ((regex.match request.query.limit `^[0-9]+$`).size == 0 || (request.query.limit | string.to_int) < 1 || (request.query.limit | string.to_int) > 250) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"errors\": { \"limit\": \"Limit must be between 1 and 250\" } }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": [
+                {
+                  "name": "X-Shopify-Shop-Api-Call-Limit",
+                  "value": "1/40"
+                },
+                {
+                  "name": "X-Shopify-API-Version",
+                  "value": "{{ request.route.version }}"
+                }
+              ]
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ limit = (request.query.limit ?? \"5\") | string.to_int\n    if limit > 10; limit = 10; end\n    titles = [\"Classic Tee\", \"Hoodie\", \"Canvas Tote\", \"Water Bottle\", \"Beanie\", \"Notebook\", \"Socks\", \"Mug\", \"Cap\", \"Sticker Pack\"] ~}}\n{\n  \"products\": [\n    {{~ for i in 1..limit\n         id = 7000000000000 + i * 1111\n         title = titles[i - 1] ~}}\n    {\n      \"id\": {{ id }},\n      \"title\": \"{{ title }}\",\n      \"body_html\": \"<p>Our {{ title | string.downcase }}.</p>\",\n      \"vendor\": \"DevEcho Store\",\n      \"product_type\": \"Merch\",\n      \"created_at\": \"2026-01-0{{ (i % 9) + 1 }}T10:00:00-05:00\",\n      \"handle\": \"{{ title | string.downcase | string.replace ' ' '-' }}\",\n      \"updated_at\": \"{{ date.now | date.to_string '%FT%T-05:00' }}\",\n      \"published_at\": \"2026-01-0{{ (i % 9) + 1 }}T10:00:00-05:00\",\n      \"status\": \"active\",\n      \"tags\": \"merch\",\n      \"admin_graphql_api_id\": \"gid://shopify/Product/{{ id }}\",\n      \"variants\": [\n        { \"id\": {{ id + 1 }}, \"product_id\": {{ id }}, \"title\": \"Default Title\", \"price\": \"{{ 5 + i * 3 }}.00\", \"sku\": \"SKU-{{ i }}\", \"position\": 1, \"inventory_policy\": \"deny\", \"inventory_quantity\": {{ 10 * i }}, \"admin_graphql_api_id\": \"gid://shopify/ProductVariant/{{ id + 1 }}\" }\n      ],\n      \"options\": [{ \"id\": {{ id + 2 }}, \"product_id\": {{ id }}, \"name\": \"Title\", \"position\": 1, \"values\": [\"Default Title\"] }],\n      \"images\": [],\n      \"image\": null\n    }{{ if !for.last }},{{ end }}\n    {{~ end ~}}\n  ]\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]
