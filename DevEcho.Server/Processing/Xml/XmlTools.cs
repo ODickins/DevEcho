@@ -201,6 +201,10 @@ public static class XmlTools
         return builder.ToString();
     }
 
+    /// <summary>Escapes text for element content only (&amp; &lt; &gt;), so messages keep their quotes readable.</summary>
+    public static string EscapeText(string? text) =>
+        (text ?? string.Empty).Replace("&", "&amp;", StringComparison.Ordinal).Replace("<", "&lt;", StringComparison.Ordinal).Replace(">", "&gt;", StringComparison.Ordinal);
+
     /// <summary>Wraps text in CDATA, splitting any "]]&gt;" so the section can't be closed early.</summary>
     public static string CData(object? value)
     {
