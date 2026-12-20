@@ -1,0 +1,14 @@
+# DevEcho
+
+> A mock HTTP server (plus SMTP inbox) for development environments. It answers any request on any path with "flows" defined in an admin UI or loaded from a JSON seed file, and runs in Docker or as a .NET Aspire resource.
+
+AI agents asked to mock an upstream API or mail server with DevEcho should read the AI guide first: it covers the flow JSON format, the validation rules, the validate endpoint, and .NET Aspire wiring.
+
+## Docs
+
+- [AI guide](docs/AI-GUIDE.md): write flows as seed JSON, validate them, wire DevEcho into Aspire, example prompts
+- [Worked example](docs/examples/aspire-payments-mock): payments and email API mocks, AppHost, consuming API, validation script
+- [Seed flows and use with Aspire](docs/guides/02-seed-and-aspire.md)
+- [Templates (Scriban)](docs/guides/06-scriban.md)
+- [How processors work](docs/guides/07-processors-overview.md)
+- [How we check a flow](docs/guides/15-validation.md)

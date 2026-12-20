@@ -29,6 +29,10 @@ dotnet test DevEcho.slnx
 
 While working on the UI, `npm run dev` in `DevEcho.Web` gives hot reload on http://localhost:5173 and proxies `/api` to the server's admin API.
 
+## With AI coding agents
+
+[docs/AI-GUIDE.md](docs/AI-GUIDE.md) teaches an AI coding agent to write flows as seed JSON, validate them, and wire DevEcho into a .NET Aspire AppHost as a stand-in for upstream APIs and mail servers. It includes a worked example ([docs/examples/aspire-payments-mock](docs/examples/aspire-payments-mock)) and example prompts.
+
 ## How a request is handled
 
 1. **Flows** match on HTTP method (including `QUERY`, or `ANY`) and a path template such as `/api/sms/{provider}/send` or `/files/{**rest}`. Higher priority flows are tried first.
