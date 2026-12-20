@@ -19,6 +19,7 @@ import { BranchCard, newStep } from './BranchCard'
 import { BranchPicker } from './BranchPicker'
 import { TestDialog } from './TestDialog'
 import { DebugDialog } from './DebugDialog'
+import { ExampleRequestCard } from './ExampleRequestCard'
 import { FlowScope } from './helper/HelperScope'
 import { ScribanHelp } from './ScribanHelp'
 import { FieldError } from './FieldError'
@@ -306,7 +307,7 @@ export function FlowEditor({ flow }: { flow?: Flow }) {
                 Discard
               </Button>
             )}
-            <TestDialog flow={draft} flowId={flow?.id} />
+            <TestDialog flow={draft} flowId={flow?.id} onSaveExample={(exampleRequest) => update({ exampleRequest })} />
             <DebugDialog flow={draft} flowId={flow?.id} />
             <Button disabled={!dirty && !!flow} loading={checkingSave || save.isPending} onClick={trySave}>
               {flow ? 'Save flow' : 'Create flow'}
@@ -398,6 +399,9 @@ export function FlowEditor({ flow }: { flow?: Flow }) {
             <FieldError errors={otherFlowErrors.length ? otherFlowErrors : undefined} />
           </Flex>
         </Card>
+
+        <ExampleRequestCard flow={draft} errors={errorsWithin(shown, 'exampleRequest')}
+          onChange={(exampleRequest) => update({ exampleRequest })} />
 
         <Flex direction="column" gap="3">
           <Flex justify="between" align="end" gap="4" wrap="wrap">

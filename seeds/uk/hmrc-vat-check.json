@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Missing token",
+        "name": "Check a VAT number",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,130 +16,31 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ !(request.headers[\"authorization\"] | string.starts_with \"Bearer \") }}",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"Bearer \" }}",
             "ignoreCase": false
-          }
-        ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 401,
-              "headers": []
-            }
           },
-          {
-            "type": "static-body",
-            "enabled": true,
-            "settings": {
-              "contentType": "application/json",
-              "body": "{ \"code\": \"MISSING_CREDENTIALS\", \"message\": \"Authentication information is not provided\" }"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Wrong Accept header",
-        "enabled": true,
-        "isCatchAll": false,
-        "conditions": [
           {
             "source": "header",
             "key": "Accept",
-            "operator": "notEquals",
+            "operator": "equals",
             "value": "application/vnd.hmrc.2.0+json",
             "ignoreCase": false
-          }
-        ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 406,
-              "headers": []
-            }
           },
-          {
-            "type": "static-body",
-            "enabled": true,
-            "settings": {
-              "contentType": "application/json",
-              "body": "{ \"code\": \"ACCEPT_HEADER_INVALID\", \"message\": \"The accept header is missing or invalid\" }"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Invalid VAT number",
-        "enabled": true,
-        "isCatchAll": false,
-        "conditions": [
           {
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ (regex.match request.route.targetVrn `^([0-9]{9}|[0-9]{12})$`).size == 0 }}",
+            "value": "{{ !((regex.match request.route.targetVrn `^([0-9]{9}|[0-9]{12})$`).size == 0) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(((request.route[`targetVrn`] ?? '') | string.starts_with `000`)) }}",
             "ignoreCase": false
           }
         ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 400,
-              "headers": []
-            }
-          },
-          {
-            "type": "static-body",
-            "enabled": true,
-            "settings": {
-              "contentType": "application/json",
-              "body": "{ \"code\": \"INVALID_REQUEST\", \"message\": \"Invalid targetVrn - Vrn parameters should be 9 or 12 digits\" }"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Not registered",
-        "enabled": true,
-        "isCatchAll": false,
-        "conditions": [
-          {
-            "source": "route",
-            "key": "targetVrn",
-            "operator": "startsWith",
-            "value": "000",
-            "ignoreCase": false
-          }
-        ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 404,
-              "headers": []
-            }
-          },
-          {
-            "type": "static-body",
-            "enabled": true,
-            "settings": {
-              "contentType": "application/json",
-              "body": "{ \"code\": \"NOT_FOUND\", \"message\": \"targetVrn does not match a registered company\" }"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Catch-all",
-        "enabled": true,
-        "isCatchAll": true,
-        "conditions": [],
         "processors": [
           {
             "type": "response-setup",
@@ -189,7 +90,164 @@
             }
           }
         ]
+      },
+      {
+        "name": "Wrong Accept header",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "header",
+            "key": "Accept",
+            "operator": "notEquals",
+            "value": "application/vnd.hmrc.2.0+json",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"Bearer \" }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 406,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"code\": \"ACCEPT_HEADER_INVALID\", \"message\": \"The accept header is missing or invalid\" }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Invalid VAT number",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ (regex.match request.route.targetVrn `^([0-9]{9}|[0-9]{12})$`).size == 0 }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"Bearer \" }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"code\": \"INVALID_REQUEST\", \"message\": \"Invalid targetVrn - Vrn parameters should be 9 or 12 digits\" }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Not registered",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "route",
+            "key": "targetVrn",
+            "operator": "startsWith",
+            "value": "000",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"Bearer \" }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 404,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"code\": \"NOT_FOUND\", \"message\": \"targetVrn does not match a registered company\" }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"code\": \"MISSING_CREDENTIALS\", \"message\": \"Authentication information is not provided\" }"
+            }
+          }
+        ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "GET",
+      "path": "/organisations/vat/check-vat-number/lookup/123456789",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer test-token"
+        },
+        {
+          "name": "Accept",
+          "value": "application/vnd.hmrc.2.0+json"
+        }
+      ],
+      "body": null
+    }
   }
 ]

@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Missing API key",
+        "name": "Send a transactional email",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,34 +16,10 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ ((request.headers[\"api-key\"]) == null || (request.headers[\"api-key\"]) == '') }}",
+            "value": "{{ !(((request.headers[\"api-key\"]) == null || (request.headers[\"api-key\"]) == '')) }}",
             "ignoreCase": false
           }
         ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 401,
-              "headers": []
-            }
-          },
-          {
-            "type": "static-body",
-            "enabled": true,
-            "settings": {
-              "contentType": "application/json",
-              "body": "{ \"message\": \"Key not found\", \"code\": \"unauthorized\" }"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Catch-all",
-        "enabled": true,
-        "isCatchAll": true,
-        "conditions": [],
         "processors": [
           {
             "type": "response-setup",
@@ -95,7 +71,47 @@
             }
           }
         ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"message\": \"Key not found\", \"code\": \"unauthorized\" }"
+            }
+          }
+        ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/v3/smtp/email",
+      "query": [],
+      "headers": [
+        {
+          "name": "api-key",
+          "value": "xkeysib-test"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"sender\": {\n    \"email\": \"{{ fake.email }}\"\n  },\n  \"to\": [\n    {\n      \"email\": \"{{ fake.email }}\"\n    }\n  ],\n  \"subject\": \"{{ fake.sentence }}\",\n  \"textContent\": \"{{ fake.sentence }}\"\n}"
+    }
   }
 ]

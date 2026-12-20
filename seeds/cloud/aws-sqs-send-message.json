@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Missing signature",
+        "name": "Send a message",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,7 +16,28 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ !(request.headers[\"authorization\"] | string.starts_with \"AWS4-HMAC-SHA256 \") }}",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"AWS4-HMAC-SHA256 \" }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "header",
+            "key": "X-Amz-Target",
+            "operator": "equals",
+            "value": "AmazonSQS.SendMessage",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; !((((j.QueueUrl) == null || (j.QueueUrl) == '')) || (((j.MessageBody) == null || (j.MessageBody) == '')) || (j.MessageBody.size > 262144) || (j.DelaySeconds != null && (j.DelaySeconds < 0 || j.DelaySeconds > 900))) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !((regex.match (request.json.QueueUrl ?? '') `/missing$`).size > 0) }}",
             "ignoreCase": false
           }
         ],
@@ -25,21 +46,25 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 400,
+              "statusCode": 200,
               "headers": [
                 {
-                  "name": "x-amzn-query-error",
-                  "value": "MissingAuthenticationToken;Sender"
+                  "name": "Content-Type",
+                  "value": "application/x-amz-json-1.0"
+                },
+                {
+                  "name": "x-amzn-RequestId",
+                  "value": "{{ guid }}"
                 }
               ]
             }
           },
           {
-            "type": "static-body",
+            "type": "scriban-body",
             "enabled": true,
             "settings": {
-              "contentType": "application/json",
-              "body": "{ \"__type\": \"com.amazon.coral.service#MissingAuthenticationTokenException\", \"message\": \"Request is missing Authentication Token\" }"
+              "template": "{\n  \"MD5OfMessageBody\": \"{{ request.json.MessageBody | string.md5 }}\",\n  {{~ if request.json.MessageAttributes ~}}\n  \"MD5OfMessageAttributes\": \"{{ request.json.MessageAttributes | to_json | string.md5 }}\",\n  {{~ end ~}}\n  {{~ if request.json.QueueUrl | string.ends_with \".fifo\" ~}}\n  \"SequenceNumber\": \"1862{{ date.now | date.to_string '%s' }}00000\",\n  {{~ end ~}}\n  \"MessageId\": \"{{ guid }}\"\n}",
+              "contentType": "application/x-amz-json-1.0"
             }
           }
         ]
@@ -54,6 +79,13 @@
             "key": "X-Amz-Target",
             "operator": "notEquals",
             "value": "AmazonSQS.SendMessage",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"AWS4-HMAC-SHA256 \" }}",
             "ignoreCase": false
           }
         ],
@@ -86,6 +118,13 @@
             "key": null,
             "operator": "equals",
             "value": "{{ j = request.json; f = request.form; (((j.QueueUrl) == null || (j.QueueUrl) == '')) || (((j.MessageBody) == null || (j.MessageBody) == '')) || (j.MessageBody.size > 262144) || (j.DelaySeconds != null && (j.DelaySeconds < 0 || j.DelaySeconds > 900)) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"AWS4-HMAC-SHA256 \" }}",
             "ignoreCase": false
           }
         ],
@@ -124,6 +163,13 @@
             "operator": "regex",
             "value": "/missing$",
             "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"AWS4-HMAC-SHA256 \" }}",
+            "ignoreCase": false
           }
         ],
         "processors": [
@@ -160,29 +206,45 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 200,
+              "statusCode": 400,
               "headers": [
                 {
-                  "name": "Content-Type",
-                  "value": "application/x-amz-json-1.0"
-                },
-                {
-                  "name": "x-amzn-RequestId",
-                  "value": "{{ guid }}"
+                  "name": "x-amzn-query-error",
+                  "value": "MissingAuthenticationToken;Sender"
                 }
               ]
             }
           },
           {
-            "type": "scriban-body",
+            "type": "static-body",
             "enabled": true,
             "settings": {
-              "template": "{\n  \"MD5OfMessageBody\": \"{{ request.json.MessageBody | string.md5 }}\",\n  {{~ if request.json.MessageAttributes ~}}\n  \"MD5OfMessageAttributes\": \"{{ request.json.MessageAttributes | to_json | string.md5 }}\",\n  {{~ end ~}}\n  {{~ if request.json.QueueUrl | string.ends_with \".fifo\" ~}}\n  \"SequenceNumber\": \"1862{{ date.now | date.to_string '%s' }}00000\",\n  {{~ end ~}}\n  \"MessageId\": \"{{ guid }}\"\n}",
-              "contentType": "application/x-amz-json-1.0"
+              "contentType": "application/json",
+              "body": "{ \"__type\": \"com.amazon.coral.service#MissingAuthenticationTokenException\", \"message\": \"Request is missing Authentication Token\" }"
             }
           }
         ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/aws/sqs",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261220/eu-west-2/sqs/aws4_request, SignedHeaders=host, Signature=abc"
+        },
+        {
+          "name": "X-Amz-Target",
+          "value": "AmazonSQS.SendMessage"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/x-amz-json-1.0"
+        }
+      ],
+      "body": "{\"QueueUrl\": \"https://sqs.eu-west-2.amazonaws.com/123456789012/orders\", \"MessageBody\": \"hello\"}"
+    }
   }
 ]

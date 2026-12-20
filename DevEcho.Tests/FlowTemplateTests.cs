@@ -43,6 +43,37 @@ public sealed partial class FlowTemplateTests(FlowTemplateTests.Host host) : ICl
         Assert.True(result!.Valid, $"{id}: {result.ErrorMessage} {JsonSerializer.Serialize(result.Errors)}");
     }
 
+    [Theory]
+    [MemberData(nameof(TemplateIds))]
+    public async Task Template_example_request_works(string id)
+    {
+        var text = await File.ReadAllTextAsync(Path.Combine(TemplatesFolder, id + ".json"), TestContext.Current.CancellationToken);
+        var flow = Assert.Single(JsonSerializer.Deserialize<List<FlowInput>>(text, Web)!);
+        var example = flow.ExampleRequest;
+        Assert.NotNull(example);
+
+        // Rendered twice: fake data gives a new request each time, and both work.
+        for (var i = 0; i < 2; i++)
+        {
+            var rendered = await host.Client.PostAsJsonAsync("/admin/api/flows/example", example, TestContext.Current.CancellationToken);
+            var renderedText = await rendered.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+            Assert.True(rendered.IsSuccessStatusCode, $"{id}: the example didn't render: {renderedText}");
+            var request = JsonSerializer.Deserialize<TestRequestDto>(renderedText, Web)!;
+            Assert.DoesNotContain("{{", renderedText, StringComparison.Ordinal);
+
+            var test = await host.Client.PostAsJsonAsync("/admin/api/flows/test", new FlowTestInput(flow, request), TestContext.Current.CancellationToken);
+            var result = await test.Content.ReadFromJsonAsync<JsonObject>(TestContext.Current.CancellationToken);
+            var status = result!["statusCode"]!.GetValue<int>();
+            var needsAnId = example.Path!.Contains("ID_FROM_THE_CREATE_CALL", StringComparison.Ordinal);
+            Assert.True(needsAnId ? status < 500 : status < 400,
+                $"{id}: the example got {status} from branch {result["branchName"]}: {result["body"]}");
+            if (!needsAnId)
+            {
+                Assert.Equal(0, result["branchIndex"]!.GetValue<int>()); // The working request is the first branch.
+            }
+        }
+    }
+
     [Fact]
     public void Every_template_has_a_happy_and_a_failure_case()
     {

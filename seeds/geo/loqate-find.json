@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Error",
+        "name": "Address capture find",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,34 +16,10 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ j = request.json; f = request.form; ((regex.match (request.query.Key ?? '') `^[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}$`).size == 0) || (((request.query.Text) == null || (request.query.Text) == '') && ((request.query.Container) == null || (request.query.Container) == '')) }}",
+            "value": "{{ j = request.json; f = request.form; !(((regex.match (request.query.Key ?? '') `^[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}$`).size == 0) || (((request.query.Text) == null || (request.query.Text) == '') && ((request.query.Container) == null || (request.query.Container) == ''))) }}",
             "ignoreCase": false
           }
         ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 200,
-              "headers": []
-            }
-          },
-          {
-            "type": "scriban-body",
-            "enabled": true,
-            "settings": {
-              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if (regex.match (request.query.Key ?? '') `^[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}$`).size == 0\n    errs = errs | array.add ({ Items: [{ Error: \"2\", Description: \"Unknown key\", Cause: \"The key you are using to access the service was not found.\", Resolution: \"Please check that the key is correct. It should be in the form AA11-AA11-AA11-AA11.\" }] })\n  end\n  if ((request.query.Text) == null || (request.query.Text) == '') && ((request.query.Container) == null || (request.query.Container) == '')\n    errs = errs | array.add ({ Items: [{ Error: \"1001\", Description: \"Text or Container Required\", Cause: \"The Text or Container parameters were not supplied.\", Resolution: \"Please check that you have supplied the Text or Container parameters.\" }] })\n  end\n~}}\n{{ errs[0] | to_json }}",
-              "contentType": "application/json"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Catch-all",
-        "enabled": true,
-        "isCatchAll": true,
-        "conditions": [],
         "processors": [
           {
             "type": "response-setup",
@@ -89,7 +65,38 @@
             }
           }
         ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if (regex.match (request.query.Key ?? '') `^[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}$`).size == 0\n    errs = errs | array.add ({ Items: [{ Error: \"2\", Description: \"Unknown key\", Cause: \"The key you are using to access the service was not found.\", Resolution: \"Please check that the key is correct. It should be in the form AA11-AA11-AA11-AA11.\" }] })\n  end\n  if ((request.query.Text) == null || (request.query.Text) == '') && ((request.query.Container) == null || (request.query.Container) == '')\n    errs = errs | array.add ({ Items: [{ Error: \"1001\", Description: \"Text or Container Required\", Cause: \"The Text or Container parameters were not supplied.\", Resolution: \"Please check that you have supplied the Text or Container parameters.\" }] })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "GET",
+      "path": "/Capture/Interactive/Find/v1.10/json3.ws?Key=AA11-AA11-AA11-AA11&Text=10+Downing&Countries=GB",
+      "query": [],
+      "headers": [],
+      "body": null
+    }
   }
 ]

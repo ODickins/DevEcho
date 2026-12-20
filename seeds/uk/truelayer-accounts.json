@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Missing token",
+        "name": "List bank accounts",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,34 +16,10 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ !(request.headers[\"authorization\"] | string.starts_with \"Bearer \") }}",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"Bearer \" }}",
             "ignoreCase": false
           }
         ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 401,
-              "headers": []
-            }
-          },
-          {
-            "type": "static-body",
-            "enabled": true,
-            "settings": {
-              "contentType": "application/json",
-              "body": "{ \"error\": \"invalid_token\", \"error_description\": \"Invalid access token.\", \"error_details\": {} }"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Catch-all",
-        "enabled": true,
-        "isCatchAll": true,
-        "conditions": [],
         "processors": [
           {
             "type": "response-setup",
@@ -90,7 +66,43 @@
             }
           }
         ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"error\": \"invalid_token\", \"error_description\": \"Invalid access token.\", \"error_details\": {} }"
+            }
+          }
+        ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "GET",
+      "path": "/data/v1/accounts",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer eyJ.test.token"
+        }
+      ],
+      "body": null
+    }
   }
 ]

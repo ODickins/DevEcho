@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Bad credentials",
+        "name": "Send a message",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,7 +16,14 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ !(request.headers.authorization | string.starts_with \"Basic \") || (request.headers.authorization | string.slice 6 | string.base64_decode | string.split \":\" | array.first) != request.route.auth_id }}",
+            "value": "{{ !(!(request.headers.authorization | string.starts_with \"Basic \") || (request.headers.authorization | string.slice 6 | string.base64_decode | string.split \":\" | array.first) != request.route.auth_id) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; !((j == null) || (((j.src) == null || (j.src) == '') && ((j.powerpack_uuid) == null || (j.powerpack_uuid) == '')) || (((j.dst) == null || (j.dst) == '')) || (((j.text) == null || (j.text) == '') && j.type != 'mms')) }}",
             "ignoreCase": false
           }
         ],
@@ -25,7 +32,7 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 401,
+              "statusCode": 202,
               "headers": []
             }
           },
@@ -33,7 +40,7 @@
             "type": "scriban-body",
             "enabled": true,
             "settings": {
-              "template": "{ \"api_id\": \"{{ guid }}\", \"error\": \"Authentication credentials invalid\" }",
+              "template": "{{~ uuids = []\n    for n in request.json.dst | string.split \"<\"; uuids = uuids | array.add guid; end ~}}\n{\n  \"api_id\": \"{{ guid }}\",\n  \"message\": \"message(s) queued\",\n  \"message_uuid\": {{ uuids | to_json }}\n}",
               "contentType": "application/json"
             }
           }
@@ -49,6 +56,13 @@
             "key": null,
             "operator": "equals",
             "value": "{{ j = request.json; f = request.form; (j == null) || (((j.src) == null || (j.src) == '') && ((j.powerpack_uuid) == null || (j.powerpack_uuid) == '')) || (((j.dst) == null || (j.dst) == '')) || (((j.text) == null || (j.text) == '') && j.type != 'mms') }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(!(request.headers.authorization | string.starts_with \"Basic \") || (request.headers.authorization | string.slice 6 | string.base64_decode | string.split \":\" | array.first) != request.route.auth_id) }}",
             "ignoreCase": false
           }
         ],
@@ -81,7 +95,7 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 202,
+              "statusCode": 401,
               "headers": []
             }
           },
@@ -89,12 +103,28 @@
             "type": "scriban-body",
             "enabled": true,
             "settings": {
-              "template": "{{~ uuids = []\n    for n in request.json.dst | string.split \"<\"; uuids = uuids | array.add guid; end ~}}\n{\n  \"api_id\": \"{{ guid }}\",\n  \"message\": \"message(s) queued\",\n  \"message_uuid\": {{ uuids | to_json }}\n}",
+              "template": "{ \"api_id\": \"{{ guid }}\", \"error\": \"Authentication credentials invalid\" }",
               "contentType": "application/json"
             }
           }
         ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/v1/Account/MAXXXXXXXXXXXXXXXXXX/Message/",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Basic {{ 'MAXXXXXXXXXXXXXXXXXX:token' | string.base64_encode }}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"src\": \"+447700900001\",\n  \"dst\": \"+447700900123<+447700900124\",\n  \"text\": \"{{ fake.sentence }}\"\n}"
+    }
   }
 ]

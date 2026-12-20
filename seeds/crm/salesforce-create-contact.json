@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Invalid session",
+        "name": "Create a Contact",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,7 +16,14 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ !(request.headers[\"authorization\"] | string.starts_with \"Bearer \") }}",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"Bearer \" }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; !((j == null) || (((j.LastName) == null || (j.LastName) == '')) || (j.LastName.size > 80) || (j.Email != null && !((regex.match ((j.Email) ?? '') `^([^<>]*<)?\\s*[^@\\s<>]+@[^@\\s<>]+\\.[^@\\s<>]+\\s*>?$`).size > 0))) }}",
             "ignoreCase": false
           }
         ],
@@ -25,21 +32,21 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 401,
+              "statusCode": 201,
               "headers": [
                 {
-                  "name": "WWW-Authenticate",
-                  "value": "Token"
+                  "name": "Location",
+                  "value": "/services/data/{{ request.route.version }}/sobjects/Contact/{{ response.json.id }}"
                 }
               ]
             }
           },
           {
-            "type": "static-body",
+            "type": "scriban-body",
             "enabled": true,
             "settings": {
-              "contentType": "application/json",
-              "body": "[{ \"message\": \"Session expired or invalid\", \"errorCode\": \"INVALID_SESSION_ID\" }]"
+              "template": "{ \"id\": \"003{{ guid | string.replace '-' '' | string.slice 0 15 | string.upcase }}\", \"success\": true, \"errors\": [] }",
+              "contentType": "application/json"
             }
           }
         ]
@@ -54,6 +61,13 @@
             "key": null,
             "operator": "equals",
             "value": "{{ j = request.json; f = request.form; (j == null) || (((j.LastName) == null || (j.LastName) == '')) || (j.LastName.size > 80) || (j.Email != null && !((regex.match ((j.Email) ?? '') `^([^<>]*<)?\\s*[^@\\s<>]+@[^@\\s<>]+\\.[^@\\s<>]+\\s*>?$`).size > 0)) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"Bearer \" }}",
             "ignoreCase": false
           }
         ],
@@ -86,25 +100,41 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 201,
+              "statusCode": 401,
               "headers": [
                 {
-                  "name": "Location",
-                  "value": "/services/data/{{ request.route.version }}/sobjects/Contact/{{ response.json.id }}"
+                  "name": "WWW-Authenticate",
+                  "value": "Token"
                 }
               ]
             }
           },
           {
-            "type": "scriban-body",
+            "type": "static-body",
             "enabled": true,
             "settings": {
-              "template": "{ \"id\": \"003{{ guid | string.replace '-' '' | string.slice 0 15 | string.upcase }}\", \"success\": true, \"errors\": [] }",
-              "contentType": "application/json"
+              "contentType": "application/json",
+              "body": "[{ \"message\": \"Session expired or invalid\", \"errorCode\": \"INVALID_SESSION_ID\" }]"
             }
           }
         ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/services/data/v62.0/sobjects/Contact/",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer 00D000000000001!AQ0AQtest"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"FirstName\": \"{{ fake.first_name }}\",\n  \"LastName\": \"{{ fake.last_name }}\",\n  \"Email\": \"{{ fake.email }}\"\n}"
+    }
   }
 ]

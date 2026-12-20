@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Missing or unreadable token",
+        "name": "Get user info",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,10 +16,34 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ (regex.match (request.headers.authorization ?? \"\") `^Bearer [A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*$`).size == 0 }}",
+            "value": "{{ !((regex.match (request.headers.authorization ?? \"\") `^Bearer [A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*$`).size == 0) }}",
             "ignoreCase": false
           }
         ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ part = (request.headers.authorization | string.slice 7 | string.split \".\")[1] | string.replace \"-\" \"+\" | string.replace \"_\" \"/\"; part = part + (\"===\" | string.slice 0 ((4 - part.size % 4) % 4)); claims = part | string.base64_decode | parse_json\n    name = claims.name ?? \"Jane Doe\"\n    email = claims.email ?? (claims.sub | string.contains \"@\" ? claims.sub : (claims.sub + \"@example.test\")) ~}}\n{\n  \"sub\": {{ claims.sub | to_json }},\n  \"name\": {{ name | to_json }},\n  \"locale\": \"en-GB\",\n  \"email\": {{ email | to_json }},\n  \"preferred_username\": {{ email | to_json }},\n  \"given_name\": {{ name | string.split \" \" | array.first | to_json }},\n  \"family_name\": {{ name | string.split \" \" | array.last | to_json }},\n  \"zoneinfo\": \"Europe/London\",\n  \"updated_at\": {{ date.now | date.to_string \"%s\" }},\n  \"email_verified\": true\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
         "processors": [
           {
             "type": "response-setup",
@@ -43,31 +67,19 @@
             }
           }
         ]
-      },
-      {
-        "name": "Catch-all",
-        "enabled": true,
-        "isCatchAll": true,
-        "conditions": [],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 200,
-              "headers": []
-            }
-          },
-          {
-            "type": "scriban-body",
-            "enabled": true,
-            "settings": {
-              "template": "{{~ part = (request.headers.authorization | string.slice 7 | string.split \".\")[1] | string.replace \"-\" \"+\" | string.replace \"_\" \"/\"; part = part + (\"===\" | string.slice 0 ((4 - part.size % 4) % 4)); claims = part | string.base64_decode | parse_json\n    name = claims.name ?? \"Jane Doe\"\n    email = claims.email ?? (claims.sub | string.contains \"@\" ? claims.sub : (claims.sub + \"@example.test\")) ~}}\n{\n  \"sub\": {{ claims.sub | to_json }},\n  \"name\": {{ name | to_json }},\n  \"locale\": \"en-GB\",\n  \"email\": {{ email | to_json }},\n  \"preferred_username\": {{ email | to_json }},\n  \"given_name\": {{ name | string.split \" \" | array.first | to_json }},\n  \"family_name\": {{ name | string.split \" \" | array.last | to_json }},\n  \"zoneinfo\": \"Europe/London\",\n  \"updated_at\": {{ date.now | date.to_string \"%s\" }},\n  \"email_verified\": true\n}",
-              "contentType": "application/json"
-            }
-          }
-        ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "GET",
+      "path": "/oauth2/default/v1/userinfo",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiAidXNlci0xMjMiLCAiZW1haWwiOiAiamFuZUBleGFtcGxlLnRlc3QiLCAibmFtZSI6ICJKYW5lIERvZSJ9.sig"
+        }
+      ],
+      "body": null
+    }
   }
 ]

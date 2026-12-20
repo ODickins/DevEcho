@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "No authentication",
+        "name": "Upload a block blob",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,129 +16,24 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ ((request.headers[\"authorization\"]) == null || (request.headers[\"authorization\"]) == '') && ((request.query.sig) == null || (request.query.sig) == '') }}",
+            "value": "{{ !(((request.headers[\"authorization\"]) == null || (request.headers[\"authorization\"]) == '') && ((request.query.sig) == null || (request.query.sig) == '')) }}",
             "ignoreCase": false
-          }
-        ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 401,
-              "headers": [
-                {
-                  "name": "x-ms-request-id",
-                  "value": "{{ guid }}"
-                },
-                {
-                  "name": "x-ms-version",
-                  "value": "{{ request.headers['x-ms-version'] ?? '2025-01-05' }}"
-                },
-                {
-                  "name": "WWW-Authenticate",
-                  "value": "Bearer authorization_uri=https://login.microsoftonline.com/common/oauth2/authorize resource_id=https://storage.azure.com"
-                }
-              ]
-            }
           },
-          {
-            "type": "scriban-body",
-            "enabled": true,
-            "settings": {
-              "template": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<Error><Code>NoAuthenticationInformation</Code><Message>Server failed to authenticate the request. Please refer to the information in the www-authenticate header.\nRequestId:{{ guid }}\nTime:{{ date.now | date.to_string '%FT%T.0000000Z' }}</Message></Error>",
-              "contentType": "application/xml"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Missing blob type",
-        "enabled": true,
-        "isCatchAll": false,
-        "conditions": [
           {
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ ((request.headers[\"x-ms-blob-type\"]) == null || (request.headers[\"x-ms-blob-type\"]) == '') }}",
+            "value": "{{ !(((request.headers[\"x-ms-blob-type\"]) == null || (request.headers[\"x-ms-blob-type\"]) == '')) }}",
             "ignoreCase": false
-          }
-        ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 400,
-              "headers": [
-                {
-                  "name": "x-ms-request-id",
-                  "value": "{{ guid }}"
-                },
-                {
-                  "name": "x-ms-version",
-                  "value": "{{ request.headers['x-ms-version'] ?? '2025-01-05' }}"
-                }
-              ]
-            }
           },
-          {
-            "type": "scriban-body",
-            "enabled": true,
-            "settings": {
-              "template": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<Error><Code>MissingRequiredHeader</Code><Message>An HTTP header that's mandatory for this request is not specified.\nRequestId:{{ guid }}\nTime:{{ date.now | date.to_string '%FT%T.0000000Z' }}</Message><HeaderName>x-ms-blob-type</HeaderName></Error>",
-              "contentType": "application/xml"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Unsupported blob type",
-        "enabled": true,
-        "isCatchAll": false,
-        "conditions": [
           {
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ request.headers['x-ms-blob-type'] != 'BlockBlob' && request.headers['x-ms-blob-type'] != 'AppendBlob' && request.headers['x-ms-blob-type'] != 'PageBlob' }}",
+            "value": "{{ !(request.headers['x-ms-blob-type'] != 'BlockBlob' && request.headers['x-ms-blob-type'] != 'AppendBlob' && request.headers['x-ms-blob-type'] != 'PageBlob') }}",
             "ignoreCase": false
           }
         ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 400,
-              "headers": [
-                {
-                  "name": "x-ms-request-id",
-                  "value": "{{ guid }}"
-                },
-                {
-                  "name": "x-ms-version",
-                  "value": "{{ request.headers['x-ms-version'] ?? '2025-01-05' }}"
-                }
-              ]
-            }
-          },
-          {
-            "type": "scriban-body",
-            "enabled": true,
-            "settings": {
-              "template": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<Error><Code>InvalidHeaderValue</Code><Message>The value for one of the HTTP headers is not in the correct format.\nRequestId:{{ guid }}\nTime:{{ date.now | date.to_string '%FT%T.0000000Z' }}</Message><HeaderName>x-ms-blob-type</HeaderName><HeaderValue>{{ request.headers['x-ms-blob-type'] }}</HeaderValue></Error>",
-              "contentType": "application/xml"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Catch-all",
-        "enabled": true,
-        "isCatchAll": true,
-        "conditions": [],
         "processors": [
           {
             "type": "response-setup",
@@ -185,7 +80,160 @@
             "name": "Keep the uploaded file"
           }
         ]
+      },
+      {
+        "name": "Missing blob type",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ ((request.headers[\"x-ms-blob-type\"]) == null || (request.headers[\"x-ms-blob-type\"]) == '') }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(((request.headers[\"authorization\"]) == null || (request.headers[\"authorization\"]) == '') && ((request.query.sig) == null || (request.query.sig) == '')) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": [
+                {
+                  "name": "x-ms-request-id",
+                  "value": "{{ guid }}"
+                },
+                {
+                  "name": "x-ms-version",
+                  "value": "{{ request.headers['x-ms-version'] ?? '2025-01-05' }}"
+                }
+              ]
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<Error><Code>MissingRequiredHeader</Code><Message>An HTTP header that's mandatory for this request is not specified.\nRequestId:{{ guid }}\nTime:{{ date.now | date.to_string '%FT%T.0000000Z' }}</Message><HeaderName>x-ms-blob-type</HeaderName></Error>",
+              "contentType": "application/xml"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Unsupported blob type",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ request.headers['x-ms-blob-type'] != 'BlockBlob' && request.headers['x-ms-blob-type'] != 'AppendBlob' && request.headers['x-ms-blob-type'] != 'PageBlob' }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(((request.headers[\"authorization\"]) == null || (request.headers[\"authorization\"]) == '') && ((request.query.sig) == null || (request.query.sig) == '')) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": [
+                {
+                  "name": "x-ms-request-id",
+                  "value": "{{ guid }}"
+                },
+                {
+                  "name": "x-ms-version",
+                  "value": "{{ request.headers['x-ms-version'] ?? '2025-01-05' }}"
+                }
+              ]
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<Error><Code>InvalidHeaderValue</Code><Message>The value for one of the HTTP headers is not in the correct format.\nRequestId:{{ guid }}\nTime:{{ date.now | date.to_string '%FT%T.0000000Z' }}</Message><HeaderName>x-ms-blob-type</HeaderName><HeaderValue>{{ request.headers['x-ms-blob-type'] }}</HeaderValue></Error>",
+              "contentType": "application/xml"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": [
+                {
+                  "name": "x-ms-request-id",
+                  "value": "{{ guid }}"
+                },
+                {
+                  "name": "x-ms-version",
+                  "value": "{{ request.headers['x-ms-version'] ?? '2025-01-05' }}"
+                },
+                {
+                  "name": "WWW-Authenticate",
+                  "value": "Bearer authorization_uri=https://login.microsoftonline.com/common/oauth2/authorize resource_id=https://storage.azure.com"
+                }
+              ]
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<Error><Code>NoAuthenticationInformation</Code><Message>Server failed to authenticate the request. Please refer to the information in the www-authenticate header.\nRequestId:{{ guid }}\nTime:{{ date.now | date.to_string '%FT%T.0000000Z' }}</Message></Error>",
+              "contentType": "application/xml"
+            }
+          }
+        ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "PUT",
+      "path": "/devstoreaccount1/reports/2026/q4.csv?sv=2025-01-05&se=2099-01-01T00%3A00%3A00Z&sr=b&sp=cw&sig=abc",
+      "query": [],
+      "headers": [
+        {
+          "name": "x-ms-blob-type",
+          "value": "BlockBlob"
+        },
+        {
+          "name": "x-ms-version",
+          "value": "2025-01-05"
+        },
+        {
+          "name": "Content-Type",
+          "value": "text/csv"
+        }
+      ],
+      "body": "id,total\n1,10\n"
+    }
   }
 ]

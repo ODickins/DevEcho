@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Missing token",
+        "name": "Credit check (Experian-style, generic)",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,66 +16,17 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ !(request.headers[\"authorization\"] | string.starts_with \"Bearer \") }}",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"Bearer \" }}",
             "ignoreCase": false
-          }
-        ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 401,
-              "headers": []
-            }
           },
-          {
-            "type": "static-body",
-            "enabled": true,
-            "settings": {
-              "contentType": "application/json",
-              "body": "{ \"errors\": [{ \"code\": \"UNAUTHORIZED\", \"message\": \"A valid Bearer token is required.\" }] }"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Invalid applicant",
-        "enabled": true,
-        "isCatchAll": false,
-        "conditions": [
           {
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ j = request.json; f = request.form; (((j.forename) == null || (j.forename) == '')) || (((j.surname) == null || (j.surname) == '')) || ((regex.match (j.dateOfBirth ?? '') `^[0-9]{4}-[0-9]{2}-[0-9]{2}$`).size == 0) || ((date.parse j.dateOfBirth) > (date.now | date.add_years (-18))) || (((j.address.postcode) == null || (j.address.postcode) == '')) }}",
+            "value": "{{ j = request.json; f = request.form; !((((j.forename) == null || (j.forename) == '')) || (((j.surname) == null || (j.surname) == '')) || ((regex.match (j.dateOfBirth ?? '') `^[0-9]{4}-[0-9]{2}-[0-9]{2}$`).size == 0) || ((date.parse j.dateOfBirth) > (date.now | date.add_years (-18))) || (((j.address.postcode) == null || (j.address.postcode) == ''))) }}",
             "ignoreCase": false
           }
         ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 400,
-              "headers": []
-            }
-          },
-          {
-            "type": "scriban-body",
-            "enabled": true,
-            "settings": {
-              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if ((j.forename) == null || (j.forename) == '')\n    errs = errs | array.add ({ errors: [{ code: \"MISSING_FIELD\", field: \"forename\", message: \"forename is required\" }] })\n  end\n  if ((j.surname) == null || (j.surname) == '')\n    errs = errs | array.add ({ errors: [{ code: \"MISSING_FIELD\", field: \"surname\", message: \"surname is required\" }] })\n  end\n  if (regex.match (j.dateOfBirth ?? '') `^[0-9]{4}-[0-9]{2}-[0-9]{2}$`).size == 0\n    errs = errs | array.add ({ errors: [{ code: \"INVALID_FIELD\", field: \"dateOfBirth\", message: \"dateOfBirth must be a date in the format YYYY-MM-DD\" }] })\n  end\n  if (date.parse j.dateOfBirth) > (date.now | date.add_years (-18))\n    errs = errs | array.add ({ errors: [{ code: \"INVALID_FIELD\", field: \"dateOfBirth\", message: \"The applicant must be 18 or older\" }] })\n  end\n  if ((j.address.postcode) == null || (j.address.postcode) == '')\n    errs = errs | array.add ({ errors: [{ code: \"MISSING_FIELD\", field: \"address.postcode\", message: \"address.postcode is required\" }] })\n  end\n~}}\n{{ errs[0] | to_json }}",
-              "contentType": "application/json"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Catch-all",
-        "enabled": true,
-        "isCatchAll": true,
-        "conditions": [],
         "processors": [
           {
             "type": "response-setup",
@@ -113,7 +64,86 @@
             }
           }
         ]
+      },
+      {
+        "name": "Invalid applicant",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; (((j.forename) == null || (j.forename) == '')) || (((j.surname) == null || (j.surname) == '')) || ((regex.match (j.dateOfBirth ?? '') `^[0-9]{4}-[0-9]{2}-[0-9]{2}$`).size == 0) || ((date.parse j.dateOfBirth) > (date.now | date.add_years (-18))) || (((j.address.postcode) == null || (j.address.postcode) == '')) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"Bearer \" }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if ((j.forename) == null || (j.forename) == '')\n    errs = errs | array.add ({ errors: [{ code: \"MISSING_FIELD\", field: \"forename\", message: \"forename is required\" }] })\n  end\n  if ((j.surname) == null || (j.surname) == '')\n    errs = errs | array.add ({ errors: [{ code: \"MISSING_FIELD\", field: \"surname\", message: \"surname is required\" }] })\n  end\n  if (regex.match (j.dateOfBirth ?? '') `^[0-9]{4}-[0-9]{2}-[0-9]{2}$`).size == 0\n    errs = errs | array.add ({ errors: [{ code: \"INVALID_FIELD\", field: \"dateOfBirth\", message: \"dateOfBirth must be a date in the format YYYY-MM-DD\" }] })\n  end\n  if (date.parse j.dateOfBirth) > (date.now | date.add_years (-18))\n    errs = errs | array.add ({ errors: [{ code: \"INVALID_FIELD\", field: \"dateOfBirth\", message: \"The applicant must be 18 or older\" }] })\n  end\n  if ((j.address.postcode) == null || (j.address.postcode) == '')\n    errs = errs | array.add ({ errors: [{ code: \"MISSING_FIELD\", field: \"address.postcode\", message: \"address.postcode is required\" }] })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"errors\": [{ \"code\": \"UNAUTHORIZED\", \"message\": \"A valid Bearer token is required.\" }] }"
+            }
+          }
+        ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/credit-check/v1/consumer",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer test"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"forename\": \"{{ fake.first_name }}\",\n  \"surname\": \"{{ fake.last_name }}\",\n  \"dateOfBirth\": \"1990-04-01\",\n  \"address\": {\n    \"postcode\": \"SW1A 2AA\"\n  }\n}"
+    }
   }
 ]

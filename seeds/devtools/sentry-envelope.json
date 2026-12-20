@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Missing key",
+        "name": "Ingest an envelope",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,7 +16,14 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ !(request.headers['x-sentry-auth'] | string.contains 'sentry_key=') && ((request.query.sentry_key) == null || (request.query.sentry_key) == '') }}",
+            "value": "{{ !(!(request.headers['x-sentry-auth'] | string.contains 'sentry_key=') && ((request.query.sentry_key) == null || (request.query.sentry_key) == '')) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !((request.body ?? '') == '' || (parse_json (request.body | string.split '\\n' | array.first)) == null) }}",
             "ignoreCase": false
           }
         ],
@@ -25,16 +32,21 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 401,
-              "headers": []
+              "statusCode": 200,
+              "headers": [
+                {
+                  "name": "X-Sentry-Rate-Limits",
+                  "value": ""
+                }
+              ]
             }
           },
           {
-            "type": "static-body",
+            "type": "scriban-body",
             "enabled": true,
             "settings": {
-              "contentType": "application/json",
-              "body": "{ \"detail\": \"missing authorization information\" }"
+              "template": "{ \"id\": {{ ((parse_json (request.body | string.split \"\\n\" | array.first)).event_id ?? (guid | string.replace \"-\" \"\")) | to_json }} }",
+              "contentType": "application/json"
             }
           }
         ]
@@ -49,6 +61,13 @@
             "key": null,
             "operator": "equals",
             "value": "{{ (request.body ?? '') == '' || (parse_json (request.body | string.split '\\n' | array.first)) == null }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(!(request.headers['x-sentry-auth'] | string.contains 'sentry_key=') && ((request.query.sentry_key) == null || (request.query.sentry_key) == '')) }}",
             "ignoreCase": false
           }
         ],
@@ -81,25 +100,36 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 200,
-              "headers": [
-                {
-                  "name": "X-Sentry-Rate-Limits",
-                  "value": ""
-                }
-              ]
+              "statusCode": 401,
+              "headers": []
             }
           },
           {
-            "type": "scriban-body",
+            "type": "static-body",
             "enabled": true,
             "settings": {
-              "template": "{ \"id\": {{ ((parse_json (request.body | string.split \"\\n\" | array.first)).event_id ?? (guid | string.replace \"-\" \"\")) | to_json }} }",
-              "contentType": "application/json"
+              "contentType": "application/json",
+              "body": "{ \"detail\": \"missing authorization information\" }"
             }
           }
         ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/api/1/envelope/",
+      "query": [],
+      "headers": [
+        {
+          "name": "X-Sentry-Auth",
+          "value": "Sentry sentry_version=7, sentry_client=sentry.dotnet/5.0.0, sentry_key=public"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/x-sentry-envelope"
+        }
+      ],
+      "body": "{\"event_id\":\"9ec79c33ec9942ab8353589fcb2e04dc\",\"dsn\":\"http://public@localhost/1\",\"sent_at\":\"2026-12-20T08:00:00Z\"}\n{\"type\":\"event\",\"length\":41}\n{\"message\":\"hello\",\"level\":\"error\"}\n"
+    }
   }
 ]

@@ -53,6 +53,8 @@ export interface Flow {
   createdAt: string
   updatedAt: string
   branches: Branch[]
+  /** A request that works against this flow. Values can be templates, such as {{ fake.email }}. */
+  exampleRequest?: TestRequest | null
 }
 
 export type FlowInput = Omit<Flow, 'id' | 'createdAt' | 'updatedAt'>
@@ -458,8 +460,8 @@ export interface FlowValidation {
 }
 
 export function flowToInput(flow: Flow): FlowInput {
-  const { name, description, method, pathTemplate, priority, enabled, branches } = flow
-  return { name, description: description ?? '', method, pathTemplate, priority, enabled, branches }
+  const { name, description, method, pathTemplate, priority, enabled, branches, exampleRequest } = flow
+  return { name, description: description ?? '', method, pathTemplate, priority, enabled, branches, exampleRequest: exampleRequest ?? null }
 }
 
 /** A file a Capture upload step kept. */
@@ -667,6 +669,8 @@ export const api = {
   },
   importFlows: (flows: unknown, onConflict: ImportConflict) =>
     request<FlowImportResult>(`/flows/import?onConflict=${onConflict}`, { method: 'POST', body: JSON.stringify(flows) }),
+  /** Renders an example request's templates (fake data and so on) into a request that can be sent. */
+  renderExample: (example: TestRequest) => request<TestRequest>('/flows/example', { method: 'POST', body: JSON.stringify(example) }),
   flowTemplates: () => request<FlowTemplate[]>('/flow-templates'),
   createFromTemplate: async (id: string, keepBoth = false): Promise<Flow> => {
     const response = await send(`${BASE}/flow-templates/create`, {

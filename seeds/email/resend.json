@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Missing API key",
+        "name": "Send email",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,66 +16,17 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ ((request.headers[\"authorization\"]) == null || (request.headers[\"authorization\"]) == '') }}",
+            "value": "{{ !(((request.headers[\"authorization\"]) == null || (request.headers[\"authorization\"]) == '')) }}",
             "ignoreCase": false
-          }
-        ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 401,
-              "headers": []
-            }
           },
-          {
-            "type": "static-body",
-            "enabled": true,
-            "settings": {
-              "contentType": "application/json",
-              "body": "{\n  \"statusCode\": 401,\n  \"message\": \"Missing API key in the authorization header. Include the following header in the request: Authorization: Bearer YOUR_API_KEY\",\n  \"name\": \"missing_api_key\"\n}"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Invalid API key",
-        "enabled": true,
-        "isCatchAll": false,
-        "conditions": [
           {
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ !(request.headers[\"authorization\"] | string.starts_with \"Bearer re_\") }}",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"Bearer re_\" }}",
             "ignoreCase": false
           }
         ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 403,
-              "headers": []
-            }
-          },
-          {
-            "type": "static-body",
-            "enabled": true,
-            "settings": {
-              "contentType": "application/json",
-              "body": "{ \"statusCode\": 403, \"message\": \"API key is invalid\", \"name\": \"invalid_api_key\" }"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Catch-all",
-        "enabled": true,
-        "isCatchAll": true,
-        "conditions": [],
         "processors": [
           {
             "type": "response-setup",
@@ -127,7 +78,79 @@
             }
           }
         ]
+      },
+      {
+        "name": "Missing API key",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ ((request.headers[\"authorization\"]) == null || (request.headers[\"authorization\"]) == '') }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{\n  \"statusCode\": 401,\n  \"message\": \"Missing API key in the authorization header. Include the following header in the request: Authorization: Bearer YOUR_API_KEY\",\n  \"name\": \"missing_api_key\"\n}"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 403,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"statusCode\": 403, \"message\": \"API key is invalid\", \"name\": \"invalid_api_key\" }"
+            }
+          }
+        ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/emails",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer re_test"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"from\": \"App <app@example.test>\",\n  \"to\": [\n    \"dev@example.test\"\n  ],\n  \"subject\": \"{{ fake.sentence }}\",\n  \"html\": \"<p>Hello</p>\"\n}"
+    }
   }
 ]

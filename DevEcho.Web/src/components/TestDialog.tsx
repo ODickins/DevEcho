@@ -1,11 +1,13 @@
 import { useMemo, useState, type ReactNode } from 'react'
+import { fromTestRequest, isEmptyExample, toCurl } from '../example'
 import { useMutation } from '@tanstack/react-query'
 import {
   Badge, Box, Button, Callout, Dialog, Flex, Grid, ScrollArea, SegmentedControl, Select, Tabs, Text,
   TextField, Tooltip,
 } from '@radix-ui/themes'
 import {
-  CheckCircledIcon, CrossCircledIcon, ExclamationTriangleIcon, LockClosedIcon, PaperPlaneIcon, PlayIcon,
+  BookmarkIcon, CheckCircledIcon, CheckIcon, CopyIcon, CrossCircledIcon, ExclamationTriangleIcon, LockClosedIcon, MagicWandIcon,
+  PaperPlaneIcon, PlayIcon,
 } from '@radix-ui/react-icons'
 import { api, ApiError, HTTP_METHODS, type FlowInput, type FlowTestResult, type HistoryDetail, type TestRequest } from '../api'
 import { CodeEditor } from './code/CodeEditor'
@@ -98,26 +100,38 @@ export function toRequest(draft: Draft): TestRequest {
  * API-client style dialog for trying a flow. Runs the flow as it is in the editor (saved or not)
  * on the server; nothing is saved or recorded in History.
  */
-export function TestDialog({ flow, flowId, initial, trigger }: {
+export function TestDialog({ flow, flowId, initial, trigger, onSaveExample }: {
   flow: FlowInput
   /** The saved flow being edited, so "this flow" stores resolve. */
   flowId?: string
-  /** A recorded request to fill the dialog with (Replay). Without it the dialog starts blank. */
+  /** A recorded request to fill the dialog with (Replay). Without it the dialog starts from the flow's example, or blank. */
   initial?: HistoryDetail
   trigger?: ReactNode
+  /** Keeps the request as the flow's example (in the editor; saved with the flow). */
+  onSaveExample?: (request: TestRequest) => void
 }) {
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<Draft>(() => blankDraft(flow))
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }))
   const send = useMutation({ mutationFn: () => api.testFlow(flow, toRequest(draft), flowId ?? initial?.flowId ?? undefined) })
+  const example = useExample(flow, setDraft)
+  const [note, setNote] = useState<string | null>(null)
+  const flash = (text: string) => { setNote(text); window.setTimeout(() => setNote((n) => (n === text ? null : n)), 2500) }
 
   const onOpenChange = (next: boolean) => {
     if (next) {
-      // Every open starts fresh: blank from the editor, or the recorded request for Replay.
+      // Every open starts fresh: the recorded request for Replay, else the flow's example, else blank.
       setDraft(initial ? fromHistory(initial) : blankDraft(flow))
+      if (!initial) example.load()
       send.reset()
+      setNote(null)
     }
     setOpen(next)
+  }
+
+  const copyCurl = async () => {
+    await navigator.clipboard.writeText(toCurl(toRequest(draft)))
+    flash('Copied as cURL')
   }
 
   // The method is fixed by the flow; only ANY flows let you pick one.
@@ -136,6 +150,26 @@ export function TestDialog({ flow, flowId, initial, trigger }: {
             Runs the flow as it is in the editor, including unsaved changes. Nothing is saved or recorded in History.
           </Dialog.Description>
         </Box>
+
+        <Flex gap="2" mb="3" align="center" wrap="wrap">
+          {example.has && (
+            <Tooltip content="Fill the request from the flow's example, with new fake data">
+              <Button size="1" variant="soft" loading={example.loading} onClick={example.load}><MagicWandIcon /> Use example</Button>
+            </Tooltip>
+          )}
+          {onSaveExample && (
+            <Tooltip content="Keep this request as the flow's example. Save the flow to keep it for good.">
+              <Button size="1" variant="soft" color="gray" onClick={() => { onSaveExample(toRequest(draft)); flash('Kept as the example. Save the flow to keep it.') }}>
+                <BookmarkIcon /> Save as example
+              </Button>
+            </Tooltip>
+          )}
+          <Tooltip content="Copy a cURL command for this request, to paste into a terminal or import into Postman">
+            <Button size="1" variant="soft" color="gray" onClick={copyCurl}><CopyIcon /> Copy as cURL</Button>
+          </Tooltip>
+          {note && <Text size="1" color="green"><CheckIcon style={{ verticalAlign: 'middle' }} /> {note}</Text>}
+          {example.error && <Text size="1" color="red">{example.error}</Text>}
+        </Flex>
 
         <Flex gap="3" mb="4" align="center" wrap="wrap">
           {methodLocked ? (
@@ -327,4 +361,29 @@ function ResultPane({ result }: { result: FlowTestResult }) {
       </ScrollArea>
     </Tabs.Root>
   )
+}
+
+/** Loads the flow's example request into a dialog, rendering its templates (fake data) on the server first. */
+export function useExample(flow: FlowInput, setDraft: (draft: Draft) => void) {
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const stored = flow.exampleRequest
+  const has = !isEmptyExample(stored)
+  const fallbackMethod = flow.method === 'ANY' ? 'GET' : flow.method
+  const load = async () => {
+    if (!stored || !has) return
+    setLoading(true)
+    setError(null)
+    try {
+      const rendered = await api.renderExample(stored)
+      const draft = fromTestRequest(rendered, fallbackMethod)
+      // The method is fixed by the flow unless it answers ANY.
+      setDraft(flow.method === 'ANY' ? draft : { ...draft, method: flow.method })
+    } catch (e) {
+      setError(`We couldn't build the example: ${e instanceof Error ? e.message : String(e)}`)
+    } finally {
+      setLoading(false)
+    }
+  }
+  return { has, load, loading, error }
 }

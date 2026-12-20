@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Missing key",
+        "name": "Chat completions",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,7 +16,21 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ ((request.headers[\"api-key\"]) == null || (request.headers[\"api-key\"]) == '') && !(request.headers.authorization | string.starts_with 'Bearer ') }}",
+            "value": "{{ !(((request.headers[\"api-key\"]) == null || (request.headers[\"api-key\"]) == '') && !(request.headers.authorization | string.starts_with 'Bearer ')) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "query",
+            "key": "api-version",
+            "operator": "exists",
+            "value": null,
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; bad_role = null; for m in (j.messages ?? []); if !(['system','assistant','user','function','tool','developer'] | array.contains m.role); bad_role = m.role ?? 'null'; end; end; !((j == null) || (j.messages == null) || (j.messages.size == 0) || (bad_role != null) || (j.temperature != null && (j.temperature < 0 || j.temperature > 2))) }}",
             "ignoreCase": false
           }
         ],
@@ -25,16 +39,29 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 401,
-              "headers": []
+              "statusCode": 200,
+              "headers": [
+                {
+                  "name": "apim-request-id",
+                  "value": "{{ guid }}"
+                },
+                {
+                  "name": "x-ms-region",
+                  "value": "UK South"
+                },
+                {
+                  "name": "x-ms-deployment-name",
+                  "value": "{{ request.route.deployment }}"
+                }
+              ]
             }
           },
           {
-            "type": "static-body",
+            "type": "scriban-body",
             "enabled": true,
             "settings": {
-              "contentType": "application/json",
-              "body": "{ \"error\": { \"code\": \"401\", \"message\": \"Access denied due to invalid subscription key or wrong API endpoint. Make sure to provide a valid key for an active subscription and use a correct regional API endpoint for your resource.\" } }"
+              "template": "{{~ last = (request.json.messages | array.last).content; if (last | object.typeof) == 'array'; last = (last | array.first).text; end; reply = 'This is a mock reply. You said: ' + (last ?? '')\n    prompt_tokens = ((request.json.messages | to_json).size / 4 | math.floor) + 1; completion_tokens = (reply.size / 4 | math.floor) + 1 ~}}\n{\n  \"id\": \"chatcmpl-{{ guid | string.replace '-' '' | string.slice 0 29 }}\",\n  \"object\": \"chat.completion\",\n  \"created\": {{ date.now | date.to_string '%s' }},\n  \"model\": {{ request.route.deployment | to_json }},\n  \"prompt_filter_results\": [\n    {\n      \"prompt_index\": 0,\n      \"content_filter_results\": {\n        \"hate\": { \"filtered\": false, \"severity\": \"safe\" },\n        \"jailbreak\": { \"filtered\": false, \"detected\": false },\n        \"self_harm\": { \"filtered\": false, \"severity\": \"safe\" },\n        \"sexual\": { \"filtered\": false, \"severity\": \"safe\" },\n        \"violence\": { \"filtered\": false, \"severity\": \"safe\" }\n      }\n    }\n  ],\n  \"choices\": [\n    {\n      \"index\": 0,\n      \"message\": {\n        \"role\": \"assistant\",\n        \"content\": {{ reply | to_json }},\n        \"refusal\": null,\n        \"annotations\": []\n      },\n      \"logprobs\": null,\n      \"finish_reason\": \"stop\",\n      \"content_filter_results\": {\n        \"hate\": { \"filtered\": false, \"severity\": \"safe\" },\n        \"self_harm\": { \"filtered\": false, \"severity\": \"safe\" },\n        \"sexual\": { \"filtered\": false, \"severity\": \"safe\" },\n        \"violence\": { \"filtered\": false, \"severity\": \"safe\" }\n      }\n    }\n  ],\n  \"usage\": {\n    \"prompt_tokens\": {{ prompt_tokens }},\n    \"completion_tokens\": {{ completion_tokens }},\n    \"total_tokens\": {{ prompt_tokens + completion_tokens }},\n    \"prompt_tokens_details\": { \"cached_tokens\": 0, \"audio_tokens\": 0 },\n    \"completion_tokens_details\": { \"reasoning_tokens\": 0, \"audio_tokens\": 0, \"accepted_prediction_tokens\": 0, \"rejected_prediction_tokens\": 0 }\n  },\n  \"service_tier\": \"default\",\n  \"system_fingerprint\": \"fp_mock0000\"\n}",
+              "contentType": "application/json"
             }
           }
         ]
@@ -49,6 +76,13 @@
             "key": "api-version",
             "operator": "notExists",
             "value": null,
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(((request.headers[\"api-key\"]) == null || (request.headers[\"api-key\"]) == '') && !(request.headers.authorization | string.starts_with 'Bearer ')) }}",
             "ignoreCase": false
           }
         ],
@@ -82,6 +116,13 @@
             "operator": "equals",
             "value": "{{ j = request.json; f = request.form; bad_role = null; for m in (j.messages ?? []); if !(['system','assistant','user','function','tool','developer'] | array.contains m.role); bad_role = m.role ?? 'null'; end; end; (j == null) || (j.messages == null) || (j.messages.size == 0) || (bad_role != null) || (j.temperature != null && (j.temperature < 0 || j.temperature > 2)) }}",
             "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(((request.headers[\"api-key\"]) == null || (request.headers[\"api-key\"]) == '') && !(request.headers.authorization | string.starts_with 'Bearer ')) }}",
+            "ignoreCase": false
           }
         ],
         "processors": [
@@ -113,33 +154,36 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 200,
-              "headers": [
-                {
-                  "name": "apim-request-id",
-                  "value": "{{ guid }}"
-                },
-                {
-                  "name": "x-ms-region",
-                  "value": "UK South"
-                },
-                {
-                  "name": "x-ms-deployment-name",
-                  "value": "{{ request.route.deployment }}"
-                }
-              ]
+              "statusCode": 401,
+              "headers": []
             }
           },
           {
-            "type": "scriban-body",
+            "type": "static-body",
             "enabled": true,
             "settings": {
-              "template": "{{~ last = (request.json.messages | array.last).content; if (last | object.typeof) == 'array'; last = (last | array.first).text; end; reply = 'This is a mock reply. You said: ' + (last ?? '')\n    prompt_tokens = ((request.json.messages | to_json).size / 4 | math.floor) + 1; completion_tokens = (reply.size / 4 | math.floor) + 1 ~}}\n{\n  \"id\": \"chatcmpl-{{ guid | string.replace '-' '' | string.slice 0 29 }}\",\n  \"object\": \"chat.completion\",\n  \"created\": {{ date.now | date.to_string '%s' }},\n  \"model\": {{ request.route.deployment | to_json }},\n  \"prompt_filter_results\": [\n    {\n      \"prompt_index\": 0,\n      \"content_filter_results\": {\n        \"hate\": { \"filtered\": false, \"severity\": \"safe\" },\n        \"jailbreak\": { \"filtered\": false, \"detected\": false },\n        \"self_harm\": { \"filtered\": false, \"severity\": \"safe\" },\n        \"sexual\": { \"filtered\": false, \"severity\": \"safe\" },\n        \"violence\": { \"filtered\": false, \"severity\": \"safe\" }\n      }\n    }\n  ],\n  \"choices\": [\n    {\n      \"index\": 0,\n      \"message\": {\n        \"role\": \"assistant\",\n        \"content\": {{ reply | to_json }},\n        \"refusal\": null,\n        \"annotations\": []\n      },\n      \"logprobs\": null,\n      \"finish_reason\": \"stop\",\n      \"content_filter_results\": {\n        \"hate\": { \"filtered\": false, \"severity\": \"safe\" },\n        \"self_harm\": { \"filtered\": false, \"severity\": \"safe\" },\n        \"sexual\": { \"filtered\": false, \"severity\": \"safe\" },\n        \"violence\": { \"filtered\": false, \"severity\": \"safe\" }\n      }\n    }\n  ],\n  \"usage\": {\n    \"prompt_tokens\": {{ prompt_tokens }},\n    \"completion_tokens\": {{ completion_tokens }},\n    \"total_tokens\": {{ prompt_tokens + completion_tokens }},\n    \"prompt_tokens_details\": { \"cached_tokens\": 0, \"audio_tokens\": 0 },\n    \"completion_tokens_details\": { \"reasoning_tokens\": 0, \"audio_tokens\": 0, \"accepted_prediction_tokens\": 0, \"rejected_prediction_tokens\": 0 }\n  },\n  \"service_tier\": \"default\",\n  \"system_fingerprint\": \"fp_mock0000\"\n}",
-              "contentType": "application/json"
+              "contentType": "application/json",
+              "body": "{ \"error\": { \"code\": \"401\", \"message\": \"Access denied due to invalid subscription key or wrong API endpoint. Make sure to provide a valid key for an active subscription and use a correct regional API endpoint for your resource.\" } }"
             }
           }
         ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/openai/deployments/gpt-4o/chat/completions?api-version=2024-10-21",
+      "query": [],
+      "headers": [
+        {
+          "name": "api-key",
+          "value": "0123456789abcdef"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"Hello\"\n    }\n  ]\n}"
+    }
   }
 ]

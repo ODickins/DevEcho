@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Missing access token",
+        "name": "Create an order",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,66 +16,17 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ !(request.headers[\"authorization\"] | string.starts_with \"Bearer \") }}",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"Bearer \" }}",
             "ignoreCase": false
-          }
-        ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 401,
-              "headers": []
-            }
           },
-          {
-            "type": "static-body",
-            "enabled": true,
-            "settings": {
-              "contentType": "application/json",
-              "body": "{\n  \"name\": \"AUTHENTICATION_FAILURE\",\n  \"message\": \"Authentication failed due to invalid authentication credentials or a missing Authorization header.\",\n  \"links\": [\n    {\n      \"href\": \"https://developer.paypal.com/docs/api/overview/#error\",\n      \"rel\": \"information_link\"\n    }\n  ]\n}"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Invalid request",
-        "enabled": true,
-        "isCatchAll": false,
-        "conditions": [
           {
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ j = request.json; f = request.form; (((j.intent) == null || (j.intent) == '')) || (j.intent != 'CAPTURE' && j.intent != 'AUTHORIZE') || (((j.purchase_units) == null || (j.purchase_units).size == 0)) || (j.purchase_units[0].amount == null) || (((j.purchase_units[0].amount.currency_code) == null || (j.purchase_units[0].amount.currency_code) == '')) || ((regex.match (j.purchase_units[0].amount.value ?? '') `^[0-9]{1,10}(\\.[0-9]{1,2})?$`).size == 0) }}",
+            "value": "{{ j = request.json; f = request.form; !((((j.intent) == null || (j.intent) == '')) || (j.intent != 'CAPTURE' && j.intent != 'AUTHORIZE') || (((j.purchase_units) == null || (j.purchase_units).size == 0)) || (j.purchase_units[0].amount == null) || (((j.purchase_units[0].amount.currency_code) == null || (j.purchase_units[0].amount.currency_code) == '')) || ((regex.match (j.purchase_units[0].amount.value ?? '') `^[0-9]{1,10}(\\.[0-9]{1,2})?$`).size == 0)) }}",
             "ignoreCase": false
           }
         ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 400,
-              "headers": []
-            }
-          },
-          {
-            "type": "scriban-body",
-            "enabled": true,
-            "settings": {
-              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if ((j.intent) == null || (j.intent) == '')\n    errs = errs | array.add ({ name: 'INVALID_REQUEST', message: 'Request is not well-formed, syntactically incorrect, or violates schema.', debug_id: (guid | string.replace '-' '' | string.slice 0 13), details: [{ field: \"/intent\", value: '', location: 'body', issue: \"MISSING_REQUIRED_PARAMETER\", description: \"A required field / parameter is missing.\" }], links: [{ href: 'https://developer.paypal.com/docs/api/orders/v2/#error-MISSING_REQUIRED_PARAMETER', rel: 'information_link', encType: 'application/json' }] })\n  end\n  if j.intent != 'CAPTURE' && j.intent != 'AUTHORIZE'\n    errs = errs | array.add ({ name: 'INVALID_REQUEST', message: 'Request is not well-formed, syntactically incorrect, or violates schema.', debug_id: (guid | string.replace '-' '' | string.slice 0 13), details: [{ field: \"/intent\", value: '', location: 'body', issue: \"INVALID_PARAMETER_VALUE\", description: \"The value of a field is invalid.\" }], links: [{ href: 'https://developer.paypal.com/docs/api/orders/v2/#error-INVALID_PARAMETER_VALUE', rel: 'information_link', encType: 'application/json' }] })\n  end\n  if ((j.purchase_units) == null || (j.purchase_units).size == 0)\n    errs = errs | array.add ({ name: 'INVALID_REQUEST', message: 'Request is not well-formed, syntactically incorrect, or violates schema.', debug_id: (guid | string.replace '-' '' | string.slice 0 13), details: [{ field: \"/purchase_units\", value: '', location: 'body', issue: \"MISSING_REQUIRED_PARAMETER\", description: \"A required field / parameter is missing.\" }], links: [{ href: 'https://developer.paypal.com/docs/api/orders/v2/#error-MISSING_REQUIRED_PARAMETER', rel: 'information_link', encType: 'application/json' }] })\n  end\n  if j.purchase_units[0].amount == null\n    errs = errs | array.add ({ name: 'INVALID_REQUEST', message: 'Request is not well-formed, syntactically incorrect, or violates schema.', debug_id: (guid | string.replace '-' '' | string.slice 0 13), details: [{ field: \"/purchase_units/@reference_id=='default'/amount\", value: '', location: 'body', issue: \"MISSING_REQUIRED_PARAMETER\", description: \"A required field / parameter is missing.\" }], links: [{ href: 'https://developer.paypal.com/docs/api/orders/v2/#error-MISSING_REQUIRED_PARAMETER', rel: 'information_link', encType: 'application/json' }] })\n  end\n  if ((j.purchase_units[0].amount.currency_code) == null || (j.purchase_units[0].amount.currency_code) == '')\n    errs = errs | array.add ({ name: 'INVALID_REQUEST', message: 'Request is not well-formed, syntactically incorrect, or violates schema.', debug_id: (guid | string.replace '-' '' | string.slice 0 13), details: [{ field: \"/purchase_units/@reference_id=='default'/amount/currency_code\", value: '', location: 'body', issue: \"MISSING_REQUIRED_PARAMETER\", description: \"A required field / parameter is missing.\" }], links: [{ href: 'https://developer.paypal.com/docs/api/orders/v2/#error-MISSING_REQUIRED_PARAMETER', rel: 'information_link', encType: 'application/json' }] })\n  end\n  if (regex.match (j.purchase_units[0].amount.value ?? '') `^[0-9]{1,10}(\\.[0-9]{1,2})?$`).size == 0\n    errs = errs | array.add ({ name: 'INVALID_REQUEST', message: 'Request is not well-formed, syntactically incorrect, or violates schema.', debug_id: (guid | string.replace '-' '' | string.slice 0 13), details: [{ field: \"/purchase_units/@reference_id=='default'/amount/value\", value: '', location: 'body', issue: \"INVALID_PARAMETER_SYNTAX\", description: \"The value of a field does not conform to the expected format.\" }], links: [{ href: 'https://developer.paypal.com/docs/api/orders/v2/#error-INVALID_PARAMETER_SYNTAX', rel: 'information_link', encType: 'application/json' }] })\n  end\n~}}\n{{ errs[0] | to_json }}",
-              "contentType": "application/json"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Catch-all",
-        "enabled": true,
-        "isCatchAll": true,
-        "conditions": [],
         "processors": [
           {
             "type": "response-setup",
@@ -117,7 +68,86 @@
             "name": "Keep it for capture"
           }
         ]
+      },
+      {
+        "name": "Invalid request",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; (((j.intent) == null || (j.intent) == '')) || (j.intent != 'CAPTURE' && j.intent != 'AUTHORIZE') || (((j.purchase_units) == null || (j.purchase_units).size == 0)) || (j.purchase_units[0].amount == null) || (((j.purchase_units[0].amount.currency_code) == null || (j.purchase_units[0].amount.currency_code) == '')) || ((regex.match (j.purchase_units[0].amount.value ?? '') `^[0-9]{1,10}(\\.[0-9]{1,2})?$`).size == 0) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"Bearer \" }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if ((j.intent) == null || (j.intent) == '')\n    errs = errs | array.add ({ name: 'INVALID_REQUEST', message: 'Request is not well-formed, syntactically incorrect, or violates schema.', debug_id: (guid | string.replace '-' '' | string.slice 0 13), details: [{ field: \"/intent\", value: '', location: 'body', issue: \"MISSING_REQUIRED_PARAMETER\", description: \"A required field / parameter is missing.\" }], links: [{ href: 'https://developer.paypal.com/docs/api/orders/v2/#error-MISSING_REQUIRED_PARAMETER', rel: 'information_link', encType: 'application/json' }] })\n  end\n  if j.intent != 'CAPTURE' && j.intent != 'AUTHORIZE'\n    errs = errs | array.add ({ name: 'INVALID_REQUEST', message: 'Request is not well-formed, syntactically incorrect, or violates schema.', debug_id: (guid | string.replace '-' '' | string.slice 0 13), details: [{ field: \"/intent\", value: '', location: 'body', issue: \"INVALID_PARAMETER_VALUE\", description: \"The value of a field is invalid.\" }], links: [{ href: 'https://developer.paypal.com/docs/api/orders/v2/#error-INVALID_PARAMETER_VALUE', rel: 'information_link', encType: 'application/json' }] })\n  end\n  if ((j.purchase_units) == null || (j.purchase_units).size == 0)\n    errs = errs | array.add ({ name: 'INVALID_REQUEST', message: 'Request is not well-formed, syntactically incorrect, or violates schema.', debug_id: (guid | string.replace '-' '' | string.slice 0 13), details: [{ field: \"/purchase_units\", value: '', location: 'body', issue: \"MISSING_REQUIRED_PARAMETER\", description: \"A required field / parameter is missing.\" }], links: [{ href: 'https://developer.paypal.com/docs/api/orders/v2/#error-MISSING_REQUIRED_PARAMETER', rel: 'information_link', encType: 'application/json' }] })\n  end\n  if j.purchase_units[0].amount == null\n    errs = errs | array.add ({ name: 'INVALID_REQUEST', message: 'Request is not well-formed, syntactically incorrect, or violates schema.', debug_id: (guid | string.replace '-' '' | string.slice 0 13), details: [{ field: \"/purchase_units/@reference_id=='default'/amount\", value: '', location: 'body', issue: \"MISSING_REQUIRED_PARAMETER\", description: \"A required field / parameter is missing.\" }], links: [{ href: 'https://developer.paypal.com/docs/api/orders/v2/#error-MISSING_REQUIRED_PARAMETER', rel: 'information_link', encType: 'application/json' }] })\n  end\n  if ((j.purchase_units[0].amount.currency_code) == null || (j.purchase_units[0].amount.currency_code) == '')\n    errs = errs | array.add ({ name: 'INVALID_REQUEST', message: 'Request is not well-formed, syntactically incorrect, or violates schema.', debug_id: (guid | string.replace '-' '' | string.slice 0 13), details: [{ field: \"/purchase_units/@reference_id=='default'/amount/currency_code\", value: '', location: 'body', issue: \"MISSING_REQUIRED_PARAMETER\", description: \"A required field / parameter is missing.\" }], links: [{ href: 'https://developer.paypal.com/docs/api/orders/v2/#error-MISSING_REQUIRED_PARAMETER', rel: 'information_link', encType: 'application/json' }] })\n  end\n  if (regex.match (j.purchase_units[0].amount.value ?? '') `^[0-9]{1,10}(\\.[0-9]{1,2})?$`).size == 0\n    errs = errs | array.add ({ name: 'INVALID_REQUEST', message: 'Request is not well-formed, syntactically incorrect, or violates schema.', debug_id: (guid | string.replace '-' '' | string.slice 0 13), details: [{ field: \"/purchase_units/@reference_id=='default'/amount/value\", value: '', location: 'body', issue: \"INVALID_PARAMETER_SYNTAX\", description: \"The value of a field does not conform to the expected format.\" }], links: [{ href: 'https://developer.paypal.com/docs/api/orders/v2/#error-INVALID_PARAMETER_SYNTAX', rel: 'information_link', encType: 'application/json' }] })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{\n  \"name\": \"AUTHENTICATION_FAILURE\",\n  \"message\": \"Authentication failed due to invalid authentication credentials or a missing Authorization header.\",\n  \"links\": [\n    {\n      \"href\": \"https://developer.paypal.com/docs/api/overview/#error\",\n      \"rel\": \"information_link\"\n    }\n  ]\n}"
+            }
+          }
+        ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/v2/checkout/orders",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer A21AAtest"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"intent\": \"CAPTURE\",\n  \"purchase_units\": [\n    {\n      \"amount\": {\n        \"currency_code\": \"GBP\",\n        \"value\": \"10.00\"\n      }\n    }\n  ]\n}"
+    }
   }
 ]

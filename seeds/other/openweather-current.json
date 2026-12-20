@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Missing API key",
+        "name": "Current weather",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,98 +16,24 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ ((request.query.appid) == null || (request.query.appid) == '') }}",
+            "value": "{{ !(((request.query.appid) == null || (request.query.appid) == '')) }}",
             "ignoreCase": false
-          }
-        ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 401,
-              "headers": []
-            }
           },
-          {
-            "type": "static-body",
-            "enabled": true,
-            "settings": {
-              "contentType": "application/json",
-              "body": "{ \"cod\": 401, \"message\": \"Invalid API key. Please see https://openweathermap.org/faq#error401 for more info.\" }"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Nothing to geocode",
-        "enabled": true,
-        "isCatchAll": false,
-        "conditions": [
           {
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ ((request.query.q) == null || (request.query.q) == '') && ((request.query.lat) == null || (request.query.lat) == '') && ((request.query.id) == null || (request.query.id) == '') && ((request.query.zip) == null || (request.query.zip) == '') }}",
+            "value": "{{ !(((request.query.q) == null || (request.query.q) == '') && ((request.query.lat) == null || (request.query.lat) == '') && ((request.query.id) == null || (request.query.id) == '') && ((request.query.zip) == null || (request.query.zip) == '')) }}",
             "ignoreCase": false
-          }
-        ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 400,
-              "headers": []
-            }
           },
-          {
-            "type": "static-body",
-            "enabled": true,
-            "settings": {
-              "contentType": "application/json",
-              "body": "{ \"cod\": \"400\", \"message\": \"Nothing to geocode\" }"
-            }
-          }
-        ]
-      },
-      {
-        "name": "City not found",
-        "enabled": true,
-        "isCatchAll": false,
-        "conditions": [
           {
             "source": "query",
             "key": "q",
-            "operator": "equals",
+            "operator": "notEquals",
             "value": "nowhere",
             "ignoreCase": true
           }
         ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 404,
-              "headers": []
-            }
-          },
-          {
-            "type": "static-body",
-            "enabled": true,
-            "settings": {
-              "contentType": "application/json",
-              "body": "{ \"cod\": \"404\", \"message\": \"city not found\" }"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Catch-all",
-        "enabled": true,
-        "isCatchAll": true,
-        "conditions": [],
         "processors": [
           {
             "type": "response-setup",
@@ -157,7 +83,116 @@
             }
           }
         ]
+      },
+      {
+        "name": "Nothing to geocode",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ ((request.query.q) == null || (request.query.q) == '') && ((request.query.lat) == null || (request.query.lat) == '') && ((request.query.id) == null || (request.query.id) == '') && ((request.query.zip) == null || (request.query.zip) == '') }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(((request.query.appid) == null || (request.query.appid) == '')) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"cod\": \"400\", \"message\": \"Nothing to geocode\" }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "City not found",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "query",
+            "key": "q",
+            "operator": "equals",
+            "value": "nowhere",
+            "ignoreCase": true
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(((request.query.appid) == null || (request.query.appid) == '')) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 404,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"cod\": \"404\", \"message\": \"city not found\" }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"cod\": 401, \"message\": \"Invalid API key. Please see https://openweathermap.org/faq#error401 for more info.\" }"
+            }
+          }
+        ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "GET",
+      "path": "/data/2.5/weather?q=London,uk&appid=test&units=metric",
+      "query": [],
+      "headers": [],
+      "body": null
+    }
   }
 ]

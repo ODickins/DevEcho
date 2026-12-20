@@ -12,6 +12,10 @@ DevEcho ships with ready-made flows that mock common third-party APIs: email and
 
 On the **Flows** page, click **New from template**. Pick a category on the left and a service on the right, or search across all of them by name, path or category. We create the flow and open it, so you can read through its branches and change anything.
 
+Each template has an **example request** that works, with fake data where it helps. Press **Test** and it's already filled in, or use **Copy as cURL** under Example request to take it to Postman. The example shows the headers and body the service needs, so you don't have to read its docs first.
+
+The first branch is always the working request, and the **Catch-all** answers bad credentials (the "invalid API key" reply). The branches in between cover the service's other answers, such as validation errors, declined cards and unknown ids.
+
 If a flow already answers the same method and path, we say which one and offer to open it or keep both. With both, the first one in the list answers, so change one of them before you rely on the copy.
 
 Each template is also a plain file in the repository's `seeds/` folder (one flow per file, in the same format as Export), so you can grab one from GitHub and bring it in with **Import** instead.

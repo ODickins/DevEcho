@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Missing or bad API key",
+        "name": "Send a message",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,71 +16,17 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ !(request.headers.authorization | string.starts_with \"Basic \") || !(request.headers.authorization | string.slice 6 | string.base64_decode | string.starts_with \"api:\") }}",
+            "value": "{{ !(!(request.headers.authorization | string.starts_with \"Basic \") || !(request.headers.authorization | string.slice 6 | string.base64_decode | string.starts_with \"api:\")) }}",
             "ignoreCase": false
-          }
-        ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 401,
-              "headers": [
-                {
-                  "name": "WWW-Authenticate",
-                  "value": "Basic realm=\"MG API\""
-                }
-              ]
-            }
           },
-          {
-            "type": "static-body",
-            "enabled": true,
-            "settings": {
-              "contentType": "text/plain",
-              "body": "Forbidden"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Missing fields",
-        "enabled": true,
-        "isCatchAll": false,
-        "conditions": [
           {
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ ((request.form.from) == null || (request.form.from) == '') || ((request.form.to) == null || (request.form.to) == '') || (((request.form['text']) == null || (request.form['text']) == '') && ((request.form['html']) == null || (request.form['html']) == '') && ((request.form['amp-html']) == null || (request.form['amp-html']) == '') && ((request.form['template']) == null || (request.form['template']) == '')) }}",
+            "value": "{{ !(((request.form.from) == null || (request.form.from) == '') || ((request.form.to) == null || (request.form.to) == '') || (((request.form['text']) == null || (request.form['text']) == '') && ((request.form['html']) == null || (request.form['html']) == '') && ((request.form['amp-html']) == null || (request.form['amp-html']) == '') && ((request.form['template']) == null || (request.form['template']) == ''))) }}",
             "ignoreCase": false
           }
         ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 400,
-              "headers": []
-            }
-          },
-          {
-            "type": "scriban-body",
-            "enabled": true,
-            "settings": {
-              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if ((f.from) == null || (f.from) == '')\n    errs = errs | array.add ({ message: \"'from' parameter is missing\" })\n  end\n  if ((f.to) == null || (f.to) == '')\n    errs = errs | array.add ({ message: \"'to' parameter is missing\" })\n  end\n  if ((f['text']) == null || (f['text']) == '') && ((f['html']) == null || (f['html']) == '') && ((f['amp-html']) == null || (f['amp-html']) == '') && ((f['template']) == null || (f['template']) == '')\n    errs = errs | array.add ({ message: \"Need at least one of 'text', 'html', 'amp-html' or 'template' parameters specified\" })\n  end\n~}}\n{{ errs[0] | to_json }}",
-              "contentType": "application/json"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Catch-all",
-        "enabled": true,
-        "isCatchAll": true,
-        "conditions": [],
         "processors": [
           {
             "type": "response-setup",
@@ -118,7 +64,91 @@
             }
           }
         ]
+      },
+      {
+        "name": "Missing fields",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ ((request.form.from) == null || (request.form.from) == '') || ((request.form.to) == null || (request.form.to) == '') || (((request.form['text']) == null || (request.form['text']) == '') && ((request.form['html']) == null || (request.form['html']) == '') && ((request.form['amp-html']) == null || (request.form['amp-html']) == '') && ((request.form['template']) == null || (request.form['template']) == '')) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(!(request.headers.authorization | string.starts_with \"Basic \") || !(request.headers.authorization | string.slice 6 | string.base64_decode | string.starts_with \"api:\")) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if ((f.from) == null || (f.from) == '')\n    errs = errs | array.add ({ message: \"'from' parameter is missing\" })\n  end\n  if ((f.to) == null || (f.to) == '')\n    errs = errs | array.add ({ message: \"'to' parameter is missing\" })\n  end\n  if ((f['text']) == null || (f['text']) == '') && ((f['html']) == null || (f['html']) == '') && ((f['amp-html']) == null || (f['amp-html']) == '') && ((f['template']) == null || (f['template']) == '')\n    errs = errs | array.add ({ message: \"Need at least one of 'text', 'html', 'amp-html' or 'template' parameters specified\" })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": [
+                {
+                  "name": "WWW-Authenticate",
+                  "value": "Basic realm=\"MG API\""
+                }
+              ]
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "text/plain",
+              "body": "Forbidden"
+            }
+          }
+        ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/v3/mg.example.test/messages",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Basic {{ 'api:key-test' | string.base64_encode }}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/x-www-form-urlencoded"
+        }
+      ],
+      "body": "from=app%40example.test&to=dev%40example.test&subject=Hi&text=Hello"
+    }
   }
 ]

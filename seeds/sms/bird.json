@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Missing or bad API key",
+        "name": "Send an SMS",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,7 +16,14 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ !(request.headers[\"authorization\"] | string.starts_with \"Bearer bk_\") }}",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"Bearer bk_\" }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; !((j == null || (((j.from) == null || (j.from) == '') && ((j.to) == null || (j.to) == ''))) || (((j.from) == null || (j.from) == '')) || (((j.to) == null || (j.to) == '')) || (((j.text) == null || (j.text) == '')) || ((regex.match (j.to ?? '') `^\\+[1-9][0-9]{6,14}$`).size == 0)) }}",
             "ignoreCase": false
           }
         ],
@@ -25,20 +32,15 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 401,
-              "headers": [
-                {
-                  "name": "X-Request-Id",
-                  "value": "req_{{ guid | string.replace '-' '' | string.slice 0 26 }}"
-                }
-              ]
+              "statusCode": 202,
+              "headers": []
             }
           },
           {
             "type": "scriban-body",
             "enabled": true,
             "settings": {
-              "template": "{{ { error: { type: \"auth_error\", code: \"E00401\", name: \"Unauthorized\", message: \"The API key is missing, invalid or expired.\", doc_url: 'https://bird.com/docs/api/errors/E00401', request_id: 'req_' + (guid | string.replace '-' '' | string.slice 0 26), details: [] } } | to_json }}",
+              "template": "{{~ text = request.json.text ~}}\n{\n  \"id\": \"sms_{{ guid | string.replace '-' '' | string.slice 0 26 }}\",\n  \"direction\": \"outbound\",\n  \"status\": \"accepted\",\n  \"to\": {{ request.json.to | to_json }},\n  \"from\": {{ request.json.from | to_json }},\n  \"text\": {{ text | to_json }},\n  \"category\": {{ request.json.category ?? \"transactional\" | to_json }},\n  \"segments\": { \"count\": {{ (text.size / 160 | math.floor) + 1 }}, \"encoding\": \"GSM_7BIT\", \"characters\": {{ text.size }} },\n  \"cost\": null,\n  \"created_at\": \"{{ date.now | date.to_string '%FT%T' }}Z\"\n}",
               "contentType": "application/json"
             }
           }
@@ -54,6 +56,13 @@
             "key": null,
             "operator": "equals",
             "value": "{{ j = request.json; f = request.form; (j == null || (((j.from) == null || (j.from) == '') && ((j.to) == null || (j.to) == ''))) || (((j.from) == null || (j.from) == '')) || (((j.to) == null || (j.to) == '')) || (((j.text) == null || (j.text) == '')) || ((regex.match (j.to ?? '') `^\\+[1-9][0-9]{6,14}$`).size == 0) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"Bearer bk_\" }}",
             "ignoreCase": false
           }
         ],
@@ -86,20 +95,41 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 202,
-              "headers": []
+              "statusCode": 401,
+              "headers": [
+                {
+                  "name": "X-Request-Id",
+                  "value": "req_{{ guid | string.replace '-' '' | string.slice 0 26 }}"
+                }
+              ]
             }
           },
           {
             "type": "scriban-body",
             "enabled": true,
             "settings": {
-              "template": "{{~ text = request.json.text ~}}\n{\n  \"id\": \"sms_{{ guid | string.replace '-' '' | string.slice 0 26 }}\",\n  \"direction\": \"outbound\",\n  \"status\": \"accepted\",\n  \"to\": {{ request.json.to | to_json }},\n  \"from\": {{ request.json.from | to_json }},\n  \"text\": {{ text | to_json }},\n  \"category\": {{ request.json.category ?? \"transactional\" | to_json }},\n  \"segments\": { \"count\": {{ (text.size / 160 | math.floor) + 1 }}, \"encoding\": \"GSM_7BIT\", \"characters\": {{ text.size }} },\n  \"cost\": null,\n  \"created_at\": \"{{ date.now | date.to_string '%FT%T' }}Z\"\n}",
+              "template": "{{ { error: { type: \"auth_error\", code: \"E00401\", name: \"Unauthorized\", message: \"The API key is missing, invalid or expired.\", doc_url: 'https://bird.com/docs/api/errors/E00401', request_id: 'req_' + (guid | string.replace '-' '' | string.slice 0 26), details: [] } } | to_json }}",
               "contentType": "application/json"
             }
           }
         ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/v1/sms/messages",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer bk_eu1_test"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"from\": \"+447700900001\",\n  \"to\": \"+447700900123\",\n  \"text\": \"{{ fake.sentence }}\"\n}"
+    }
   }
 ]

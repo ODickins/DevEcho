@@ -131,7 +131,7 @@ public static partial class AdminApi
                         return step with { Settings = settings };
                     }).ToList(),
                 }).ToList();
-                return new FlowInput(dto.Name, dto.Description, dto.Method, dto.PathTemplate, dto.Priority, dto.Enabled, branches);
+                return new FlowInput(dto.Name, dto.Description, dto.Method, dto.PathTemplate, dto.Priority, dto.Enabled, branches, dto.ExampleRequest);
             })
             .ToList();
     }

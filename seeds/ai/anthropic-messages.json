@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Authentication error",
+        "name": "Messages",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,71 +16,28 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ j = request.json; f = request.form; (((request.headers['x-api-key']) == null || (request.headers['x-api-key']) == '') && !(request.headers.authorization | string.starts_with 'Bearer ')) || (!((request.headers['x-api-key']) == null || (request.headers['x-api-key']) == '') && !(request.headers['x-api-key'] | string.starts_with 'sk-ant-')) }}",
+            "value": "{{ j = request.json; f = request.form; !((((request.headers['x-api-key']) == null || (request.headers['x-api-key']) == '') && !(request.headers.authorization | string.starts_with 'Bearer ')) || (!((request.headers['x-api-key']) == null || (request.headers['x-api-key']) == '') && !(request.headers['x-api-key'] | string.starts_with 'sk-ant-'))) }}",
             "ignoreCase": false
-          }
-        ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 401,
-              "headers": []
-            }
           },
-          {
-            "type": "scriban-body",
-            "enabled": true,
-            "settings": {
-              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if ((request.headers['x-api-key']) == null || (request.headers['x-api-key']) == '') && !(request.headers.authorization | string.starts_with 'Bearer ')\n    errs = errs | array.add ({ type: 'error', error: { type: \"authentication_error\", message: \"x-api-key header is required\" }, request_id: 'req_' + (guid | string.replace '-' '' | string.slice 0 24) })\n  end\n  if !((request.headers['x-api-key']) == null || (request.headers['x-api-key']) == '') && !(request.headers['x-api-key'] | string.starts_with 'sk-ant-')\n    errs = errs | array.add ({ type: 'error', error: { type: \"authentication_error\", message: \"invalid x-api-key\" }, request_id: 'req_' + (guid | string.replace '-' '' | string.slice 0 24) })\n  end\n~}}\n{{ errs[0] | to_json }}",
-              "contentType": "application/json"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Invalid request",
-        "enabled": true,
-        "isCatchAll": false,
-        "conditions": [
           {
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ j = request.json; f = request.form; bad_role = null; bad_index = 0; for m in (j.messages ?? []); if bad_role == null && m.role != 'user' && m.role != 'assistant'; bad_role = m.role ?? 'null'; bad_index = for.index; end; end; (((request.headers['anthropic-version']) == null || (request.headers['anthropic-version']) == '')) || (j == null) || (((j.model) == null || (j.model) == '')) || (j.max_tokens == null) || ((j.max_tokens | object.typeof) != 'number' || j.max_tokens < 1) || (j.messages == null) || (j.messages.size == 0) || (bad_role != null) || (j.temperature != null && (j.temperature < 0 || j.temperature > 1)) }}",
+            "value": "{{ j = request.json; f = request.form; bad_role = null; bad_index = 0; for m in (j.messages ?? []); if bad_role == null && m.role != 'user' && m.role != 'assistant'; bad_role = m.role ?? 'null'; bad_index = for.index; end; end; !((((request.headers['anthropic-version']) == null || (request.headers['anthropic-version']) == '')) || (j == null) || (((j.model) == null || (j.model) == '')) || (j.max_tokens == null) || ((j.max_tokens | object.typeof) != 'number' || j.max_tokens < 1) || (j.messages == null) || (j.messages.size == 0) || (bad_role != null) || (j.temperature != null && (j.temperature < 0 || j.temperature > 1))) }}",
             "ignoreCase": false
-          }
-        ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 400,
-              "headers": []
-            }
           },
-          {
-            "type": "scriban-body",
-            "enabled": true,
-            "settings": {
-              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  bad_role = null; bad_index = 0; for m in (j.messages ?? []); if bad_role == null && m.role != 'user' && m.role != 'assistant'; bad_role = m.role ?? 'null'; bad_index = for.index; end; end\n  if ((request.headers['anthropic-version']) == null || (request.headers['anthropic-version']) == '')\n    errs = errs | array.add ({ type: 'error', error: { type: \"invalid_request_error\", message: \"anthropic-version: header is required\" }, request_id: 'req_' + (guid | string.replace '-' '' | string.slice 0 24) })\n  end\n  if j == null\n    errs = errs | array.add ({ type: 'error', error: { type: \"invalid_request_error\", message: \"There was an issue with one of the request's fields. The request body is not valid JSON.\" }, request_id: 'req_' + (guid | string.replace '-' '' | string.slice 0 24) })\n  end\n  if ((j.model) == null || (j.model) == '')\n    errs = errs | array.add ({ type: 'error', error: { type: \"invalid_request_error\", message: \"model: Field required\" }, request_id: 'req_' + (guid | string.replace '-' '' | string.slice 0 24) })\n  end\n  if j.max_tokens == null\n    errs = errs | array.add ({ type: 'error', error: { type: \"invalid_request_error\", message: \"max_tokens: Field required\" }, request_id: 'req_' + (guid | string.replace '-' '' | string.slice 0 24) })\n  end\n  if (j.max_tokens | object.typeof) != 'number' || j.max_tokens < 1\n    errs = errs | array.add ({ type: 'error', error: { type: \"invalid_request_error\", message: \"max_tokens: Input should be greater than or equal to 1\" }, request_id: 'req_' + (guid | string.replace '-' '' | string.slice 0 24) })\n  end\n  if j.messages == null\n    errs = errs | array.add ({ type: 'error', error: { type: \"invalid_request_error\", message: \"messages: Field required\" }, request_id: 'req_' + (guid | string.replace '-' '' | string.slice 0 24) })\n  end\n  if j.messages.size == 0\n    errs = errs | array.add ({ type: 'error', error: { type: \"invalid_request_error\", message: \"messages: at least one message is required\" }, request_id: 'req_' + (guid | string.replace '-' '' | string.slice 0 24) })\n  end\n  if bad_role != null\n    errs = errs | array.add ({ type: 'error', error: { type: \"invalid_request_error\", message: \"messages.\" + bad_index + \".role: Input should be 'user' or 'assistant'\" }, request_id: 'req_' + (guid | string.replace '-' '' | string.slice 0 24) })\n  end\n  if j.temperature != null && (j.temperature < 0 || j.temperature > 1)\n    errs = errs | array.add ({ type: 'error', error: { type: \"invalid_request_error\", message: \"temperature: range: 0..1\" }, request_id: 'req_' + (guid | string.replace '-' '' | string.slice 0 24) })\n  end\n~}}\n{{ errs[0] | to_json }}",
-              "contentType": "application/json"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Not found model",
-        "enabled": true,
-        "isCatchAll": false,
-        "conditions": [
           {
             "source": "json",
             "key": "model",
-            "operator": "equals",
+            "operator": "notEquals",
             "value": "not-a-model",
+            "ignoreCase": false
+          },
+          {
+            "source": "json",
+            "key": "stream",
+            "operator": "notEquals",
+            "value": "true",
             "ignoreCase": false
           }
         ],
@@ -89,15 +46,20 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 404,
-              "headers": []
+              "statusCode": 200,
+              "headers": [
+                {
+                  "name": "request-id",
+                  "value": "req_{{ guid | string.replace '-' '' | string.slice 0 24 }}"
+                }
+              ]
             }
           },
           {
             "type": "scriban-body",
             "enabled": true,
             "settings": {
-              "template": "{{ { type: 'error', error: { type: \"not_found_error\", message: 'model: ' + request.json.model }, request_id: 'req_' + (guid | string.replace '-' '' | string.slice 0 24) } | to_json }}",
+              "template": "{{~ last = (request.json.messages | array.last).content; if (last | object.typeof) == 'array'; last = (last | array.first).text; end; reply = 'This is a mock reply. You said: ' + (last ?? '')\n    input_tokens = ((request.json.messages | to_json).size / 4 | math.floor) + 1; output_tokens = (reply.size / 4 | math.floor) + 1 ~}}\n{\n  \"id\": \"msg_{{ request.id | string.replace '-' '' | string.slice 0 24 }}\",\n  \"type\": \"message\",\n  \"role\": \"assistant\",\n  \"model\": {{ request.json.model | to_json }},\n  \"content\": [\n    { \"type\": \"text\", \"text\": {{ reply | to_json }} }\n  ],\n  \"stop_reason\": \"end_turn\",\n  \"stop_sequence\": null,\n  \"usage\": {\n    \"input_tokens\": {{ input_tokens }},\n    \"cache_creation_input_tokens\": 0,\n    \"cache_read_input_tokens\": 0,\n    \"output_tokens\": {{ output_tokens }}\n  }\n}",
               "contentType": "application/json"
             }
           }
@@ -113,6 +75,27 @@
             "key": "stream",
             "operator": "equals",
             "value": "true",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; !((((request.headers['x-api-key']) == null || (request.headers['x-api-key']) == '') && !(request.headers.authorization | string.starts_with 'Bearer ')) || (!((request.headers['x-api-key']) == null || (request.headers['x-api-key']) == '') && !(request.headers['x-api-key'] | string.starts_with 'sk-ant-'))) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; bad_role = null; bad_index = 0; for m in (j.messages ?? []); if bad_role == null && m.role != 'user' && m.role != 'assistant'; bad_role = m.role ?? 'null'; bad_index = for.index; end; end; !((((request.headers['anthropic-version']) == null || (request.headers['anthropic-version']) == '')) || (j == null) || (((j.model) == null || (j.model) == '')) || (j.max_tokens == null) || ((j.max_tokens | object.typeof) != 'number' || j.max_tokens < 1) || (j.messages == null) || (j.messages.size == 0) || (bad_role != null) || (j.temperature != null && (j.temperature < 0 || j.temperature > 1))) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "json",
+            "key": "model",
+            "operator": "notEquals",
+            "value": "not-a-model",
             "ignoreCase": false
           }
         ],
@@ -192,6 +175,84 @@
         ]
       },
       {
+        "name": "Invalid request",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; bad_role = null; bad_index = 0; for m in (j.messages ?? []); if bad_role == null && m.role != 'user' && m.role != 'assistant'; bad_role = m.role ?? 'null'; bad_index = for.index; end; end; (((request.headers['anthropic-version']) == null || (request.headers['anthropic-version']) == '')) || (j == null) || (((j.model) == null || (j.model) == '')) || (j.max_tokens == null) || ((j.max_tokens | object.typeof) != 'number' || j.max_tokens < 1) || (j.messages == null) || (j.messages.size == 0) || (bad_role != null) || (j.temperature != null && (j.temperature < 0 || j.temperature > 1)) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; !((((request.headers['x-api-key']) == null || (request.headers['x-api-key']) == '') && !(request.headers.authorization | string.starts_with 'Bearer ')) || (!((request.headers['x-api-key']) == null || (request.headers['x-api-key']) == '') && !(request.headers['x-api-key'] | string.starts_with 'sk-ant-'))) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  bad_role = null; bad_index = 0; for m in (j.messages ?? []); if bad_role == null && m.role != 'user' && m.role != 'assistant'; bad_role = m.role ?? 'null'; bad_index = for.index; end; end\n  if ((request.headers['anthropic-version']) == null || (request.headers['anthropic-version']) == '')\n    errs = errs | array.add ({ type: 'error', error: { type: \"invalid_request_error\", message: \"anthropic-version: header is required\" }, request_id: 'req_' + (guid | string.replace '-' '' | string.slice 0 24) })\n  end\n  if j == null\n    errs = errs | array.add ({ type: 'error', error: { type: \"invalid_request_error\", message: \"There was an issue with one of the request's fields. The request body is not valid JSON.\" }, request_id: 'req_' + (guid | string.replace '-' '' | string.slice 0 24) })\n  end\n  if ((j.model) == null || (j.model) == '')\n    errs = errs | array.add ({ type: 'error', error: { type: \"invalid_request_error\", message: \"model: Field required\" }, request_id: 'req_' + (guid | string.replace '-' '' | string.slice 0 24) })\n  end\n  if j.max_tokens == null\n    errs = errs | array.add ({ type: 'error', error: { type: \"invalid_request_error\", message: \"max_tokens: Field required\" }, request_id: 'req_' + (guid | string.replace '-' '' | string.slice 0 24) })\n  end\n  if (j.max_tokens | object.typeof) != 'number' || j.max_tokens < 1\n    errs = errs | array.add ({ type: 'error', error: { type: \"invalid_request_error\", message: \"max_tokens: Input should be greater than or equal to 1\" }, request_id: 'req_' + (guid | string.replace '-' '' | string.slice 0 24) })\n  end\n  if j.messages == null\n    errs = errs | array.add ({ type: 'error', error: { type: \"invalid_request_error\", message: \"messages: Field required\" }, request_id: 'req_' + (guid | string.replace '-' '' | string.slice 0 24) })\n  end\n  if j.messages.size == 0\n    errs = errs | array.add ({ type: 'error', error: { type: \"invalid_request_error\", message: \"messages: at least one message is required\" }, request_id: 'req_' + (guid | string.replace '-' '' | string.slice 0 24) })\n  end\n  if bad_role != null\n    errs = errs | array.add ({ type: 'error', error: { type: \"invalid_request_error\", message: \"messages.\" + bad_index + \".role: Input should be 'user' or 'assistant'\" }, request_id: 'req_' + (guid | string.replace '-' '' | string.slice 0 24) })\n  end\n  if j.temperature != null && (j.temperature < 0 || j.temperature > 1)\n    errs = errs | array.add ({ type: 'error', error: { type: \"invalid_request_error\", message: \"temperature: range: 0..1\" }, request_id: 'req_' + (guid | string.replace '-' '' | string.slice 0 24) })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Not found model",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "json",
+            "key": "model",
+            "operator": "equals",
+            "value": "not-a-model",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; !((((request.headers['x-api-key']) == null || (request.headers['x-api-key']) == '') && !(request.headers.authorization | string.starts_with 'Bearer ')) || (!((request.headers['x-api-key']) == null || (request.headers['x-api-key']) == '') && !(request.headers['x-api-key'] | string.starts_with 'sk-ant-'))) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 404,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{ { type: 'error', error: { type: \"not_found_error\", message: 'model: ' + request.json.model }, request_id: 'req_' + (guid | string.replace '-' '' | string.slice 0 24) } | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
         "name": "Catch-all",
         "enabled": true,
         "isCatchAll": true,
@@ -201,25 +262,40 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 200,
-              "headers": [
-                {
-                  "name": "request-id",
-                  "value": "req_{{ guid | string.replace '-' '' | string.slice 0 24 }}"
-                }
-              ]
+              "statusCode": 401,
+              "headers": []
             }
           },
           {
             "type": "scriban-body",
             "enabled": true,
             "settings": {
-              "template": "{{~ last = (request.json.messages | array.last).content; if (last | object.typeof) == 'array'; last = (last | array.first).text; end; reply = 'This is a mock reply. You said: ' + (last ?? '')\n    input_tokens = ((request.json.messages | to_json).size / 4 | math.floor) + 1; output_tokens = (reply.size / 4 | math.floor) + 1 ~}}\n{\n  \"id\": \"msg_{{ request.id | string.replace '-' '' | string.slice 0 24 }}\",\n  \"type\": \"message\",\n  \"role\": \"assistant\",\n  \"model\": {{ request.json.model | to_json }},\n  \"content\": [\n    { \"type\": \"text\", \"text\": {{ reply | to_json }} }\n  ],\n  \"stop_reason\": \"end_turn\",\n  \"stop_sequence\": null,\n  \"usage\": {\n    \"input_tokens\": {{ input_tokens }},\n    \"cache_creation_input_tokens\": 0,\n    \"cache_read_input_tokens\": 0,\n    \"output_tokens\": {{ output_tokens }}\n  }\n}",
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if ((request.headers['x-api-key']) == null || (request.headers['x-api-key']) == '') && !(request.headers.authorization | string.starts_with 'Bearer ')\n    errs = errs | array.add ({ type: 'error', error: { type: \"authentication_error\", message: \"x-api-key header is required\" }, request_id: 'req_' + (guid | string.replace '-' '' | string.slice 0 24) })\n  end\n  if !((request.headers['x-api-key']) == null || (request.headers['x-api-key']) == '') && !(request.headers['x-api-key'] | string.starts_with 'sk-ant-')\n    errs = errs | array.add ({ type: 'error', error: { type: \"authentication_error\", message: \"invalid x-api-key\" }, request_id: 'req_' + (guid | string.replace '-' '' | string.slice 0 24) })\n  end\n~}}\n{{ errs[0] | to_json }}",
               "contentType": "application/json"
             }
           }
         ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/v1/messages",
+      "query": [],
+      "headers": [
+        {
+          "name": "x-api-key",
+          "value": "sk-ant-test"
+        },
+        {
+          "name": "anthropic-version",
+          "value": "2023-06-01"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"model\": \"claude-opus-5-5\",\n  \"max_tokens\": 1024,\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"Hello, Claude\"\n    }\n  ]\n}"
+    }
   }
 ]

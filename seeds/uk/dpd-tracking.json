@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Invalid parcel code",
+        "name": "Parcel tracking",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,66 +16,17 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ (regex.match request.route.parcelCode `^[0-9]{14}(\\*[0-9]{5})?$`).size == 0 }}",
+            "value": "{{ !((regex.match request.route.parcelCode `^[0-9]{14}(\\*[0-9]{5})?$`).size == 0) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(((request.route[`parcelCode`] ?? '') | string.starts_with `0000`)) }}",
             "ignoreCase": false
           }
         ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 400,
-              "headers": []
-            }
-          },
-          {
-            "type": "static-body",
-            "enabled": true,
-            "settings": {
-              "contentType": "application/json",
-              "body": "{ \"error\": { \"errorCode\": \"1001\", \"errorType\": \"Validation\", \"errorMessage\": \"Invalid parcel code\", \"errorObj\": \"parcelCode\" }, \"data\": null }"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Parcel not found",
-        "enabled": true,
-        "isCatchAll": false,
-        "conditions": [
-          {
-            "source": "route",
-            "key": "parcelCode",
-            "operator": "startsWith",
-            "value": "0000",
-            "ignoreCase": false
-          }
-        ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 404,
-              "headers": []
-            }
-          },
-          {
-            "type": "static-body",
-            "enabled": true,
-            "settings": {
-              "contentType": "application/json",
-              "body": "{ \"error\": { \"errorCode\": \"1002\", \"errorType\": \"NotFound\", \"errorMessage\": \"Parcel not found\", \"errorObj\": \"parcelCode\" }, \"data\": null }"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Catch-all",
-        "enabled": true,
-        "isCatchAll": true,
-        "conditions": [],
         "processors": [
           {
             "type": "response-setup",
@@ -117,7 +68,77 @@
             }
           }
         ]
+      },
+      {
+        "name": "Parcel not found",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "route",
+            "key": "parcelCode",
+            "operator": "startsWith",
+            "value": "0000",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !((regex.match request.route.parcelCode `^[0-9]{14}(\\*[0-9]{5})?$`).size == 0) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 404,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"error\": { \"errorCode\": \"1002\", \"errorType\": \"NotFound\", \"errorMessage\": \"Parcel not found\", \"errorObj\": \"parcelCode\" }, \"data\": null }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"error\": { \"errorCode\": \"1001\", \"errorType\": \"Validation\", \"errorMessage\": \"Invalid parcel code\", \"errorObj\": \"parcelCode\" }, \"data\": null }"
+            }
+          }
+        ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "GET",
+      "path": "/parcels/15501234567890",
+      "query": [],
+      "headers": [],
+      "body": null
+    }
   }
 ]

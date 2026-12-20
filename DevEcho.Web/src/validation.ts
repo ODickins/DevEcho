@@ -90,7 +90,7 @@ export function unclaimedStepErrors(errors: Errors, stepPrefix: string, fieldKey
 }
 
 const BRANCH_KNOWN = /^branches\[\d+\]\.(name|conditions|processors)(\[|\.|$)/
-const FLOW_KNOWN = new Set(['name', 'method', 'pathTemplate', 'priority', 'description', 'branches'])
+const FLOW_KNOWN = new Set(['name', 'method', 'pathTemplate', 'priority', 'description', 'branches', 'exampleRequest'])
 
 /** Branch-level errors no field shows (anything but name, conditions and processors). */
 export function unclaimedBranchErrors(errors: Errors, branch: number): string[] {

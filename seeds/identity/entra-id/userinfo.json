@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Missing or unreadable token",
+        "name": "Get user info",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,34 +16,10 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ (regex.match (request.headers.authorization ?? \"\") `^Bearer [A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*$`).size == 0 }}",
+            "value": "{{ !((regex.match (request.headers.authorization ?? \"\") `^Bearer [A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*$`).size == 0) }}",
             "ignoreCase": false
           }
         ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 401,
-              "headers": []
-            }
-          },
-          {
-            "type": "static-body",
-            "enabled": true,
-            "settings": {
-              "contentType": "application/json",
-              "body": "{\n  \"error\": {\n    \"code\": \"InvalidAuthenticationToken\",\n    \"message\": \"IDX14100: JWT is not well formed, there are no dots (.).\\nThe token needs to be in JWS or JWE Compact Serialization Format.\",\n    \"innerError\": {\n      \"date\": \"2026-01-01T00:00:00\",\n      \"request-id\": \"00000000-0000-0000-0000-000000000000\",\n      \"client-request-id\": \"00000000-0000-0000-0000-000000000000\"\n    }\n  }\n}"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Catch-all",
-        "enabled": true,
-        "isCatchAll": true,
-        "conditions": [],
         "processors": [
           {
             "type": "response-setup",
@@ -62,7 +38,43 @@
             }
           }
         ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{\n  \"error\": {\n    \"code\": \"InvalidAuthenticationToken\",\n    \"message\": \"IDX14100: JWT is not well formed, there are no dots (.).\\nThe token needs to be in JWS or JWE Compact Serialization Format.\",\n    \"innerError\": {\n      \"date\": \"2026-01-01T00:00:00\",\n      \"request-id\": \"00000000-0000-0000-0000-000000000000\",\n      \"client-request-id\": \"00000000-0000-0000-0000-000000000000\"\n    }\n  }\n}"
+            }
+          }
+        ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "GET",
+      "path": "/oidc/userinfo",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiAidXNlci0xMjMiLCAiZW1haWwiOiAiamFuZUBleGFtcGxlLnRlc3QiLCAibmFtZSI6ICJKYW5lIERvZSJ9.sig"
+        }
+      ],
+      "body": null
+    }
   }
 ]

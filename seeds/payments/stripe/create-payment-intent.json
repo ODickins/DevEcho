@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Missing API key",
+        "name": "Create a PaymentIntent",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,147 +16,31 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ ((request.headers[\"authorization\"]) == null || (request.headers[\"authorization\"]) == '') }}",
+            "value": "{{ !(((request.headers[\"authorization\"]) == null || (request.headers[\"authorization\"]) == '')) }}",
             "ignoreCase": false
-          }
-        ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 401,
-              "headers": [
-                {
-                  "name": "Request-Id",
-                  "value": "req_{{ guid | string.replace '-' '' | string.slice 0 14 }}"
-                }
-              ]
-            }
           },
-          {
-            "type": "static-body",
-            "enabled": true,
-            "settings": {
-              "contentType": "application/json",
-              "body": "{\n  \"error\": {\n    \"message\": \"You did not provide an API key. You need to provide your API key in the Authorization header, using Bearer auth (e.g. 'Authorization: Bearer YOUR_SECRET_KEY'). See https://stripe.com/docs/api#authentication for details, or we can help at https://support.stripe.com/.\",\n    \"type\": \"invalid_request_error\"\n  }\n}"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Invalid API key",
-        "enabled": true,
-        "isCatchAll": false,
-        "conditions": [
           {
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ !(request.headers.authorization | string.starts_with \"Bearer sk_\") && !(request.headers.authorization | string.starts_with \"Bearer rk_\") }}",
+            "value": "{{ !(!(request.headers.authorization | string.starts_with \"Bearer sk_\") && !(request.headers.authorization | string.starts_with \"Bearer rk_\")) }}",
             "ignoreCase": false
-          }
-        ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 401,
-              "headers": [
-                {
-                  "name": "Request-Id",
-                  "value": "req_{{ guid | string.replace '-' '' | string.slice 0 14 }}"
-                }
-              ]
-            }
           },
-          {
-            "type": "scriban-body",
-            "enabled": true,
-            "settings": {
-              "template": "{{~ key = request.headers.authorization | string.slice 7 ~}}\n{\n  \"error\": {\n    \"message\": \"Invalid API Key provided: {{ key | string.slice 0 8 }}****{{ key | string.slice (key.size - 4) }}\",\n    \"type\": \"invalid_request_error\"\n  }\n}",
-              "contentType": "application/json"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Invalid parameters",
-        "enabled": true,
-        "isCatchAll": false,
-        "conditions": [
           {
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ j = request.json; f = request.form; (((f.amount) == null || (f.amount) == '')) || ((regex.match (f.amount ?? '') `^[0-9]+$`).size == 0) || (((f.currency) == null || (f.currency) == '')) || ((regex.match (f.currency ?? '') `^[A-Za-z]{3}$`).size == 0) || ((f.currency | string.downcase) == 'gbp' && (f.amount | string.to_int) < 30) || ((f.currency | string.downcase) == 'usd' && (f.amount | string.to_int) < 50) || ((f.currency | string.downcase) == 'eur' && (f.amount | string.to_int) < 50) }}",
+            "value": "{{ j = request.json; f = request.form; !((((f.amount) == null || (f.amount) == '')) || ((regex.match (f.amount ?? '') `^[0-9]+$`).size == 0) || (((f.currency) == null || (f.currency) == '')) || ((regex.match (f.currency ?? '') `^[A-Za-z]{3}$`).size == 0) || ((f.currency | string.downcase) == 'gbp' && (f.amount | string.to_int) < 30) || ((f.currency | string.downcase) == 'usd' && (f.amount | string.to_int) < 50) || ((f.currency | string.downcase) == 'eur' && (f.amount | string.to_int) < 50)) }}",
             "ignoreCase": false
-          }
-        ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 400,
-              "headers": []
-            }
           },
           {
-            "type": "scriban-body",
-            "enabled": true,
-            "settings": {
-              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if ((f.amount) == null || (f.amount) == '')\n    errs = errs | array.add ({ error: { code: \"parameter_missing\", doc_url: 'https://stripe.com/docs/error-codes/parameter-missing', message: \"Missing required param: amount.\", param: \"amount\", request_log_url: 'https://dashboard.stripe.com/test/logs/req_' + (guid | string.replace '-' '' | string.slice 0 14), type: 'invalid_request_error' } })\n  end\n  if (regex.match (f.amount ?? '') `^[0-9]+$`).size == 0\n    errs = errs | array.add ({ error: { code: \"parameter_invalid_integer\", doc_url: 'https://stripe.com/docs/error-codes/parameter-invalid-integer', message: \"Invalid integer: \" + f.amount, param: \"amount\", request_log_url: 'https://dashboard.stripe.com/test/logs/req_' + (guid | string.replace '-' '' | string.slice 0 14), type: 'invalid_request_error' } })\n  end\n  if ((f.currency) == null || (f.currency) == '')\n    errs = errs | array.add ({ error: { code: \"parameter_missing\", doc_url: 'https://stripe.com/docs/error-codes/parameter-missing', message: \"Missing required param: currency.\", param: \"currency\", request_log_url: 'https://dashboard.stripe.com/test/logs/req_' + (guid | string.replace '-' '' | string.slice 0 14), type: 'invalid_request_error' } })\n  end\n  if (regex.match (f.currency ?? '') `^[A-Za-z]{3}$`).size == 0\n    errs = errs | array.add ({ error: { code: \"parameter_invalid_string\", doc_url: 'https://stripe.com/docs/error-codes/parameter-invalid-string', message: \"Invalid currency: \" + f.currency + \". Stripe currently supports these currencies: usd, aed, afn, all, amd, ... gbp, eur, ...\", param: \"currency\", request_log_url: 'https://dashboard.stripe.com/test/logs/req_' + (guid | string.replace '-' '' | string.slice 0 14), type: 'invalid_request_error' } })\n  end\n  if (f.currency | string.downcase) == 'gbp' && (f.amount | string.to_int) < 30\n    errs = errs | array.add ({ error: { code: \"amount_too_small\", doc_url: 'https://stripe.com/docs/error-codes/amount-too-small', message: \"Amount must be at least \\u00a30.30 gbp\", param: \"amount\", request_log_url: 'https://dashboard.stripe.com/test/logs/req_' + (guid | string.replace '-' '' | string.slice 0 14), type: 'invalid_request_error' } })\n  end\n  if (f.currency | string.downcase) == 'usd' && (f.amount | string.to_int) < 50\n    errs = errs | array.add ({ error: { code: \"amount_too_small\", doc_url: 'https://stripe.com/docs/error-codes/amount-too-small', message: \"Amount must be at least $0.50 usd\", param: \"amount\", request_log_url: 'https://dashboard.stripe.com/test/logs/req_' + (guid | string.replace '-' '' | string.slice 0 14), type: 'invalid_request_error' } })\n  end\n  if (f.currency | string.downcase) == 'eur' && (f.amount | string.to_int) < 50\n    errs = errs | array.add ({ error: { code: \"amount_too_small\", doc_url: 'https://stripe.com/docs/error-codes/amount-too-small', message: \"Amount must be at least \\u20ac0.50 eur\", param: \"amount\", request_log_url: 'https://dashboard.stripe.com/test/logs/req_' + (guid | string.replace '-' '' | string.slice 0 14), type: 'invalid_request_error' } })\n  end\n~}}\n{{ errs[0] | to_json }}",
-              "contentType": "application/json"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Card declined",
-        "enabled": true,
-        "isCatchAll": false,
-        "conditions": [
-          {
-            "source": "form",
-            "key": "confirm",
+            "source": "template",
+            "key": null,
             "operator": "equals",
-            "value": "true",
-            "ignoreCase": false
-          },
-          {
-            "source": "form",
-            "key": "payment_method",
-            "operator": "startsWith",
-            "value": "pm_card_chargeDeclined",
+            "value": "{{ !((((request.form[`confirm`] ?? '') == `true`) && (((request.form[`payment_method`] ?? '') | string.starts_with `pm_card_chargeDeclined`)))) }}",
             "ignoreCase": false
           }
         ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 402,
-              "headers": []
-            }
-          },
-          {
-            "type": "scriban-body",
-            "enabled": true,
-            "settings": {
-              "template": "{{~ insufficient = request.form.payment_method == \"pm_card_chargeDeclinedInsufficientFunds\" ~}}\n{\n  \"error\": {\n    \"charge\": \"ch_{{ guid | string.replace '-' '' | string.slice 0 24 }}\",\n    \"code\": \"card_declined\",\n    \"decline_code\": \"{{ if insufficient }}insufficient_funds{{ else }}generic_decline{{ end }}\",\n    \"doc_url\": \"https://stripe.com/docs/error-codes/card-declined\",\n    \"message\": \"Your card {{ if insufficient }}has insufficient funds{{ else }}was declined{{ end }}.\",\n    \"payment_method\": { \"id\": {{ request.form.payment_method | to_json }}, \"object\": \"payment_method\", \"type\": \"card\" },\n    \"type\": \"card_error\"\n  }\n}",
-              "contentType": "application/json"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Catch-all",
-        "enabled": true,
-        "isCatchAll": true,
-        "conditions": [],
         "processors": [
           {
             "type": "response-setup",
@@ -198,7 +82,174 @@
             "name": "Keep it for retrieve and confirm"
           }
         ]
+      },
+      {
+        "name": "Missing API key",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ ((request.headers[\"authorization\"]) == null || (request.headers[\"authorization\"]) == '') }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": [
+                {
+                  "name": "Request-Id",
+                  "value": "req_{{ guid | string.replace '-' '' | string.slice 0 14 }}"
+                }
+              ]
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{\n  \"error\": {\n    \"message\": \"You did not provide an API key. You need to provide your API key in the Authorization header, using Bearer auth (e.g. 'Authorization: Bearer YOUR_SECRET_KEY'). See https://stripe.com/docs/api#authentication for details, or we can help at https://support.stripe.com/.\",\n    \"type\": \"invalid_request_error\"\n  }\n}"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Invalid parameters",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; (((f.amount) == null || (f.amount) == '')) || ((regex.match (f.amount ?? '') `^[0-9]+$`).size == 0) || (((f.currency) == null || (f.currency) == '')) || ((regex.match (f.currency ?? '') `^[A-Za-z]{3}$`).size == 0) || ((f.currency | string.downcase) == 'gbp' && (f.amount | string.to_int) < 30) || ((f.currency | string.downcase) == 'usd' && (f.amount | string.to_int) < 50) || ((f.currency | string.downcase) == 'eur' && (f.amount | string.to_int) < 50) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(!(request.headers.authorization | string.starts_with \"Bearer sk_\") && !(request.headers.authorization | string.starts_with \"Bearer rk_\")) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if ((f.amount) == null || (f.amount) == '')\n    errs = errs | array.add ({ error: { code: \"parameter_missing\", doc_url: 'https://stripe.com/docs/error-codes/parameter-missing', message: \"Missing required param: amount.\", param: \"amount\", request_log_url: 'https://dashboard.stripe.com/test/logs/req_' + (guid | string.replace '-' '' | string.slice 0 14), type: 'invalid_request_error' } })\n  end\n  if (regex.match (f.amount ?? '') `^[0-9]+$`).size == 0\n    errs = errs | array.add ({ error: { code: \"parameter_invalid_integer\", doc_url: 'https://stripe.com/docs/error-codes/parameter-invalid-integer', message: \"Invalid integer: \" + f.amount, param: \"amount\", request_log_url: 'https://dashboard.stripe.com/test/logs/req_' + (guid | string.replace '-' '' | string.slice 0 14), type: 'invalid_request_error' } })\n  end\n  if ((f.currency) == null || (f.currency) == '')\n    errs = errs | array.add ({ error: { code: \"parameter_missing\", doc_url: 'https://stripe.com/docs/error-codes/parameter-missing', message: \"Missing required param: currency.\", param: \"currency\", request_log_url: 'https://dashboard.stripe.com/test/logs/req_' + (guid | string.replace '-' '' | string.slice 0 14), type: 'invalid_request_error' } })\n  end\n  if (regex.match (f.currency ?? '') `^[A-Za-z]{3}$`).size == 0\n    errs = errs | array.add ({ error: { code: \"parameter_invalid_string\", doc_url: 'https://stripe.com/docs/error-codes/parameter-invalid-string', message: \"Invalid currency: \" + f.currency + \". Stripe currently supports these currencies: usd, aed, afn, all, amd, ... gbp, eur, ...\", param: \"currency\", request_log_url: 'https://dashboard.stripe.com/test/logs/req_' + (guid | string.replace '-' '' | string.slice 0 14), type: 'invalid_request_error' } })\n  end\n  if (f.currency | string.downcase) == 'gbp' && (f.amount | string.to_int) < 30\n    errs = errs | array.add ({ error: { code: \"amount_too_small\", doc_url: 'https://stripe.com/docs/error-codes/amount-too-small', message: \"Amount must be at least \\u00a30.30 gbp\", param: \"amount\", request_log_url: 'https://dashboard.stripe.com/test/logs/req_' + (guid | string.replace '-' '' | string.slice 0 14), type: 'invalid_request_error' } })\n  end\n  if (f.currency | string.downcase) == 'usd' && (f.amount | string.to_int) < 50\n    errs = errs | array.add ({ error: { code: \"amount_too_small\", doc_url: 'https://stripe.com/docs/error-codes/amount-too-small', message: \"Amount must be at least $0.50 usd\", param: \"amount\", request_log_url: 'https://dashboard.stripe.com/test/logs/req_' + (guid | string.replace '-' '' | string.slice 0 14), type: 'invalid_request_error' } })\n  end\n  if (f.currency | string.downcase) == 'eur' && (f.amount | string.to_int) < 50\n    errs = errs | array.add ({ error: { code: \"amount_too_small\", doc_url: 'https://stripe.com/docs/error-codes/amount-too-small', message: \"Amount must be at least \\u20ac0.50 eur\", param: \"amount\", request_log_url: 'https://dashboard.stripe.com/test/logs/req_' + (guid | string.replace '-' '' | string.slice 0 14), type: 'invalid_request_error' } })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Card declined",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "form",
+            "key": "confirm",
+            "operator": "equals",
+            "value": "true",
+            "ignoreCase": false
+          },
+          {
+            "source": "form",
+            "key": "payment_method",
+            "operator": "startsWith",
+            "value": "pm_card_chargeDeclined",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(!(request.headers.authorization | string.starts_with \"Bearer sk_\") && !(request.headers.authorization | string.starts_with \"Bearer rk_\")) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 402,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ insufficient = request.form.payment_method == \"pm_card_chargeDeclinedInsufficientFunds\" ~}}\n{\n  \"error\": {\n    \"charge\": \"ch_{{ guid | string.replace '-' '' | string.slice 0 24 }}\",\n    \"code\": \"card_declined\",\n    \"decline_code\": \"{{ if insufficient }}insufficient_funds{{ else }}generic_decline{{ end }}\",\n    \"doc_url\": \"https://stripe.com/docs/error-codes/card-declined\",\n    \"message\": \"Your card {{ if insufficient }}has insufficient funds{{ else }}was declined{{ end }}.\",\n    \"payment_method\": { \"id\": {{ request.form.payment_method | to_json }}, \"object\": \"payment_method\", \"type\": \"card\" },\n    \"type\": \"card_error\"\n  }\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": [
+                {
+                  "name": "Request-Id",
+                  "value": "req_{{ guid | string.replace '-' '' | string.slice 0 14 }}"
+                }
+              ]
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ key = request.headers.authorization | string.slice 7 ~}}\n{\n  \"error\": {\n    \"message\": \"Invalid API Key provided: {{ key | string.slice 0 8 }}****{{ key | string.slice (key.size - 4) }}\",\n    \"type\": \"invalid_request_error\"\n  }\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/v1/payment_intents",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer sk_test_51Mock00000000000000000000"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/x-www-form-urlencoded"
+        }
+      ],
+      "body": "amount=2000&currency=gbp&payment_method=pm_card_visa&confirm=true&metadata%5Border_id%5D=6735"
+    }
   }
 ]

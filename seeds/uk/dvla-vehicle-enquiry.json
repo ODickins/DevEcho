@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Missing API key",
+        "name": "Vehicle Enquiry Service",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,98 +16,24 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ ((request.headers[\"x-api-key\"]) == null || (request.headers[\"x-api-key\"]) == '') }}",
+            "value": "{{ !(((request.headers[\"x-api-key\"]) == null || (request.headers[\"x-api-key\"]) == '')) }}",
             "ignoreCase": false
-          }
-        ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 403,
-              "headers": []
-            }
           },
-          {
-            "type": "static-body",
-            "enabled": true,
-            "settings": {
-              "contentType": "application/json",
-              "body": "{ \"message\": \"Forbidden\" }"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Bad registration",
-        "enabled": true,
-        "isCatchAll": false,
-        "conditions": [
           {
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ request.json == null || (regex.match (request.json.registrationNumber ?? '' | string.replace ' ' '' | string.upcase) `^[A-Z0-9]{2,7}$`).size == 0 }}",
+            "value": "{{ !(request.json == null || (regex.match (request.json.registrationNumber ?? '' | string.replace ' ' '' | string.upcase) `^[A-Z0-9]{2,7}$`).size == 0) }}",
             "ignoreCase": false
-          }
-        ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 400,
-              "headers": []
-            }
           },
-          {
-            "type": "static-body",
-            "enabled": true,
-            "settings": {
-              "contentType": "application/json",
-              "body": "{\n  \"errors\": [\n    {\n      \"status\": \"400\",\n      \"code\": \"ENQ103\",\n      \"title\": \"Bad Request\",\n      \"detail\": \"Invalid format for field - vehicle registration number\"\n    }\n  ]\n}"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Vehicle not found",
-        "enabled": true,
-        "isCatchAll": false,
-        "conditions": [
           {
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ (request.json.registrationNumber ?? '' | string.replace ' ' '' | string.upcase) | string.ends_with 'NF' }}",
+            "value": "{{ !((request.json.registrationNumber ?? '' | string.replace ' ' '' | string.upcase) | string.ends_with 'NF') }}",
             "ignoreCase": false
           }
         ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 404,
-              "headers": []
-            }
-          },
-          {
-            "type": "static-body",
-            "enabled": true,
-            "settings": {
-              "contentType": "application/json",
-              "body": "{\n  \"errors\": [\n    {\n      \"status\": \"404\",\n      \"code\": \"404\",\n      \"title\": \"Vehicle Not Found\",\n      \"detail\": \"Record for vehicle not found\"\n    }\n  ]\n}"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Catch-all",
-        "enabled": true,
-        "isCatchAll": true,
-        "conditions": [],
         "processors": [
           {
             "type": "response-setup",
@@ -165,7 +91,125 @@
             }
           }
         ]
+      },
+      {
+        "name": "Bad registration",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ request.json == null || (regex.match (request.json.registrationNumber ?? '' | string.replace ' ' '' | string.upcase) `^[A-Z0-9]{2,7}$`).size == 0 }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(((request.headers[\"x-api-key\"]) == null || (request.headers[\"x-api-key\"]) == '')) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{\n  \"errors\": [\n    {\n      \"status\": \"400\",\n      \"code\": \"ENQ103\",\n      \"title\": \"Bad Request\",\n      \"detail\": \"Invalid format for field - vehicle registration number\"\n    }\n  ]\n}"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Vehicle not found",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ (request.json.registrationNumber ?? '' | string.replace ' ' '' | string.upcase) | string.ends_with 'NF' }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(((request.headers[\"x-api-key\"]) == null || (request.headers[\"x-api-key\"]) == '')) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 404,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{\n  \"errors\": [\n    {\n      \"status\": \"404\",\n      \"code\": \"404\",\n      \"title\": \"Vehicle Not Found\",\n      \"detail\": \"Record for vehicle not found\"\n    }\n  ]\n}"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 403,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"message\": \"Forbidden\" }"
+            }
+          }
+        ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/vehicle-enquiry/v1/vehicles",
+      "query": [],
+      "headers": [
+        {
+          "name": "x-api-key",
+          "value": "test-key"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"registrationNumber\": \"AB12 CDE\"\n}"
+    }
   }
 ]

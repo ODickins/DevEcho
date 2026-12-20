@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Missing access token",
+        "name": "Create a payment",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,7 +16,21 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ !(request.headers[\"authorization\"] | string.starts_with \"Bearer \") }}",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"Bearer \" }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(((request.headers[\"gocardless-version\"]) == null || (request.headers[\"gocardless-version\"]) == '')) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; !((j.payments == null) || (j.payments.amount == null) || ((j.payments.amount | object.typeof) != 'number' || j.payments.amount < 1) || (((j.payments.currency) == null || (j.payments.currency) == '')) || (!(['GBP','EUR','SEK','DKK','AUD','NZD','CAD','USD'] | array.contains (j.payments.currency ?? ''))) || (((j.payments.links.mandate) == null || (j.payments.links.mandate) == ''))) }}",
             "ignoreCase": false
           }
         ],
@@ -25,15 +39,20 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 401,
-              "headers": []
+              "statusCode": 201,
+              "headers": [
+                {
+                  "name": "Location",
+                  "value": "/payments/{{ response.json.payments.id }}"
+                }
+              ]
             }
           },
           {
             "type": "scriban-body",
             "enabled": true,
             "settings": {
-              "template": "{{ { error: { message: 'Access token not active', errors: [{ reason: 'access_token_not_active', message: 'Access token not active' }], documentation_url: 'https://developer.gocardless.com/api-reference#access_token_not_active', type: 'invalid_api_usage', request_id: 'GC' + (guid | string.replace '-' '' | string.slice 0 24 | string.upcase), code: 401 } } | to_json }}",
+              "template": "{{~ p = request.json.payments ~}}\n{\n  \"payments\": {\n    \"id\": \"PM{{ guid | string.replace '-' '' | string.slice 0 12 | string.upcase }}\",\n    \"created_at\": \"{{ date.now | date.to_string '%FT%T.000Z' }}\",\n    \"charge_date\": \"{{ p.charge_date ?? (date.now | date.add_days 5 | date.to_string '%F') }}\",\n    \"amount\": {{ p.amount }},\n    \"description\": {{ p.description | to_json }},\n    \"currency\": \"{{ p.currency }}\",\n    \"status\": \"pending_submission\",\n    \"reference\": {{ p.reference | to_json }},\n    \"metadata\": {{ p.metadata ?? {} | to_json }},\n    \"amount_refunded\": 0,\n    \"fx\": { \"fx_currency\": null, \"fx_amount\": null, \"exchange_rate\": null, \"estimated_exchange_rate\": null },\n    \"retry_if_possible\": {{ p.retry_if_possible ?? false }},\n    \"links\": {\n      \"mandate\": \"{{ p.links.mandate }}\",\n      \"creditor\": \"CR{{ guid | string.replace '-' '' | string.slice 0 12 | string.upcase }}\"\n    }\n  }\n}",
               "contentType": "application/json"
             }
           }
@@ -49,6 +68,13 @@
             "key": null,
             "operator": "equals",
             "value": "{{ ((request.headers[\"gocardless-version\"]) == null || (request.headers[\"gocardless-version\"]) == '') }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"Bearer \" }}",
             "ignoreCase": false
           }
         ],
@@ -82,6 +108,13 @@
             "operator": "equals",
             "value": "{{ j = request.json; f = request.form; (j.payments == null) || (j.payments.amount == null) || ((j.payments.amount | object.typeof) != 'number' || j.payments.amount < 1) || (((j.payments.currency) == null || (j.payments.currency) == '')) || (!(['GBP','EUR','SEK','DKK','AUD','NZD','CAD','USD'] | array.contains (j.payments.currency ?? ''))) || (((j.payments.links.mandate) == null || (j.payments.links.mandate) == '')) }}",
             "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"Bearer \" }}",
+            "ignoreCase": false
           }
         ],
         "processors": [
@@ -113,25 +146,40 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 201,
-              "headers": [
-                {
-                  "name": "Location",
-                  "value": "/payments/{{ response.json.payments.id }}"
-                }
-              ]
+              "statusCode": 401,
+              "headers": []
             }
           },
           {
             "type": "scriban-body",
             "enabled": true,
             "settings": {
-              "template": "{{~ p = request.json.payments ~}}\n{\n  \"payments\": {\n    \"id\": \"PM{{ guid | string.replace '-' '' | string.slice 0 12 | string.upcase }}\",\n    \"created_at\": \"{{ date.now | date.to_string '%FT%T.000Z' }}\",\n    \"charge_date\": \"{{ p.charge_date ?? (date.now | date.add_days 5 | date.to_string '%F') }}\",\n    \"amount\": {{ p.amount }},\n    \"description\": {{ p.description | to_json }},\n    \"currency\": \"{{ p.currency }}\",\n    \"status\": \"pending_submission\",\n    \"reference\": {{ p.reference | to_json }},\n    \"metadata\": {{ p.metadata ?? {} | to_json }},\n    \"amount_refunded\": 0,\n    \"fx\": { \"fx_currency\": null, \"fx_amount\": null, \"exchange_rate\": null, \"estimated_exchange_rate\": null },\n    \"retry_if_possible\": {{ p.retry_if_possible ?? false }},\n    \"links\": {\n      \"mandate\": \"{{ p.links.mandate }}\",\n      \"creditor\": \"CR{{ guid | string.replace '-' '' | string.slice 0 12 | string.upcase }}\"\n    }\n  }\n}",
+              "template": "{{ { error: { message: 'Access token not active', errors: [{ reason: 'access_token_not_active', message: 'Access token not active' }], documentation_url: 'https://developer.gocardless.com/api-reference#access_token_not_active', type: 'invalid_api_usage', request_id: 'GC' + (guid | string.replace '-' '' | string.slice 0 24 | string.upcase), code: 401 } } | to_json }}",
               "contentType": "application/json"
             }
           }
         ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/payments",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer sandbox_test"
+        },
+        {
+          "name": "GoCardless-Version",
+          "value": "2015-07-06"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"payments\": {\n    \"amount\": 1500,\n    \"currency\": \"GBP\",\n    \"links\": {\n      \"mandate\": \"MD000TEST\"\n    }\n  }\n}"
+    }
   }
 ]

@@ -8,57 +8,6 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Presigned URL expired",
-        "enabled": true,
-        "isCatchAll": false,
-        "conditions": [
-          {
-            "source": "query",
-            "key": "X-Amz-Signature",
-            "operator": "exists",
-            "value": null,
-            "ignoreCase": false
-          },
-          {
-            "source": "query",
-            "key": "X-Amz-Date",
-            "operator": "regex",
-            "value": "^[0-9]{8}T[0-9]{6}Z$",
-            "ignoreCase": false
-          },
-          {
-            "source": "template",
-            "key": null,
-            "operator": "equals",
-            "value": "{{ d = (request.query['X-Amz-Date'] ?? ''); signed = date.parse ((d | string.slice 0 4) + '-' + (d | string.slice 4 2) + '-' + (d | string.slice 6 2) + 'T' + (d | string.slice 9 2) + ':' + (d | string.slice 11 2) + ':' + (d | string.slice 13 2) + 'Z'); (signed | date.add_seconds ((request.query['X-Amz-Expires'] ?? '0') | string.to_int)) < date.now }}",
-            "ignoreCase": false
-          }
-        ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 403,
-              "headers": [
-                {
-                  "name": "x-amz-request-id",
-                  "value": "{{ guid | string.replace '-' '' | string.slice 0 16 | string.upcase }}"
-                }
-              ]
-            }
-          },
-          {
-            "type": "scriban-body",
-            "enabled": true,
-            "settings": {
-              "template": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>AccessDenied</Code><Message>Request has expired</Message><X-Amz-Expires>{{ request.query['X-Amz-Expires'] }}</X-Amz-Expires><Expires>{{ date.now | date.to_string '%FT%TZ' }}</Expires><ServerTime>{{ date.now | date.to_string '%FT%TZ' }}</ServerTime><RequestId>{{ guid | string.replace '-' '' | string.slice 0 16 | string.upcase }}</RequestId><HostId>{{ guid | string.base64_encode }}</HostId></Error>",
-              "contentType": "application/xml"
-            }
-          }
-        ]
-      },
-      {
         "name": "Presigned URL",
         "enabled": true,
         "isCatchAll": false,
@@ -68,6 +17,13 @@
             "key": "X-Amz-Signature",
             "operator": "exists",
             "value": null,
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ d = (request.query['X-Amz-Date'] ?? ''); signed = date.parse ((d | string.slice 0 4) + '-' + (d | string.slice 4 2) + '-' + (d | string.slice 6 2) + 'T' + (d | string.slice 9 2) + ':' + (d | string.slice 11 2) + ':' + (d | string.slice 13 2) + 'Z'); !(((request.query[`X-Amz-Signature`] != null) && ((regex.match (request.query[`X-Amz-Date`] ?? '') `^[0-9]{8}T[0-9]{6}Z$`).size > 0) && ((signed | date.add_seconds ((request.query['X-Amz-Expires'] ?? '0') | string.to_int)) < date.now))) }}",
             "ignoreCase": false
           }
         ],
@@ -155,6 +111,57 @@
         ]
       },
       {
+        "name": "Presigned URL expired",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "query",
+            "key": "X-Amz-Signature",
+            "operator": "exists",
+            "value": null,
+            "ignoreCase": false
+          },
+          {
+            "source": "query",
+            "key": "X-Amz-Date",
+            "operator": "regex",
+            "value": "^[0-9]{8}T[0-9]{6}Z$",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ d = (request.query['X-Amz-Date'] ?? ''); signed = date.parse ((d | string.slice 0 4) + '-' + (d | string.slice 4 2) + '-' + (d | string.slice 6 2) + 'T' + (d | string.slice 9 2) + ':' + (d | string.slice 11 2) + ':' + (d | string.slice 13 2) + 'Z'); (signed | date.add_seconds ((request.query['X-Amz-Expires'] ?? '0') | string.to_int)) < date.now }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 403,
+              "headers": [
+                {
+                  "name": "x-amz-request-id",
+                  "value": "{{ guid | string.replace '-' '' | string.slice 0 16 | string.upcase }}"
+                }
+              ]
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>AccessDenied</Code><Message>Request has expired</Message><X-Amz-Expires>{{ request.query['X-Amz-Expires'] }}</X-Amz-Expires><Expires>{{ date.now | date.to_string '%FT%TZ' }}</Expires><ServerTime>{{ date.now | date.to_string '%FT%TZ' }}</ServerTime><RequestId>{{ guid | string.replace '-' '' | string.slice 0 16 | string.upcase }}</RequestId><HostId>{{ guid | string.base64_encode }}</HostId></Error>",
+              "contentType": "application/xml"
+            }
+          }
+        ]
+      },
+      {
         "name": "Catch-all",
         "enabled": false,
         "isCatchAll": true,
@@ -178,6 +185,18 @@
           }
         ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "PUT",
+      "path": "/uploads/reports/2026/q4.csv?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIDEXAMPLE%2F20991220%2Feu-west-2%2Fs3%2Faws4_request&X-Amz-Date=20991220T000000Z&X-Amz-Expires=3600&X-Amz-SignedHeaders=host&X-Amz-Signature=abc123",
+      "query": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "text/csv"
+        }
+      ],
+      "body": "id,total\n1,10\n"
+    }
   }
 ]

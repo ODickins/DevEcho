@@ -24,7 +24,8 @@ public sealed record FlowDto(
     bool Enabled,
     DateTime CreatedAt,
     DateTime UpdatedAt,
-    IReadOnlyList<BranchDto> Branches);
+    IReadOnlyList<BranchDto> Branches,
+    TestRequestDto? ExampleRequest = null);
 
 public sealed record FlowInput(
     string? Name,
@@ -33,7 +34,8 @@ public sealed record FlowInput(
     string? PathTemplate,
     int Priority,
     bool Enabled,
-    IReadOnlyList<BranchDto>? Branches);
+    IReadOnlyList<BranchDto>? Branches,
+    TestRequestDto? ExampleRequest = null);
 
 /// <summary>Answer of POST {admin}/api/flows/validate. Errors are keyed by field path, like a 400 from save.</summary>
 /// <param name="ErrorMessage">A one-line summary such as "3 fields need fixing."; null when valid.</param>

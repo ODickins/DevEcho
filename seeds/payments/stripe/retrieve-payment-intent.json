@@ -8,6 +8,52 @@
     "enabled": true,
     "branches": [
       {
+        "name": "Retrieve a PaymentIntent",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(((request.headers[\"authorization\"]) == null || (request.headers[\"authorization\"]) == '')) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(!(request.headers.authorization | string.starts_with \"Bearer sk_\") && !(request.headers.authorization | string.starts_with \"Bearer rk_\")) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(store.stripe_payment_intents[request.route.id] == null) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{ store.stripe_payment_intents[request.route.id].json | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
         "name": "Missing API key",
         "enabled": true,
         "isCatchAll": false,
@@ -45,43 +91,6 @@
         ]
       },
       {
-        "name": "Invalid API key",
-        "enabled": true,
-        "isCatchAll": false,
-        "conditions": [
-          {
-            "source": "template",
-            "key": null,
-            "operator": "equals",
-            "value": "{{ !(request.headers.authorization | string.starts_with \"Bearer sk_\") && !(request.headers.authorization | string.starts_with \"Bearer rk_\") }}",
-            "ignoreCase": false
-          }
-        ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 401,
-              "headers": [
-                {
-                  "name": "Request-Id",
-                  "value": "req_{{ guid | string.replace '-' '' | string.slice 0 14 }}"
-                }
-              ]
-            }
-          },
-          {
-            "type": "scriban-body",
-            "enabled": true,
-            "settings": {
-              "template": "{{~ key = request.headers.authorization | string.slice 7 ~}}\n{\n  \"error\": {\n    \"message\": \"Invalid API Key provided: {{ key | string.slice 0 8 }}****{{ key | string.slice (key.size - 4) }}\",\n    \"type\": \"invalid_request_error\"\n  }\n}",
-              "contentType": "application/json"
-            }
-          }
-        ]
-      },
-      {
         "name": "No such payment intent",
         "enabled": true,
         "isCatchAll": false,
@@ -91,6 +100,13 @@
             "key": null,
             "operator": "equals",
             "value": "{{ store.stripe_payment_intents[request.route.id] == null }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(!(request.headers.authorization | string.starts_with \"Bearer sk_\") && !(request.headers.authorization | string.starts_with \"Bearer rk_\")) }}",
             "ignoreCase": false
           }
         ],
@@ -123,20 +139,37 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 200,
-              "headers": []
+              "statusCode": 401,
+              "headers": [
+                {
+                  "name": "Request-Id",
+                  "value": "req_{{ guid | string.replace '-' '' | string.slice 0 14 }}"
+                }
+              ]
             }
           },
           {
             "type": "scriban-body",
             "enabled": true,
             "settings": {
-              "template": "{{ store.stripe_payment_intents[request.route.id].json | to_json }}",
+              "template": "{{~ key = request.headers.authorization | string.slice 7 ~}}\n{\n  \"error\": {\n    \"message\": \"Invalid API Key provided: {{ key | string.slice 0 8 }}****{{ key | string.slice (key.size - 4) }}\",\n    \"type\": \"invalid_request_error\"\n  }\n}",
               "contentType": "application/json"
             }
           }
         ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "GET",
+      "path": "/v1/payment_intents/ID_FROM_THE_CREATE_CALL",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer sk_test_51Mock00000000000000000000"
+        }
+      ],
+      "body": null
+    }
   }
 ]

@@ -12,6 +12,14 @@ Both run the flow **as it is in the editor**, unsaved changes included. Neither 
 
 From a request on History, **Replay** opens the same dialog filled in with that request.
 
+**Copy as cURL** copies the request as a cURL command, to run in a terminal or import into Postman (Import, Raw text).
+
+## Example request
+
+A flow can keep an **example request**: one that works against it. Test and Debug open with it filled in, and **Use example** fills it in again. Set it on the flow page under **Example request**, or build a request in Test and press **Save as example**. Then save the flow.
+
+Any value in the example can be a template, so `{{ fake.email }}` or `{{ fake.uuid }}` gives new data every time the example is used. In the example editor, **Fill with fake data** swaps well-known JSON fields (email, name, subject, city and so on) for fake data for you. The example travels with the flow when you export it.
+
 ## Debug
 
 **Debug** runs one processor at a time so you can watch the state that passes between them.
