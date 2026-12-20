@@ -245,6 +245,7 @@ The ones you will use most when mocking an upstream:
 | `proxy` | Forwards to the real upstream. | `baseUrl`, `recordReplies` (turns real replies into draft branches) |
 | `record-replay` | Calls the real API once, replays after. | `baseUrl`, `mode`, `matchOn`, `storeName` |
 | `expectations` | Counts calls for test assertions. | `name`, `value` (template recorded per call) |
+| `note` | Does nothing; a comment for people reading the branch. Use it to explain why a branch or step exists. | `text` (plain text, up to 4000 characters, never a template) |
 
 Other types: `async-job`, `capture-upload`, `cold-start`, `compress`, `conditional-response`, `cors`, `file-download`, `freeze-clock`, `graphql`, `grpc`, `idempotency-key`, `load-latency`, `log`, `multipart-response`, `oauth-server`, `redirect`, `server-sent-events`, `set-cookie`, `slow-stream`, `soap-xml`, `static-file`, `time-window`, `transform-json`, `verify-signature`, `webhook-signature`, `websocket`, `weighted-random`. The human guides in [`docs/guides`](guides) explain each one.
 

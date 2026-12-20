@@ -87,7 +87,7 @@ public static class SoapTools
     public static string Fault(string? message, string? code, string? detail, string? version)
     {
         var server = code?.Trim().ToLowerInvariant() is "server" or "receiver";
-        var text = XmlTools.Escape(message ?? string.Empty);
+        var text = XmlTools.EscapeText(message);
         var detailXml = string.IsNullOrWhiteSpace(detail) ? null : AsXml(detail);
         if (NormalizeVersion(version) == "1.2")
         {
@@ -134,7 +134,7 @@ public static class SoapTools
         }
         catch (XmlException)
         {
-            return XmlTools.Escape(detail);
+            return XmlTools.EscapeText(detail);
         }
     }
 

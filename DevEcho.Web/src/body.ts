@@ -99,12 +99,21 @@ export function hexDump(bytes: Uint8Array, limit = 4096): string {
   return lines.join('\n')
 }
 
-/** Indents XML/HTML one element per line. Good enough for reading; not a full parser. */
+/** Indents XML/HTML one element per line, with an element's text on its line. Good enough for reading; not a full parser. */
 export function prettyMarkup(text: string): string {
   const tokens = text.replace(/>\s*</g, '><').split(/(?=<)|(?<=>)/).filter((t) => t.trim() !== '')
   let depth = 0
   const out: string[] = []
-  for (const token of tokens) {
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]
+    // <a>text</a> stays on one line, so values read next to their element.
+    const text = tokens[i + 1]
+    const close = tokens[i + 2]
+    if (/^<[^/!?]/.test(token) && !/\/>$/.test(token) && text !== undefined && !text.startsWith('<') && close !== undefined && /^<\//.test(close)) {
+      out.push('  '.repeat(depth) + token.trim() + text.trim() + close.trim())
+      i += 2
+      continue
+    }
     const isClose = /^<\//.test(token)
     const isSelfClosing = /\/>$/.test(token) || /^<(!|\?)/.test(token) || /^<(br|hr|img|input|meta|link)\b/i.test(token)
     const isOpen = /^<[^/!?]/.test(token) && !isSelfClosing

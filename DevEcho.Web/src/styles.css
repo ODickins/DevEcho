@@ -74,8 +74,9 @@ html, body, #root {
 .theme-switch .rt-SegmentedControlItem {
   min-width: 32px;
 }
+/* A block-level flex box, so no text line box (and baseline gap) sits under the icon. */
 .theme-switch-icon {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
   width: 100%;
@@ -574,3 +575,12 @@ html, body, #root {
 /* Clickable badges (Identity check helper). */
 .chip-button { cursor: pointer; border: 0; font-family: inherit; }
 .chip-button:focus-visible { outline: 2px solid var(--focus-8); outline-offset: 1px; }
+
+/* Long unbroken text (URLs, XML names in error messages) must wrap inside
+   callouts and messages instead of growing past their container. */
+.rt-CalloutRoot,
+.wrap-anywhere {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
