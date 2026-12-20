@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- Example Aspire AppHost using DevEcho.Aspire.Hosting. In your own AppHost, use the NuGet package instead:
+         <PackageReference Include="DevEcho.Aspire.Hosting" Version="..." /> -->
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net11.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <IsPackable>false</IsPackable>
+        <UserSecretsId>devecho-sample-apphost</UserSecretsId>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Aspire.Hosting.AppHost" Version="17.0.2" />
+        <PackageReference Include="Aspire.Hosting.Dotnet" Version="17.0.2" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- A library, not a service to run: IsAspireProjectResource keeps it out of the generated Projects class. -->
+        <ProjectReference Include="../../DevEcho.Aspire.Hosting/DevEcho.Aspire.Hosting.csproj" IsAspireProjectResource="false" />
+    </ItemGroup>
+
+</Project>

@@ -91,14 +91,24 @@ In `launchSettings.json`:
 }
 ```
 
-With .NET Aspire, give the project the variables in the AppHost:
+With .NET Aspire and the `DevEcho.Aspire.Hosting` package, one call sets them (plus `NO_PROXY`, so calls to `localhost` go direct):
 
 ```csharp
-var devecho = builder.AddContainer("devecho", "devecho")
-    .WithHttpEndpoint(port: 5080, targetPort: 8080, name: "http")
-    .WithHttpEndpoint(port: 8888, targetPort: 8888, name: "proxy");
+var devecho = builder.AddDevEcho();
 
-builder.AddProject<Projects.Orders_Api>("orders")
+builder.AddDotnetProject("orders", "../Orders.Api/Orders.Api.csproj")
+    .WithDevEchoProxy(devecho)
+    .WaitFor(devecho);
+```
+
+Without the package, pass the proxy endpoint yourself:
+
+```csharp
+var devecho = builder.AddContainer("devecho", "ghcr.io/odickins/devecho", "latest")
+    .WithHttpEndpoint(port: 5080, targetPort: 8080, name: "http")
+    .WithEndpoint(port: 8888, targetPort: 8888, name: "proxy", scheme: "http");
+
+builder.AddDotnetProject("orders", "../Orders.Api/Orders.Api.csproj")
     .WithEnvironment("HTTP_PROXY", devecho.GetEndpoint("proxy"))
     .WithEnvironment("HTTPS_PROXY", devecho.GetEndpoint("proxy"));
 ```

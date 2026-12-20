@@ -94,6 +94,17 @@ SDK option names change between versions, so check your SDK's docs if one of the
 - **DPD's** tracking API isn't public, so that template is a best guess at its shape.
 - The **credit check** is a generic Experian-style API, not a copy of any one bureau's.
 
+## Use them from .NET Aspire
+
+The `DevEcho.Aspire.Hosting` package has every template as a property, grouped like the picker, so an AppHost can load them when DevEcho starts:
+
+```csharp
+builder.AddDevEcho()
+    .WithTemplates(DevEchoTemplates.Email.SendGrid, DevEchoTemplates.Payments.Stripe.All);
+```
+
+`.WithTemplates("email/sendgrid")` takes the ids in the table below. See the "Seed flows and use with Aspire" guide.
+
 ## All templates
 
 ### AI

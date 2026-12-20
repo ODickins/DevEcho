@@ -1,0 +1,38 @@
+[
+  {
+    "name": "Loyalty: customer balance",
+    "description": "Stands in for the loyalty service: answers any customer with a points balance.",
+    "method": "GET",
+    "pathTemplate": "/loyalty/customers/{customerId}",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": [
+                { "name": "Content-Type", "value": "application/json" }
+              ]
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "template": "{ \"customerId\": \"{{ request.route.customerId }}\", \"points\": 1250, \"tier\": \"gold\" }"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]
