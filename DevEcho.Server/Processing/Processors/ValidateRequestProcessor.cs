@@ -1,7 +1,11 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Xml;
+using System.Xml.Linq;
+using System.Xml.Schema;
 using DevEcho.Server.Flows;
+using DevEcho.Server.Processing.Xml;
 using Json.Schema;
 using Microsoft.AspNetCore.Routing.Template;
 using Scriban.Runtime;
@@ -14,6 +18,9 @@ public sealed class ValidateRequestSettings
     public string? RequiredHeaders { get; set; }
     public string? Schema { get; set; }
     public string? OpenApi { get; set; }
+    public string? XmlSchema { get; set; }
+    /// <summary>"body" answers with FailureBody; "soapFault" answers a SOAP fault in the request's SOAP version.</summary>
+    public string FailureFormat { get; set; } = "body";
     /// <summary>"stop" answers with FailureStatus; "continue" carries on. Older flows saved "400" or "422" here.</summary>
     public string OnFailure { get; set; } = "stop";
     public int? FailureStatus { get; set; }
@@ -26,20 +33,26 @@ public sealed class ValidateRequestProcessor(ScribanRenderer renderer) : Process
     public const string TypeName = "validate-request";
     private static readonly ConcurrentDictionary<string, JsonSchema> Schemas = new();
     private static readonly ConcurrentDictionary<string, JsonObject> OpenApiDocs = new();
+    private static readonly ConcurrentDictionary<string, XmlSchemaSet> XmlSchemas = new();
 
     public override string Type => TypeName;
     public override string Name => "Validate request";
     public override string Category => ProcessorCategories.Checks;
-    public override string Description => "Checks the request against a JSON schema or OpenAPI description, and answers with an error status if it fails.";
+    public override string Description => "Checks the request against a JSON schema, an OpenAPI description or an XML schema (XSD), and answers with an error status if it fails.";
 
     public override IReadOnlyList<ProcessorField> Fields { get; } =
     [
-        Field.Select("mode", "Check against", ["jsonSchema=JSON schema", "openApi=OpenAPI description", "headers=Required headers only"]),
+        Field.Select("mode", "Check against", ["jsonSchema=JSON schema", "openApi=OpenAPI description", "xmlSchema=XML / SOAP (XSD)", "headers=Required headers only"]),
         Field.Text("requiredHeaders", "Required headers", "", "Comma separated, e.g. Authorization, Content-Type."),
         Field.Code("schema", "Schema", "{\n  \"type\": \"object\",\n  \"required\": []\n}", "A JSON schema for the request body.", "mode=jsonSchema"),
         Field.Code("openApi", "OpenAPI description", "",
             "Paste an OpenAPI 3 document (JSON or YAML). The operation for this request's method and path is used: its required parameters and its JSON request body schema.",
             "mode=openApi"),
+        Field.Code("xmlSchema", "XML schema (XSD)", "",
+            "The body must be well-formed XML. Paste an XSD to check it too; for a SOAP envelope we check each element inside the Body.",
+            "mode=xmlSchema"),
+        Field.Select("failureFormat", "Failure answer", ["body=The failure body below", "soapFault=A SOAP fault (1.1 or 1.2, matching the request)"],
+            "mode=xmlSchema"),
         Field.Select("onFailure", "On failure", ["stop=Stop and answer with an error", "continue=Carry on, save errors in vars.validation"]),
         Field.Number("failureStatus", "Failure status code", 400, 400, 599, "Any 4xx or 5xx code, e.g. 400 or 422.", "onFailure=stop|400|422"),
         Field.Template("failureBody", "Failure body", "{\n  \"error\": \"Invalid request\",\n  \"details\": {{ validation.errors | to_json }}\n}",
@@ -65,6 +78,9 @@ public sealed class ValidateRequestProcessor(ScribanRenderer renderer) : Process
             case "openApi" when !string.IsNullOrWhiteSpace(settings.OpenApi):
                 ValidateOpenApi(context, settings.OpenApi, errors);
                 break;
+            case "xmlSchema":
+                ValidateXml(context, settings.XmlSchema, errors);
+                break;
         }
 
         var validation = new ScriptObject { ["valid"] = errors.Count == 0, ["errors"] = new ScriptArray(errors) };
@@ -81,13 +97,23 @@ public sealed class ValidateRequestProcessor(ScribanRenderer renderer) : Process
             return Task.CompletedTask;
         }
 
-        context.Response.StatusCode = settings.FailureStatus
+        var status = settings.FailureStatus
             ?? (int.TryParse(settings.OnFailure, out var legacy) ? legacy : StatusCodes.Status400BadRequest);
+        if (settings.Mode == "xmlSchema" && settings.FailureFormat == "soapFault")
+        {
+            var detail = "<errors>" + string.Concat(errors.Select(e => $"<error>{XmlTools.Escape(e)}</error>")) + "</errors>";
+            var version = context.RequestSoap?.Version ?? SoapTools.VersionFromContentType(context.Request.ContentType);
+            SoapXmlProcessor.WriteFault(context, version, server: false, "Invalid request", detail, status);
+            context.Stop($"Validation failed: {string.Join("; ", errors.Take(3))}{(errors.Count > 3 ? "; …" : "")}");
+            return Task.CompletedTask;
+        }
+
+        context.Response.StatusCode = status;
         var body = string.IsNullOrWhiteSpace(settings.FailureBody)
             ? ScribanRenderer.ToJson(new ScriptObject { ["error"] = "Invalid request", ["details"] = validation["errors"] })
             : renderer.Render(settings.FailureBody, context, new Dictionary<string, object?> { ["validation"] = validation });
         context.Response.SetBody(body);
-        context.Response.ContentType = "application/json; charset=utf-8";
+        context.Response.ContentType = body.AsSpan().TrimStart().StartsWith("<") ? "application/xml; charset=utf-8" : "application/json; charset=utf-8";
         context.Stop($"Validation failed: {string.Join("; ", errors.Take(3))}{(errors.Count > 3 ? "; …" : "")}");
         return Task.CompletedTask;
     }
@@ -135,6 +161,72 @@ public sealed class ValidateRequestProcessor(ScribanRenderer renderer) : Process
         if (errors.Count == 0)
         {
             errors.Add("Body does not match the schema.");
+        }
+    }
+
+    private static void ValidateXml(ProcessorContext context, string? schemaText, List<string> errors)
+    {
+        XDocument document;
+        try
+        {
+            document = XmlTools.Parse(context.Request.Body);
+        }
+        catch (XmlException ex)
+        {
+            errors.Add($"Body is not valid XML: {ex.Message}");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(schemaText))
+        {
+            return;
+        }
+
+        var schemas = GetXmlSchema(schemaText);
+        // A SOAP envelope is checked by what's inside its Body; the envelope itself isn't in the schema.
+        var targets = context.RequestSoap is not null
+            ? document.Root!.Elements().Where(e => e.Name.LocalName == "Body").SelectMany(b => b.Elements()).ToList()
+            : [document.Root!];
+        foreach (var target in targets)
+        {
+            var copy = new XDocument(new XElement(target));
+            copy.Validate(schemas, (_, e) =>
+            {
+                if (errors.Count < 50)
+                {
+                    errors.Add($"{target.Name.LocalName}: {e.Message}");
+                }
+            });
+        }
+    }
+
+    private static XmlSchemaSet GetXmlSchema(string text) => XmlSchemas.GetOrAdd(text, t =>
+    {
+        try
+        {
+            var set = new XmlSchemaSet { XmlResolver = null };
+            using var reader = XmlReader.Create(new StringReader(t), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+            set.Add(XmlSchema.Read(reader, null) ?? throw new XmlSchemaException("The schema is empty."));
+            set.Compile();
+            return set;
+        }
+        catch (Exception ex) when (ex is XmlException or XmlSchemaException)
+        {
+            throw new ProcessorException($"The XML schema is not valid: {ex.Message}");
+        }
+    });
+
+    /// <summary>Reads an XSD the way a request is checked against it; returns what's wrong, or null.</summary>
+    public static string? CheckXmlSchema(string schema)
+    {
+        try
+        {
+            GetXmlSchema(schema);
+            return null;
+        }
+        catch (ProcessorException ex)
+        {
+            return ex.Message;
         }
     }
 

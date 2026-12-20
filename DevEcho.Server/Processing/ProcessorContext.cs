@@ -200,6 +200,10 @@ public sealed class ProcessorContext
     /// </summary>
     public List<Action<ResponseData, bool>> OnCompleted { get; } = [];
 
+    private bool _requestXmlParsed;
+    private System.Xml.Linq.XDocument? _requestXml;
+    private Xml.SoapRequest? _requestSoap;
+
     /// <summary>The request body parsed as JSON, or null when it is not JSON.</summary>
     public JsonNode? RequestJson
     {
@@ -221,6 +225,24 @@ public sealed class ProcessorContext
             return _requestJson;
         }
     }
+
+    /// <summary>The request body parsed as XML, or null when it is not XML. Read without DTDs or external entities.</summary>
+    public System.Xml.Linq.XDocument? RequestXml
+    {
+        get
+        {
+            if (!_requestXmlParsed)
+            {
+                _requestXmlParsed = true;
+                _requestXml = Xml.XmlTools.TryParse(Request.Body, Request.ContentType);
+            }
+
+            return _requestXml;
+        }
+    }
+
+    /// <summary>The SOAP envelope the request carries, or null when it isn't SOAP.</summary>
+    public Xml.SoapRequest? RequestSoap => _requestSoap ??= Xml.SoapTools.Read(RequestXml, Request);
 
     public void RecordStep(string type, string name) => Steps.Add(new StepOutput(
         type,
