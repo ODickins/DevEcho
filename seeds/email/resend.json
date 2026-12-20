@@ -1,12 +1,84 @@
 [
   {
     "name": "Resend: send email",
-    "description": "Mocks Resend's Send Email API (https://resend.com/docs/api-reference/emails/send-email). Needs \"Authorization: Bearer re_<anything>\". Checks from, to, subject and html, text or react, answering 422 with Resend's { statusCode, message, name } body. A good request gets 200 with an id and the email lands in our Inbox.",
+    "description": "Mocks Resend's Send Email API (https://resend.com/docs/api-reference/emails/send-email). Needs \"Authorization: Bearer re_<anything>\". Checks from, to, subject and html, text or react, answering 422 with Resend's { statusCode, message, name } body. A good request gets 200 with an id and the email lands in our Inbox. Attachments (base64 content), cc, bcc and reply_to are passed on to the Inbox message.",
     "method": "POST",
     "pathTemplate": "/emails",
     "priority": 0,
     "enabled": true,
     "branches": [
+      {
+        "name": "Send email",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(((request.headers[\"authorization\"]) == null || (request.headers[\"authorization\"]) == '')) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"Bearer re_\" }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "validate-request",
+            "enabled": true,
+            "settings": {
+              "mode": "jsonSchema",
+              "requiredHeaders": "",
+              "schema": "{\n  \"type\": \"object\",\n  \"required\": [\n    \"from\",\n    \"to\",\n    \"subject\"\n  ],\n  \"properties\": {\n    \"from\": {\n      \"type\": \"string\",\n      \"pattern\": \"^([^<>]*<)?\\\\s*[^@\\\\s<>]+@[^@\\\\s<>]+\\\\.[^@\\\\s<>]+\\\\s*>?$\"\n    },\n    \"to\": {\n      \"anyOf\": [\n        {\n          \"type\": \"string\",\n          \"minLength\": 3\n        },\n        {\n          \"type\": \"array\",\n          \"minItems\": 1,\n          \"maxItems\": 50\n        }\n      ]\n    },\n    \"subject\": {\n      \"type\": \"string\",\n      \"minLength\": 1\n    }\n  },\n  \"anyOf\": [\n    {\n      \"required\": [\n        \"html\"\n      ]\n    },\n    {\n      \"required\": [\n        \"text\"\n      ]\n    },\n    {\n      \"required\": [\n        \"react\"\n      ]\n    },\n    {\n      \"required\": [\n        \"template\"\n      ]\n    }\n  ]\n}",
+              "onFailure": "stop",
+              "failureStatus": 422,
+              "failureBody": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if ((j.from) == null || (j.from) == '')\n    errs = errs | array.add ({ statusCode: 422, message: \"Missing `from` field.\", name: \"missing_required_field\" })\n  end\n  if ((j.to) == null || (j.to).size == 0)\n    errs = errs | array.add ({ statusCode: 422, message: \"Missing `to` field.\", name: \"missing_required_field\" })\n  end\n  if ((j.subject) == null || (j.subject) == '')\n    errs = errs | array.add ({ statusCode: 422, message: \"Missing `subject` field.\", name: \"missing_required_field\" })\n  end\n  if !((j.from) == null || (j.from) == '') && !((regex.match ((j.from) ?? '') `^([^<>]*<)?\\s*[^@\\s<>]+@[^@\\s<>]+\\.[^@\\s<>]+\\s*>?$`).size > 0)\n    errs = errs | array.add ({ statusCode: 422, message: \"Invalid `from` field. The email address needs to follow the `email@example.com` or `Name <email@example.com>` format.\", name: \"validation_error\" })\n  end\n  if errs.size == 0 && validation != null\n    for e in validation.errors\n      errs = errs | array.add ({ statusCode: 422, message: e, name: 'validation_error' })\n    end\n  end\n~}}\n{{ errs[0] | to_json }}"
+            },
+            "name": "Check the body"
+          },
+          {
+            "type": "send-email",
+            "enabled": true,
+            "settings": {
+              "deliverTo": "inbox",
+              "from": "{{ request.json.from }}",
+              "to": "{{ if request.json.to | object.typeof == 'array' }}{{ request.json.to | array.join ', ' }}{{ else }}{{ request.json.to }}{{ end }}",
+              "cc": "{{ if (request.json.cc | object.typeof) == 'array' }}{{ request.json.cc | array.join ', ' }}{{ else }}{{ request.json.cc }}{{ end }}",
+              "subject": "{{ request.json.subject }}",
+              "bodyFormat": "html",
+              "body": "{{ if request.json.html }}{{ request.json.html }}{{ else }}<pre>{{ request.json.text ?? 'Sent with a React or stored template.' | string.replace '&' '&amp;' | string.replace '<' '&lt;' }}</pre>{{ end }}",
+              "saveAs": "email",
+              "onFailure": "continue",
+              "waitUntilSent": true,
+              "bcc": "{{ if (request.json.bcc | object.typeof) == 'array' }}{{ request.json.bcc | array.join ', ' }}{{ else }}{{ request.json.bcc }}{{ end }}",
+              "replyTo": "{{ if (request.json.reply_to | object.typeof) == 'array' }}{{ request.json.reply_to | array.join ', ' }}{{ else }}{{ request.json.reply_to }}{{ end }}",
+              "attachments": "{{ request.json.attachments | to_json }}"
+            },
+            "name": "Deliver to our Inbox"
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{ \"id\": \"{{ guid }}\" }",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
       {
         "name": "Missing API key",
         "enabled": true,
@@ -40,18 +112,10 @@
         ]
       },
       {
-        "name": "Invalid API key",
+        "name": "Catch-all",
         "enabled": true,
-        "isCatchAll": false,
-        "conditions": [
-          {
-            "source": "template",
-            "key": null,
-            "operator": "equals",
-            "value": "{{ !(request.headers[\"authorization\"] | string.starts_with \"Bearer re_\") }}",
-            "ignoreCase": false
-          }
-        ],
+        "isCatchAll": true,
+        "conditions": [],
         "processors": [
           {
             "type": "response-setup",
@@ -70,61 +134,23 @@
             }
           }
         ]
-      },
-      {
-        "name": "Catch-all",
-        "enabled": true,
-        "isCatchAll": true,
-        "conditions": [],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 200,
-              "headers": []
-            }
-          },
-          {
-            "type": "validate-request",
-            "enabled": true,
-            "settings": {
-              "mode": "jsonSchema",
-              "requiredHeaders": "",
-              "schema": "{\n  \"type\": \"object\",\n  \"required\": [\n    \"from\",\n    \"to\",\n    \"subject\"\n  ],\n  \"properties\": {\n    \"from\": {\n      \"type\": \"string\",\n      \"pattern\": \"^([^<>]*<)?\\\\s*[^@\\\\s<>]+@[^@\\\\s<>]+\\\\.[^@\\\\s<>]+\\\\s*>?$\"\n    },\n    \"to\": {\n      \"anyOf\": [\n        {\n          \"type\": \"string\",\n          \"minLength\": 3\n        },\n        {\n          \"type\": \"array\",\n          \"minItems\": 1,\n          \"maxItems\": 50\n        }\n      ]\n    },\n    \"subject\": {\n      \"type\": \"string\",\n      \"minLength\": 1\n    }\n  },\n  \"anyOf\": [\n    {\n      \"required\": [\n        \"html\"\n      ]\n    },\n    {\n      \"required\": [\n        \"text\"\n      ]\n    },\n    {\n      \"required\": [\n        \"react\"\n      ]\n    },\n    {\n      \"required\": [\n        \"template\"\n      ]\n    }\n  ]\n}",
-              "onFailure": "stop",
-              "failureStatus": 422,
-              "failureBody": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if ((j.from) == null || (j.from) == '')\n    errs = errs | array.add ({ statusCode: 422, message: \"Missing `from` field.\", name: \"missing_required_field\" })\n  end\n  if ((j.to) == null || (j.to).size == 0)\n    errs = errs | array.add ({ statusCode: 422, message: \"Missing `to` field.\", name: \"missing_required_field\" })\n  end\n  if ((j.subject) == null || (j.subject) == '')\n    errs = errs | array.add ({ statusCode: 422, message: \"Missing `subject` field.\", name: \"missing_required_field\" })\n  end\n  if !((j.from) == null || (j.from) == '') && !((regex.match ((j.from) ?? '') `^([^<>]*<)?\\s*[^@\\s<>]+@[^@\\s<>]+\\.[^@\\s<>]+\\s*>?$`).size > 0)\n    errs = errs | array.add ({ statusCode: 422, message: \"Invalid `from` field. The email address needs to follow the `email@example.com` or `Name <email@example.com>` format.\", name: \"validation_error\" })\n  end\n  if errs.size == 0 && validation != null\n    for e in validation.errors\n      errs = errs | array.add ({ statusCode: 422, message: e, name: 'validation_error' })\n    end\n  end\n~}}\n{{ errs[0] | to_json }}"
-            },
-            "name": "Check the body"
-          },
-          {
-            "type": "send-email",
-            "enabled": true,
-            "settings": {
-              "deliverTo": "inbox",
-              "from": "{{ request.json.from }}",
-              "to": "{{ if request.json.to | object.typeof == 'array' }}{{ request.json.to | array.join ', ' }}{{ else }}{{ request.json.to }}{{ end }}",
-              "cc": "",
-              "subject": "{{ request.json.subject }}",
-              "bodyFormat": "html",
-              "body": "{{ if request.json.html }}{{ request.json.html }}{{ else }}<pre>{{ request.json.text ?? 'Sent with a React or stored template.' | string.replace '&' '&amp;' | string.replace '<' '&lt;' }}</pre>{{ end }}",
-              "saveAs": "email",
-              "onFailure": "continue",
-              "waitUntilSent": true
-            },
-            "name": "Deliver to our Inbox"
-          },
-          {
-            "type": "scriban-body",
-            "enabled": true,
-            "settings": {
-              "template": "{ \"id\": \"{{ guid }}\" }",
-              "contentType": "application/json"
-            }
-          }
-        ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/emails",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer re_test"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"from\": \"App <app@example.test>\",\n  \"to\": [\n    \"dev@example.test\"\n  ],\n  \"subject\": \"{{ fake.sentence }}\",\n  \"html\": \"<p>Hello</p>\"\n}"
+    }
   }
 ]

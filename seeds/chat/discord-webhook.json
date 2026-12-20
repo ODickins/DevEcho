@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Invalid message",
+        "name": "Execute a webhook",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,8 +16,15 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ j = request.json; f = request.form; (j == null || (((j.content) == null || (j.content) == '') && ((j.embeds) == null || (j.embeds).size == 0) && ((j.components) == null || (j.components).size == 0) && j.poll == null && ((j.attachments) == null || (j.attachments).size == 0))) || (j.content != null && j.content.size > 2000) || (j.embeds != null && j.embeds.size > 10) }}",
+            "value": "{{ j = request.json; f = request.form; !((j == null || (((j.content) == null || (j.content) == '') && ((j.embeds) == null || (j.embeds).size == 0) && ((j.components) == null || (j.components).size == 0) && j.poll == null && ((j.attachments) == null || (j.attachments).size == 0))) || (j.content != null && j.content.size > 2000) || (j.embeds != null && j.embeds.size > 10)) }}",
             "ignoreCase": false
+          },
+          {
+            "source": "query",
+            "key": "wait",
+            "operator": "notEquals",
+            "value": "true",
+            "ignoreCase": true
           }
         ],
         "processors": [
@@ -25,16 +32,8 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 400,
+              "statusCode": 204,
               "headers": []
-            }
-          },
-          {
-            "type": "scriban-body",
-            "enabled": true,
-            "settings": {
-              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if j == null || (((j.content) == null || (j.content) == '') && ((j.embeds) == null || (j.embeds).size == 0) && ((j.components) == null || (j.components).size == 0) && j.poll == null && ((j.attachments) == null || (j.attachments).size == 0))\n    errs = errs | array.add ({ message: 'Cannot send an empty message', code: 50006 })\n  end\n  if j.content != null && j.content.size > 2000\n    errs = errs | array.add ({ code: 50035, errors: { content: { _errors: [{ code: 'BASE_TYPE_MAX_LENGTH', message: 'Must be 2000 or fewer in length.' }] } }, message: 'Invalid Form Body' })\n  end\n  if j.embeds != null && j.embeds.size > 10\n    errs = errs | array.add ({ code: 50035, errors: { embeds: { _errors: [{ code: 'BASE_TYPE_MAX_LENGTH', message: 'Must be 10 or fewer in length.' }] } }, message: 'Invalid Form Body' })\n  end\n~}}\n{{ errs[0] | to_json }}",
-              "contentType": "application/json"
             }
           }
         ]
@@ -50,6 +49,13 @@
             "operator": "equals",
             "value": "true",
             "ignoreCase": true
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; !((j == null || (((j.content) == null || (j.content) == '') && ((j.embeds) == null || (j.embeds).size == 0) && ((j.components) == null || (j.components).size == 0) && j.poll == null && ((j.attachments) == null || (j.attachments).size == 0))) || (j.content != null && j.content.size > 2000) || (j.embeds != null && j.embeds.size > 10)) }}",
+            "ignoreCase": false
           }
         ],
         "processors": [
@@ -81,12 +87,32 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 204,
+              "statusCode": 400,
               "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if j == null || (((j.content) == null || (j.content) == '') && ((j.embeds) == null || (j.embeds).size == 0) && ((j.components) == null || (j.components).size == 0) && j.poll == null && ((j.attachments) == null || (j.attachments).size == 0))\n    errs = errs | array.add ({ message: 'Cannot send an empty message', code: 50006 })\n  end\n  if j.content != null && j.content.size > 2000\n    errs = errs | array.add ({ code: 50035, errors: { content: { _errors: [{ code: 'BASE_TYPE_MAX_LENGTH', message: 'Must be 2000 or fewer in length.' }] } }, message: 'Invalid Form Body' })\n  end\n  if j.embeds != null && j.embeds.size > 10\n    errs = errs | array.add ({ code: 50035, errors: { embeds: { _errors: [{ code: 'BASE_TYPE_MAX_LENGTH', message: 'Must be 10 or fewer in length.' }] } }, message: 'Invalid Form Body' })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
             }
           }
         ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/api/webhooks/1234567890/abcdefTOKEN",
+      "query": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"content\": \"Deploy finished\"\n}"
+    }
   }
 ]

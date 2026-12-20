@@ -1,6 +1,7 @@
 using System.Threading.Channels;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using DevEcho.Server.Telemetry;
 
 namespace DevEcho.Server.Traffic;
 
@@ -131,6 +132,8 @@ public sealed class TrafficWriterService(
                 batch.Add(item);
             }
 
+            using var activity = DevEchoTelemetry.StartRoot("traffic write");
+            activity?.SetTag(DevEchoTelemetry.BatchSize, batch.Count);
             try
             {
                 await WriteAsync(batch, stoppingToken);

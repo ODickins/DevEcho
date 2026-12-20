@@ -1,14 +1,14 @@
 [
   {
     "name": "Postmark: send a single email",
-    "description": "Mocks Postmark's single email API (https://postmarkapp.com/developer/api/email-api). Needs an X-Postmark-Server-Token header (any value). Checks From, To, Subject and TextBody or HtmlBody and answers 422 with Postmark's { ErrorCode, Message } body (error code 300, \"Invalid email request\" family). A good request gets 200 with a MessageID and the email lands in our Inbox.",
+    "description": "Mocks Postmark's single email API (https://postmarkapp.com/developer/api/email-api). Needs an X-Postmark-Server-Token header (any value). Checks From, To, Subject and TextBody or HtmlBody and answers 422 with Postmark's { ErrorCode, Message } body (error code 300, \"Invalid email request\" family). A good request gets 200 with a MessageID and the email lands in our Inbox. Attachments, Cc, Bcc and ReplyTo are passed on to the Inbox message.",
     "method": "POST",
     "pathTemplate": "/email",
     "priority": 0,
     "enabled": true,
     "branches": [
       {
-        "name": "Missing server token",
+        "name": "Send a single email",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,34 +16,10 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ ((request.headers[\"x-postmark-server-token\"]) == null || (request.headers[\"x-postmark-server-token\"]) == '') }}",
+            "value": "{{ !(((request.headers[\"x-postmark-server-token\"]) == null || (request.headers[\"x-postmark-server-token\"]) == '')) }}",
             "ignoreCase": false
           }
         ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 401,
-              "headers": []
-            }
-          },
-          {
-            "type": "static-body",
-            "enabled": true,
-            "settings": {
-              "contentType": "application/json",
-              "body": "{\n  \"ErrorCode\": 10,\n  \"Message\": \"No Account or Server API tokens were supplied in the HTTP headers. Please add a header for either X-Postmark-Server-Token or X-Postmark-Account-Token.\"\n}"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Catch-all",
-        "enabled": true,
-        "isCatchAll": true,
-        "conditions": [],
         "processors": [
           {
             "type": "response-setup",
@@ -79,7 +55,10 @@
               "body": "{{ if request.json.HtmlBody }}{{ request.json.HtmlBody }}{{ else }}<pre>{{ request.json.TextBody | string.replace '&' '&amp;' | string.replace '<' '&lt;' }}</pre>{{ end }}",
               "saveAs": "email",
               "onFailure": "continue",
-              "waitUntilSent": true
+              "waitUntilSent": true,
+              "bcc": "{{ request.json.Bcc }}",
+              "replyTo": "{{ request.json.ReplyTo }}",
+              "attachments": "{{ request.json.Attachments | to_json }}"
             },
             "name": "Deliver to our Inbox"
           },
@@ -92,7 +71,47 @@
             }
           }
         ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{\n  \"ErrorCode\": 10,\n  \"Message\": \"No Account or Server API tokens were supplied in the HTTP headers. Please add a header for either X-Postmark-Server-Token or X-Postmark-Account-Token.\"\n}"
+            }
+          }
+        ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/email",
+      "query": [],
+      "headers": [
+        {
+          "name": "X-Postmark-Server-Token",
+          "value": "server-token"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"From\": \"app@example.test\",\n  \"To\": \"dev@example.test\",\n  \"Subject\": \"{{ fake.sentence }}\",\n  \"TextBody\": \"{{ fake.sentence }}\"\n}"
+    }
   }
 ]

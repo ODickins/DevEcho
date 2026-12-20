@@ -1,0 +1,40 @@
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "devecho.fullname" . }}
+  labels:
+    {{- include "devecho.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "devecho.selectorLabels" . | nindent 6 }}
+  # Only inbound traffic is restricted; DevEcho's steps and proxy need to call out.
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - port: http
+          protocol: TCP
+      {{- with .Values.networkPolicy.from.http }}
+      from:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    {{- if .Values.config.smtp.enabled }}
+    - ports:
+        - port: smtp
+          protocol: TCP
+      {{- with .Values.networkPolicy.from.smtp }}
+      from:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    {{- end }}
+    {{- if .Values.config.httpProxy.enabled }}
+    - ports:
+        - port: proxy
+          protocol: TCP
+      {{- with .Values.networkPolicy.from.proxy }}
+      from:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    {{- end }}
+{{- end }}

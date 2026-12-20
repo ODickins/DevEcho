@@ -18,7 +18,7 @@ export interface ProcessorStep {
   settings: JsonObject | null
 }
 
-export type ConditionSource = 'header' | 'query' | 'route' | 'form' | 'json' | 'body' | 'template'
+export type ConditionSource = 'header' | 'query' | 'route' | 'form' | 'json' | 'xml' | 'soapOperation' | 'body' | 'template'
 export type ConditionOperator = 'equals' | 'notEquals' | 'contains' | 'startsWith' | 'regex' | 'exists' | 'notExists'
 
 /** One test on the request. All conditions in a branch must pass; a branch with none is "everything else". */
@@ -53,6 +53,8 @@ export interface Flow {
   createdAt: string
   updatedAt: string
   branches: Branch[]
+  /** A request that works against this flow. Values can be templates, such as {{ fake.email }}. */
+  exampleRequest?: TestRequest | null
 }
 
 export type FlowInput = Omit<Flow, 'id' | 'createdAt' | 'updatedAt'>
@@ -458,8 +460,8 @@ export interface FlowValidation {
 }
 
 export function flowToInput(flow: Flow): FlowInput {
-  const { name, description, method, pathTemplate, priority, enabled, branches } = flow
-  return { name, description: description ?? '', method, pathTemplate, priority, enabled, branches }
+  const { name, description, method, pathTemplate, priority, enabled, branches, exampleRequest } = flow
+  return { name, description: description ?? '', method, pathTemplate, priority, enabled, branches, exampleRequest: exampleRequest ?? null }
 }
 
 /** A file a Capture upload step kept. */
@@ -531,6 +533,9 @@ export interface TemplateCheck {
   /** null when the output isn't meant to be JSON. */
   isJson: boolean | null
   jsonError: string | null
+  /** Set when the content type is XML (text/xml, application/soap+xml...). */
+  isXml?: boolean | null
+  xmlError?: string | null
   missing: MissingPath[]
 }
 
@@ -667,6 +672,8 @@ export const api = {
   },
   importFlows: (flows: unknown, onConflict: ImportConflict) =>
     request<FlowImportResult>(`/flows/import?onConflict=${onConflict}`, { method: 'POST', body: JSON.stringify(flows) }),
+  /** Renders an example request's templates (fake data and so on) into a request that can be sent. */
+  renderExample: (example: TestRequest) => request<TestRequest>('/flows/example', { method: 'POST', body: JSON.stringify(example) }),
   flowTemplates: () => request<FlowTemplate[]>('/flow-templates'),
   createFromTemplate: async (id: string, keepBoth = false): Promise<Flow> => {
     const response = await send(`${BASE}/flow-templates/create`, {
@@ -718,6 +725,8 @@ export const CONDITION_SOURCES: { value: ConditionSource; label: string; keyLabe
   { value: 'query', label: 'Query', keyLabel: 'page' },
   { value: 'route', label: 'Route value', keyLabel: 'id' },
   { value: 'json', label: 'JSON body', keyLabel: 'order.items[0].id' },
+  { value: 'xml', label: 'XML body (XPath)', keyLabel: '//Body/*[1]/Id' },
+  { value: 'soapOperation', label: 'SOAP operation' },
   { value: 'form', label: 'Form field', keyLabel: 'username' },
   { value: 'body', label: 'Raw body' },
   { value: 'template', label: 'Scriban' },

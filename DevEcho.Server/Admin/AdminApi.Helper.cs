@@ -32,7 +32,9 @@ public sealed record TemplateCheckDto(
     string? RenderError,
     bool? IsJson,
     string? JsonError,
-    IReadOnlyList<MissingPath> Missing);
+    IReadOnlyList<MissingPath> Missing,
+    bool? IsXml = null,
+    string? XmlError = null);
 
 /// <param name="State">What the template sees, as JSON: request, response, previous, steps, flow, branch, vars, store.</param>
 /// <param name="VarSources">For each name in vars, the step that last set it.</param>
@@ -158,7 +160,7 @@ public static partial class AdminApi
         string? jsonError = null;
         var output = trace.Output;
         // A JSON content type is always checked. With none set we check output that looks like JSON. Any other type
-        // (text/plain, XML, CSV...) was picked on purpose, so we don't check it at all.
+        // (text/plain, XML, CSV...) isn't checked as JSON.
         var hasType = !string.IsNullOrWhiteSpace(contentType);
         var wantsJson = hasType && contentType!.Contains("json", StringComparison.OrdinalIgnoreCase);
         var looksJson = output is not null && (output.TrimStart().StartsWith('{') || output.TrimStart().StartsWith('['));
@@ -178,7 +180,24 @@ public static partial class AdminApi
             }
         }
 
-        return new TemplateCheckDto(trace.ParseErrors, output, trace.RenderError, isJson, jsonError, trace.Missing);
+        // XML types (text/xml, application/soap+xml...) are checked as XML, and so is output that starts with "<" when no type is set.
+        bool? isXml = null;
+        string? xmlError = null;
+        if (output is not null && (Processing.Xml.XmlTools.IsXmlType(contentType) || (!hasType && output.TrimStart().StartsWith('<'))))
+        {
+            try
+            {
+                Processing.Xml.XmlTools.Parse(output);
+                isXml = true;
+            }
+            catch (System.Xml.XmlException ex)
+            {
+                isXml = false;
+                xmlError = ex.Message;
+            }
+        }
+
+        return new TemplateCheckDto(trace.ParseErrors, output, trace.RenderError, isJson, jsonError, trace.Missing, isXml, xmlError);
     }
 
     private static string FirstSentence(string message)

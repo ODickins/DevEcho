@@ -125,6 +125,34 @@ public static partial class AdminApi
 
         // Checks a flow without saving it: the editor calls this when a field loses focus and before saving.
         // Always 200; "valid" says whether save would accept it, and "errors" holds the same messages save would return.
+        // Renders an example request's templates (fake data and so on) into a request the Test dialog or cURL can send.
+        flows.MapPost("/example", (TestRequestDto input, ScribanRenderer renderer, StateStore store, IServiceProvider services) =>
+        {
+            var errors = new ValidationErrors();
+            ExampleRequests.Check(input, errors);
+            if (!errors.IsEmpty)
+            {
+                return ValidationProblem(errors);
+            }
+
+            var context = new ProcessorContext
+            {
+                Request = BuildTestRequest(new TestRequestDto(input.Method ?? "GET", "/example", [], [], null)),
+                Flow = new Flow { Id = Guid.Empty, Name = "Example request" },
+                Services = services,
+                Mode = RunMode.Test,
+                Store = new StoreTransaction(store),
+            };
+            try
+            {
+                return Results.Ok(ExampleRequests.Render(input, renderer, context));
+            }
+            catch (Exception ex) when (ex is ProcessorException or Scriban.Syntax.ScriptRuntimeException)
+            {
+                return ValidationProblem(new Dictionary<string, string[]> { ["exampleRequest"] = [ex.Message] });
+            }
+        });
+
         flows.MapPost("/validate", (FlowInput input, FlowValidator validator) =>
         {
             var errors = CheckFlow(input, validator, paths);
@@ -206,6 +234,7 @@ public static partial class AdminApi
                 Method = source.Method,
                 PathTemplate = source.PathTemplate,
                 Priority = source.Priority,
+                ExampleRequest = source.ExampleRequest,
                 Enabled = false,
                 CreatedAt = now,
                 UpdatedAt = now,
@@ -489,6 +518,7 @@ public static partial class AdminApi
         flow.PathTemplate = "/" + input.PathTemplate!.Trim().TrimStart('/');
         flow.Priority = input.Priority;
         flow.Enabled = input.Enabled;
+        flow.ExampleRequest = ExampleRequests.Serialize(input.ExampleRequest);
         flow.UpdatedAt = now;
         flow.Branches = NormalizeBranches(input.Branches)
             .Select((branch, branchIndex) =>
@@ -570,6 +600,8 @@ public static partial class AdminApi
         {
             errors.Add("name", "Name must be 200 characters or fewer.");
         }
+
+        ExampleRequests.Check(input.ExampleRequest, errors);
 
         var method = NormalizeMethod(input.Method);
         if (!KnownMethods.Contains(method) && !IsToken(method))
@@ -663,7 +695,8 @@ public static partial class AdminApi
             ConditionEvaluator.Parse(b.Conditions),
             b.Processors.OrderBy(p => p.Order).Select(p => new ProcessorStepDto(p.Type, p.Enabled, ParseOrNull(p.Settings) as JsonObject, p.Name)).ToList(),
             b.IsDraft))
-        .ToList());
+        .ToList(),
+        ExampleRequests.Deserialize(f.ExampleRequest));
 
     private static JsonNode? ParseOrNull(string? json)
     {

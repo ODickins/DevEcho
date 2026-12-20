@@ -7,7 +7,8 @@ namespace DevEcho.Server.Flows;
 
 /// <summary>
 /// A test against the request. Sources: header, query, route, form (by key), json (dot path such as
-/// "user.phones[0]"), body (raw text, no key) and template (a Scriban template that must render "true").
+/// "user.phones[0]"), xml (XPath with namespaces ignored, such as "//Body/GetOrder/id"), soapOperation (the first
+/// element in a SOAP Body, no key), body (raw text, no key) and template (a Scriban template that must render "true").
 /// </summary>
 public sealed class BranchCondition
 {
@@ -25,11 +26,13 @@ public static class ConditionSources
     public const string Route = "route";
     public const string Form = "form";
     public const string Json = "json";
+    public const string Xml = "xml";
+    public const string SoapOperation = "soapOperation";
     public const string Body = "body";
     public const string Template = "template";
 
-    public static readonly string[] All = [Header, Query, Route, Form, Json, Body, Template];
-    public static bool NeedsKey(string source) => source is Header or Query or Route or Form or Json;
+    public static readonly string[] All = [Header, Query, Route, Form, Json, Xml, SoapOperation, Body, Template];
+    public static bool NeedsKey(string source) => source is Header or Query or Route or Form or Json or Xml;
 }
 
 public static class ConditionOperators
@@ -110,6 +113,18 @@ public sealed class ConditionEvaluator(ScribanRenderer renderer)
             return $"A {condition.Source} condition needs a key.";
         }
 
+        if (condition.Source == ConditionSources.Xml)
+        {
+            try
+            {
+                System.Xml.XPath.XPathExpression.Compile(condition.Key!.Trim());
+            }
+            catch (System.Xml.XPath.XPathException ex)
+            {
+                return $"Invalid XPath: {ex.Message}";
+            }
+        }
+
         if (condition.Operator == ConditionOperators.Regex)
         {
             try
@@ -166,8 +181,22 @@ public sealed class ConditionEvaluator(ScribanRenderer renderer)
             ConditionSources.Form => request.Form is not null && request.Form.TryGetValue(key, out var f) ? string.Join(",", f) : null,
             ConditionSources.Body => request.Body,
             ConditionSources.Json => ResolveJson(context, key),
+            ConditionSources.Xml => context.RequestXml is { } xml ? ResolveXml(xml, key) : null,
+            ConditionSources.SoapOperation => context.RequestSoap?.Operation,
             _ => null,
         };
+    }
+
+    private static string? ResolveXml(System.Xml.Linq.XDocument document, string xpath)
+    {
+        try
+        {
+            return Processing.Xml.XmlTools.XPathText(document, xpath);
+        }
+        catch (System.Xml.XPath.XPathException)
+        {
+            return null;
+        }
     }
 
     private static string? ResolveJson(ProcessorContext context, string path)

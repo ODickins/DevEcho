@@ -86,7 +86,8 @@ function Control({ field, value, onChange, settings }: Omit<Props, 'errors' | 's
     case 'code': {
       const text = typeof value === 'string' ? value : ''
       const contentType = typeof settings?.contentType === 'string' ? settings.contentType : undefined
-      const language = field.kind === 'template' ? templateLanguage(contentType)
+      const language = field.kind === 'template' ? templateLanguage(contentType, text)
+        : field.key === 'xmlSchema' ? 'xml'
         : field.key === 'openApi' && !/^\s*[[{]/.test(text) ? 'yaml'
           : field.key === 'body' && contentType ? languageForContentType(contentType)
             : field.key === 'expression' ? 'plaintext' : guessLanguage(text)

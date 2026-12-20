@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Missing API key",
+        "name": "Text search (New)",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,66 +16,17 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ j = request.json; f = request.form; (((request.headers[\"x-goog-api-key\"]) == null || (request.headers[\"x-goog-api-key\"]) == '')) }}",
+            "value": "{{ j = request.json; f = request.form; !((((request.headers[\"x-goog-api-key\"]) == null || (request.headers[\"x-goog-api-key\"]) == ''))) }}",
             "ignoreCase": false
-          }
-        ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 403,
-              "headers": []
-            }
           },
-          {
-            "type": "scriban-body",
-            "enabled": true,
-            "settings": {
-              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if ((request.headers[\"x-goog-api-key\"]) == null || (request.headers[\"x-goog-api-key\"]) == '')\n    errs = errs | array.add ({ error: { code: 403, message: \"The request is missing a valid API key.\", status: \"PERMISSION_DENIED\" } })\n  end\n~}}\n{{ errs[0] | to_json }}",
-              "contentType": "application/json"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Invalid request",
-        "enabled": true,
-        "isCatchAll": false,
-        "conditions": [
           {
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ j = request.json; f = request.form; (((request.headers[\"x-goog-fieldmask\"]) == null || (request.headers[\"x-goog-fieldmask\"]) == '')) || (j == null || ((j.textQuery) == null || (j.textQuery) == '')) }}",
+            "value": "{{ j = request.json; f = request.form; !((((request.headers[\"x-goog-fieldmask\"]) == null || (request.headers[\"x-goog-fieldmask\"]) == '')) || (j == null || ((j.textQuery) == null || (j.textQuery) == ''))) }}",
             "ignoreCase": false
           }
         ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 400,
-              "headers": []
-            }
-          },
-          {
-            "type": "scriban-body",
-            "enabled": true,
-            "settings": {
-              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if ((request.headers[\"x-goog-fieldmask\"]) == null || (request.headers[\"x-goog-fieldmask\"]) == '')\n    errs = errs | array.add ({ error: { code: 400, message: \"FieldMask is a required parameter. See https://cloud.google.com/apis/docs/system-parameters on how to provide it. As an example, you can set the header 'X-Goog-FieldMask' to value 'places.displayName', 'places.id' to ask for the display name and the place id of a place. You can also set the value to '*' in manual testing to get all the available response fields.\", status: \"INVALID_ARGUMENT\" } })\n  end\n  if j == null || ((j.textQuery) == null || (j.textQuery) == '')\n    errs = errs | array.add ({ error: { code: 400, message: \"Empty text_query.\", status: \"INVALID_ARGUMENT\" } })\n  end\n~}}\n{{ errs[0] | to_json }}",
-              "contentType": "application/json"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Catch-all",
-        "enabled": true,
-        "isCatchAll": true,
-        "conditions": [],
         "processors": [
           {
             "type": "response-setup",
@@ -141,7 +92,90 @@
             }
           }
         ]
+      },
+      {
+        "name": "Invalid request",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; (((request.headers[\"x-goog-fieldmask\"]) == null || (request.headers[\"x-goog-fieldmask\"]) == '')) || (j == null || ((j.textQuery) == null || (j.textQuery) == '')) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; !((((request.headers[\"x-goog-api-key\"]) == null || (request.headers[\"x-goog-api-key\"]) == ''))) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if ((request.headers[\"x-goog-fieldmask\"]) == null || (request.headers[\"x-goog-fieldmask\"]) == '')\n    errs = errs | array.add ({ error: { code: 400, message: \"FieldMask is a required parameter. See https://cloud.google.com/apis/docs/system-parameters on how to provide it. As an example, you can set the header 'X-Goog-FieldMask' to value 'places.displayName', 'places.id' to ask for the display name and the place id of a place. You can also set the value to '*' in manual testing to get all the available response fields.\", status: \"INVALID_ARGUMENT\" } })\n  end\n  if j == null || ((j.textQuery) == null || (j.textQuery) == '')\n    errs = errs | array.add ({ error: { code: 400, message: \"Empty text_query.\", status: \"INVALID_ARGUMENT\" } })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 403,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if ((request.headers[\"x-goog-api-key\"]) == null || (request.headers[\"x-goog-api-key\"]) == '')\n    errs = errs | array.add ({ error: { code: 403, message: \"The request is missing a valid API key.\", status: \"PERMISSION_DENIED\" } })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/v1/places:searchText",
+      "query": [],
+      "headers": [
+        {
+          "name": "X-Goog-Api-Key",
+          "value": "test"
+        },
+        {
+          "name": "X-Goog-FieldMask",
+          "value": "places.displayName,places.formattedAddress"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"textQuery\": \"Spicy Vegetarian Food in London\",\n  \"maxResultCount\": 2\n}"
+    }
   }
 ]

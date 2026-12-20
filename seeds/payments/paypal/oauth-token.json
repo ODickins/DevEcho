@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Bad client credentials",
+        "name": "Get an access token",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,7 +16,21 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ !(request.headers.authorization | string.starts_with \"Basic \") || !((request.headers.authorization | string.slice 6 | string.base64_decode) | string.contains \":\") }}",
+            "value": "{{ !(!(request.headers.authorization | string.starts_with \"Basic \") || !((request.headers.authorization | string.slice 6 | string.base64_decode) | string.contains \":\")) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(((request.form.grant_type) == null || (request.form.grant_type) == '')) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "form",
+            "key": "grant_type",
+            "operator": "equals",
+            "value": "client_credentials",
             "ignoreCase": false
           }
         ],
@@ -25,16 +39,16 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 401,
+              "statusCode": 200,
               "headers": []
             }
           },
           {
-            "type": "static-body",
+            "type": "scriban-body",
             "enabled": true,
             "settings": {
-              "contentType": "application/json",
-              "body": "{ \"error\": \"invalid_client\", \"error_description\": \"Client Authentication failed\" }"
+              "template": "{\n  \"scope\": \"https://uri.paypal.com/services/invoicing https://uri.paypal.com/services/payments/payment/authcapture openid https://uri.paypal.com/services/payments/refund https://uri.paypal.com/services/disputes/read-buyer\",\n  \"access_token\": \"A21AA{{ guid | string.replace '-' '' }}{{ guid | string.replace '-' '' }}\",\n  \"token_type\": \"Bearer\",\n  \"app_id\": \"APP-80W284485P519543T\",\n  \"expires_in\": 32400,\n  \"nonce\": \"{{ date.now | date.to_string '%FT%TZ' }}{{ guid | string.replace '-' '' | string.slice 0 20 }}\"\n}",
+              "contentType": "application/json"
             }
           }
         ]
@@ -49,6 +63,13 @@
             "key": null,
             "operator": "equals",
             "value": "{{ ((request.form.grant_type) == null || (request.form.grant_type) == '') }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(!(request.headers.authorization | string.starts_with \"Basic \") || !((request.headers.authorization | string.slice 6 | string.base64_decode) | string.contains \":\")) }}",
             "ignoreCase": false
           }
         ],
@@ -82,6 +103,13 @@
             "operator": "notEquals",
             "value": "client_credentials",
             "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(!(request.headers.authorization | string.starts_with \"Basic \") || !((request.headers.authorization | string.slice 6 | string.base64_decode) | string.contains \":\")) }}",
+            "ignoreCase": false
           }
         ],
         "processors": [
@@ -113,20 +141,36 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 200,
+              "statusCode": 401,
               "headers": []
             }
           },
           {
-            "type": "scriban-body",
+            "type": "static-body",
             "enabled": true,
             "settings": {
-              "template": "{\n  \"scope\": \"https://uri.paypal.com/services/invoicing https://uri.paypal.com/services/payments/payment/authcapture openid https://uri.paypal.com/services/payments/refund https://uri.paypal.com/services/disputes/read-buyer\",\n  \"access_token\": \"A21AA{{ guid | string.replace '-' '' }}{{ guid | string.replace '-' '' }}\",\n  \"token_type\": \"Bearer\",\n  \"app_id\": \"APP-80W284485P519543T\",\n  \"expires_in\": 32400,\n  \"nonce\": \"{{ date.now | date.to_string '%FT%TZ' }}{{ guid | string.replace '-' '' | string.slice 0 20 }}\"\n}",
-              "contentType": "application/json"
+              "contentType": "application/json",
+              "body": "{ \"error\": \"invalid_client\", \"error_description\": \"Client Authentication failed\" }"
             }
           }
         ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/v1/oauth2/token",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Basic {{ 'client-id:client-secret' | string.base64_encode }}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/x-www-form-urlencoded"
+        }
+      ],
+      "body": "grant_type=client_credentials"
+    }
   }
 ]

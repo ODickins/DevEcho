@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Not authenticated",
+        "name": "Create a ticket",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,71 +16,17 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ !(request.headers.authorization | string.starts_with \"Basic \") && !(request.headers.authorization | string.starts_with \"Bearer \") }}",
+            "value": "{{ !(!(request.headers.authorization | string.starts_with \"Basic \") && !(request.headers.authorization | string.starts_with \"Bearer \")) }}",
             "ignoreCase": false
-          }
-        ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 401,
-              "headers": [
-                {
-                  "name": "WWW-Authenticate",
-                  "value": "Basic realm=\"Web Password\""
-                }
-              ]
-            }
           },
-          {
-            "type": "static-body",
-            "enabled": true,
-            "settings": {
-              "contentType": "application/json",
-              "body": "{ \"error\": \"Couldn't authenticate you\" }"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Invalid ticket",
-        "enabled": true,
-        "isCatchAll": false,
-        "conditions": [
           {
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ j = request.json; f = request.form; (j == null || j.ticket == null) || (((j.ticket.comment.body) == null || (j.ticket.comment.body) == '') && ((j.ticket.comment.html_body) == null || (j.ticket.comment.html_body) == '')) || (j.ticket.priority != null && !(['urgent','high','normal','low'] | array.contains j.ticket.priority)) || (j.ticket.status != null && !(['new','open','pending','hold','solved','closed'] | array.contains j.ticket.status)) }}",
+            "value": "{{ j = request.json; f = request.form; !((j == null || j.ticket == null) || (((j.ticket.comment.body) == null || (j.ticket.comment.body) == '') && ((j.ticket.comment.html_body) == null || (j.ticket.comment.html_body) == '')) || (j.ticket.priority != null && !(['urgent','high','normal','low'] | array.contains j.ticket.priority)) || (j.ticket.status != null && !(['new','open','pending','hold','solved','closed'] | array.contains j.ticket.status))) }}",
             "ignoreCase": false
           }
         ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 422,
-              "headers": []
-            }
-          },
-          {
-            "type": "scriban-body",
-            "enabled": true,
-            "settings": {
-              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if j == null || j.ticket == null\n    errs = errs | array.add ({ error: 'RecordInvalid', description: 'Record validation errors', details: { base: [{ description: 'Ticket: cannot be blank', error: 'BlankValue' }] } })\n  end\n  if ((j.ticket.comment.body) == null || (j.ticket.comment.body) == '') && ((j.ticket.comment.html_body) == null || (j.ticket.comment.html_body) == '')\n    errs = errs | array.add ({ error: 'RecordInvalid', description: 'Record validation errors', details: { base: [{ description: 'Description: cannot be blank', error: 'BlankValue', field_key: 'description' }] } })\n  end\n  if j.ticket.priority != null && !(['urgent','high','normal','low'] | array.contains j.ticket.priority)\n    errs = errs | array.add ({ error: 'RecordInvalid', description: 'Record validation errors', details: { priority: [{ description: 'Priority: is not valid', error: 'InvalidValue' }] } })\n  end\n  if j.ticket.status != null && !(['new','open','pending','hold','solved','closed'] | array.contains j.ticket.status)\n    errs = errs | array.add ({ error: 'RecordInvalid', description: 'Record validation errors', details: { status: [{ description: 'Status: is not valid', error: 'InvalidValue' }] } })\n  end\n~}}\n{{ errs[0] | to_json }}",
-              "contentType": "application/json"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Catch-all",
-        "enabled": true,
-        "isCatchAll": true,
-        "conditions": [],
         "processors": [
           {
             "type": "response-setup",
@@ -122,7 +68,91 @@
             }
           }
         ]
+      },
+      {
+        "name": "Invalid ticket",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; (j == null || j.ticket == null) || (((j.ticket.comment.body) == null || (j.ticket.comment.body) == '') && ((j.ticket.comment.html_body) == null || (j.ticket.comment.html_body) == '')) || (j.ticket.priority != null && !(['urgent','high','normal','low'] | array.contains j.ticket.priority)) || (j.ticket.status != null && !(['new','open','pending','hold','solved','closed'] | array.contains j.ticket.status)) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(!(request.headers.authorization | string.starts_with \"Basic \") && !(request.headers.authorization | string.starts_with \"Bearer \")) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 422,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if j == null || j.ticket == null\n    errs = errs | array.add ({ error: 'RecordInvalid', description: 'Record validation errors', details: { base: [{ description: 'Ticket: cannot be blank', error: 'BlankValue' }] } })\n  end\n  if ((j.ticket.comment.body) == null || (j.ticket.comment.body) == '') && ((j.ticket.comment.html_body) == null || (j.ticket.comment.html_body) == '')\n    errs = errs | array.add ({ error: 'RecordInvalid', description: 'Record validation errors', details: { base: [{ description: 'Description: cannot be blank', error: 'BlankValue', field_key: 'description' }] } })\n  end\n  if j.ticket.priority != null && !(['urgent','high','normal','low'] | array.contains j.ticket.priority)\n    errs = errs | array.add ({ error: 'RecordInvalid', description: 'Record validation errors', details: { priority: [{ description: 'Priority: is not valid', error: 'InvalidValue' }] } })\n  end\n  if j.ticket.status != null && !(['new','open','pending','hold','solved','closed'] | array.contains j.ticket.status)\n    errs = errs | array.add ({ error: 'RecordInvalid', description: 'Record validation errors', details: { status: [{ description: 'Status: is not valid', error: 'InvalidValue' }] } })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": [
+                {
+                  "name": "WWW-Authenticate",
+                  "value": "Basic realm=\"Web Password\""
+                }
+              ]
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"error\": \"Couldn't authenticate you\" }"
+            }
+          }
+        ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/api/v2/tickets.json",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Basic {{ 'agent@example.test/token:api-token' | string.base64_encode }}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"ticket\": {\n    \"subject\": \"{{ fake.sentence }}\",\n    \"comment\": {\n      \"body\": \"The smoke is very colorful.\"\n    },\n    \"priority\": \"urgent\"\n  }\n}"
+    }
   }
 ]

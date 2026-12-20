@@ -1,0 +1,35 @@
+{{- $name := include "devecho.fullname" . -}}
+{{- $admin := include "devecho.adminPath" . -}}
+DevEcho is starting as a {{ .Values.workload.kind }} ({{ $name }}{{ if not (include "devecho.isSingleton" .) }}-0{{ end }}).
+{{- if and (include "devecho.isSingleton" .) (not (.Capabilities.APIVersions.Has "odickins.github.io/v1/Singleton")) }}
+
+WARNING: this cluster has no Singleton kind yet. Install the Singleton Operator first:
+  https://github.com/ODickins/SingletonOperator#quick-start
+{{- end }}
+
+Inside the cluster:
+  Mocks and admin UI   http://{{ $name }}.{{ .Release.Namespace }}:{{ .Values.service.ports.http }}{{ $admin }}/
+{{- if .Values.config.smtp.enabled }}
+  SMTP inbox           {{ $name }}.{{ .Release.Namespace }}:{{ .Values.service.ports.smtp }}
+{{- end }}
+{{- if .Values.config.httpProxy.enabled }}
+  HTTP proxy           http://{{ $name }}.{{ .Release.Namespace }}:{{ .Values.service.ports.proxy }}
+{{- end }}
+
+From your machine:
+  kubectl port-forward -n {{ .Release.Namespace }} svc/{{ $name }} 5080:{{ .Values.service.ports.http }}
+  then open http://localhost:5080{{ $admin }}/
+{{- if .Values.ingress.enabled }}
+
+Ingress: {{ range .Values.ingress.hosts }}http{{ if $.Values.ingress.tls }}s{{ end }}://{{ .host }}{{ $admin }}/ {{ end }}
+{{- end }}
+{{- if .Values.loadBalancer.enabled }}
+
+LoadBalancer: kubectl get svc -n {{ .Release.Namespace }} {{ $name }}-lb
+{{- if not .Values.loadBalancer.publicHost }}
+  Once it has an address, set loadBalancer.publicHost (or config.smtp.publicHost / config.httpProxy.publicHost)
+  to it so the Inbox and Traffic pages show the right address and the SMTP certificate names it.
+{{- end }}
+{{- end }}
+
+The admin UI has no sign-in. Keep it inside your development network.

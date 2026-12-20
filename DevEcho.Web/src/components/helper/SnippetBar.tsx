@@ -4,8 +4,9 @@ import type { ProcessorField } from '../../api'
 import { GroupedPicker } from '../GroupedPicker'
 import {
   conditionExpression, testsFor, defaultSnippet, fakeSnippet, flatten, ifSnippet, itemName, loopSnippet, openLoops,
-  pathInScope, valueSnippet, type ConditionTest, type TreeNode,
+  pathInScope, valueSnippet, type BodyFormat, type ConditionTest, type TreeNode,
 } from './helperModel'
+import { SOAP_FAULT_SNIPPET, SOAP_RESPONSE_SNIPPET } from '../../xml'
 
 export interface Inserter {
   /** Inserts at the cursor; snippet text may hold ${1:x} tab stops. */
@@ -68,17 +69,17 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-type Open = 'loop' | 'if' | 'value' | 'default' | 'fake' | null
+type Open = 'loop' | 'if' | 'value' | 'default' | 'fake' | 'soap' | null
 
 /**
  * Buttons that build the fiddly parts of a template: a loop with commas in the right places, if / else, a JSON value,
  * a value with a default, and a fake value. For JSON bodies each writes values with to_json so the output stays valid
  * JSON; for other bodies values are written as they are.
  */
-export function SnippetBar({ tree, editor, fakeField, loopList, onLoopListChange, json = true }: {
+export function SnippetBar({ tree, editor, fakeField, loopList, onLoopListChange, format = 'json' }: {
   tree: TreeNode[]
-  /** The body is JSON (the content type is JSON or not set). */
-  json?: boolean
+  /** What the body is: JSON (the content type is JSON or not set), XML, or anything else. */
+  format?: BodyFormat
   editor: Inserter | null
   /** The Fake data processor's catalogue field, for the fake value picker. */
   fakeField: ProcessorField | undefined
@@ -86,6 +87,7 @@ export function SnippetBar({ tree, editor, fakeField, loopList, onLoopListChange
   loopList: string | null
   onLoopListChange: (list: string | null) => void
 }) {
+  const json = format === 'json'
   const [open, setOpen] = useState<Open>(null)
   const all = useMemo(() => flatten(tree).filter((n) => n.segments[0] !== 'steps' && n.label !== 'each item'), [tree])
   const values = useMemo(() => all.filter((n) => n.kind !== 'object'), [all])
@@ -168,10 +170,10 @@ export function SnippetBar({ tree, editor, fakeField, loopList, onLoopListChange
           </Field>
         )}
         <Text size="1" color="gray">
-          {json ? 'We put a comma between items, so the list stays valid JSON however many there are.' : 'We write one line per item.'}
+          {json ? 'We put a comma between items, so the list stays valid JSON however many there are.' : format === 'xml' ? 'We write one element per item, with values escaped for XML.' : 'We write one line per item.'}
         </Text>
         <Flex justify="end">
-          <Button disabled={!chosenList} onClick={() => insert(loopSnippet(scoped(chosenList), variable || 'item', chosenFields, json))}>
+          <Button disabled={!chosenList} onClick={() => insert(loopSnippet(scoped(chosenList), variable || 'item', chosenFields, format))}>
             Insert loop
           </Button>
         </Flex>
@@ -198,7 +200,7 @@ export function SnippetBar({ tree, editor, fakeField, loopList, onLoopListChange
         </Text>
         <Flex justify="end">
           <Button disabled={!ifPath || (needsValue && ifValue.trim() === '')}
-            onClick={() => insert(ifSnippet(conditionExpression(scoped(ifPath), testOption.value, ifValue, ifKind), withElse, json), true)}>
+            onClick={() => insert(ifSnippet(conditionExpression(scoped(ifPath), testOption.value, ifValue, ifKind), withElse, format), true)}>
             Insert if
           </Button>
         </Flex>
@@ -207,10 +209,10 @@ export function SnippetBar({ tree, editor, fakeField, loopList, onLoopListChange
       <Builder label={json ? 'JSON value' : 'Value'} open={open === 'value'} onOpenChange={(o) => setOpen(o ? 'value' : null)}>
         <Field label="Value"><PathSelect value={valuePath} onChange={setValuePath} options={json ? all : values} /></Field>
         <Text size="1" color="gray">
-          {json ? 'Written with to_json: text gets quotes, lists and objects come out as JSON.' : 'Written as it is, with no quotes.'}
+          {json ? 'Written with to_json: text gets quotes, lists and objects come out as JSON.' : format === 'xml' ? 'Written with xml.escape, so &, < and quotes stay valid XML.' : 'Written as it is, with no quotes.'}
         </Text>
         <Flex justify="end">
-          <Button disabled={!valuePath} onClick={() => insert(valueSnippet(scoped(valuePath), json))}>Insert value</Button>
+          <Button disabled={!valuePath} onClick={() => insert(valueSnippet(scoped(valuePath), format))}>Insert value</Button>
         </Flex>
       </Builder>
 
@@ -221,9 +223,22 @@ export function SnippetBar({ tree, editor, fakeField, loopList, onLoopListChange
         </Field>
         {json && <Text size="1" color="gray">Numbers, true, false and null are written as they are; anything else as text.</Text>}
         <Flex justify="end">
-          <Button disabled={!valuePath} onClick={() => insert(defaultSnippet(scoped(valuePath), fallback, json))}>Insert value</Button>
+          <Button disabled={!valuePath} onClick={() => insert(defaultSnippet(scoped(valuePath), fallback, format))}>Insert value</Button>
         </Flex>
       </Builder>
+
+      {format === 'xml' && (
+        <Builder label="SOAP" open={open === 'soap'} onOpenChange={(o) => setOpen(o ? 'soap' : null)}>
+          <Text size="2">
+            A response for the operation the request called, in the request's SOAP version (1.1 or 1.2), or a fault.
+            Pair a fault with status 500 in Response setup.
+          </Text>
+          <Flex justify="end" gap="2">
+            <Button variant="soft" onClick={() => insert(SOAP_FAULT_SNIPPET)}>Insert fault</Button>
+            <Button onClick={() => insert(SOAP_RESPONSE_SNIPPET)}>Insert response</Button>
+          </Flex>
+        </Builder>
+      )}
 
       {fakeField && (
         <Builder label="Fake value" open={open === 'fake'} onOpenChange={(o) => setOpen(o ? 'fake' : null)}>
@@ -232,7 +247,7 @@ export function SnippetBar({ tree, editor, fakeField, loopList, onLoopListChange
           </Field>
           <Text size="1" color="gray">A new value on every request. To reuse one value in several places, make it with a Fake data step instead.</Text>
           <Flex justify="end">
-            <Button disabled={typeof fake !== 'string'} onClick={() => insert(fakeSnippet(String(fake), json))}>Insert fake value</Button>
+            <Button disabled={typeof fake !== 'string'} onClick={() => insert(fakeSnippet(String(fake), format))}>Insert fake value</Button>
           </Flex>
         </Builder>
       )}

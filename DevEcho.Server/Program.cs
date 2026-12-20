@@ -13,6 +13,7 @@ using DevEcho.Server.Identity;
 using DevEcho.Server.Mail;
 using DevEcho.Server.Processing;
 using DevEcho.Server.Processing.Processors;
+using DevEcho.Server.Telemetry;
 using DevEcho.Server.Traffic;
 using DevEcho.Server.Processing.Validation;
 using Microsoft.Data.Sqlite;
@@ -22,6 +23,8 @@ using Microsoft.Extensions.Options;
 // Docker HEALTHCHECK: "dotnet DevEcho.Server.dll --healthcheck" asks the running server's ready probe and exits 0 or 1.
 if (args.Contains("--healthcheck"))
 {
+    // This short-lived process inherits the container's OpenTelemetry settings; its one call isn't worth a trace.
+    AppContext.SetSwitch("System.Net.Http.EnableActivityPropagation", false);
     return await HealthEndpoints.CheckRunningServerAsync();
 }
 
@@ -160,14 +163,21 @@ builder.Services.AddCors(cors => cors.AddPolicy(AdminApi.CorsPolicy, policy =>
 
 var app = builder.Build();
 
-await app.Services.InitializeDatabaseAsync();
-await app.Services.GetRequiredService<StateStore>().LoadAsync(
-    app.Services.GetRequiredService<IDbContextFactory<DevEchoDbContext>>(), CancellationToken.None);
-await app.Services.SeedFlowsAsync();
-await app.Services.InitializeIdentityAsync();
+// Migrations, store load and seeding: one "startup" trace instead of dozens of loose database spans.
+using (DevEchoTelemetry.StartRoot("startup"))
+{
+    await app.Services.InitializeDatabaseAsync();
+    await app.Services.GetRequiredService<StateStore>().LoadAsync(
+        app.Services.GetRequiredService<IDbContextFactory<DevEchoDbContext>>(), CancellationToken.None);
+    await app.Services.SeedFlowsAsync();
+    await app.Services.InitializeIdentityAsync();
+}
 
 var settings = app.Services.GetRequiredService<IOptions<DevEchoOptions>>().Value;
 var adminPath = settings.NormalizedAdminPath;
+
+// Traces: spans for flows, steps, mail and the proxy, picked up by OpenTelemetry auto-instrumentation when it is injected.
+app.UseDevEchoTracing(settings);
 
 // Only known host names, and no cross-site changes, under the admin path (DNS rebinding and CSRF protection).
 app.UseAdminGuard(settings);

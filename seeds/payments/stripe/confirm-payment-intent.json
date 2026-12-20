@@ -8,6 +8,84 @@
     "enabled": true,
     "branches": [
       {
+        "name": "Confirm a PaymentIntent",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(((request.headers[\"authorization\"]) == null || (request.headers[\"authorization\"]) == '')) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(!(request.headers.authorization | string.starts_with \"Bearer sk_\") && !(request.headers.authorization | string.starts_with \"Bearer rk_\")) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(store.stripe_payment_intents[request.route.id] == null) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; !((store.stripe_payment_intents[request.route.id].json.status == \"succeeded\" || store.stripe_payment_intents[request.route.id].json.status == \"requires_capture\") || (f.payment_method == null && store.stripe_payment_intents[request.route.id].json.payment_method == null)) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(((request.form[`payment_method`] ?? '') | string.starts_with `pm_card_chargeDeclined`)) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ pi = store.stripe_payment_intents[request.route.id].json\n    pi.payment_method = request.form.payment_method ?? pi.payment_method\n    pi.status = pi.capture_method == \"manual\" ? \"requires_capture\" : \"succeeded\"\n    if pi.status == \"succeeded\"; pi.amount_received = pi.amount; pi.latest_charge = \"ch_\" + (guid | string.replace \"-\" \"\" | string.slice 0 24); else; pi.amount_capturable = pi.amount; end ~}}\n{{ pi | to_json }}",
+              "contentType": "application/json"
+            }
+          },
+          {
+            "type": "store",
+            "enabled": true,
+            "settings": {
+              "storeName": "stripe_payment_intents",
+              "scope": "all",
+              "key": "{{ request.route.id }}",
+              "forgetAfter": "1.00:00:00",
+              "actions": [
+                {
+                  "action": "set",
+                  "field": "json",
+                  "value": "{{ response.body }}"
+                }
+              ]
+            },
+            "name": "Save the new status"
+          }
+        ]
+      },
+      {
         "name": "Missing API key",
         "enabled": true,
         "isCatchAll": false,
@@ -45,43 +123,6 @@
         ]
       },
       {
-        "name": "Invalid API key",
-        "enabled": true,
-        "isCatchAll": false,
-        "conditions": [
-          {
-            "source": "template",
-            "key": null,
-            "operator": "equals",
-            "value": "{{ !(request.headers.authorization | string.starts_with \"Bearer sk_\") && !(request.headers.authorization | string.starts_with \"Bearer rk_\") }}",
-            "ignoreCase": false
-          }
-        ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 401,
-              "headers": [
-                {
-                  "name": "Request-Id",
-                  "value": "req_{{ guid | string.replace '-' '' | string.slice 0 14 }}"
-                }
-              ]
-            }
-          },
-          {
-            "type": "scriban-body",
-            "enabled": true,
-            "settings": {
-              "template": "{{~ key = request.headers.authorization | string.slice 7 ~}}\n{\n  \"error\": {\n    \"message\": \"Invalid API Key provided: {{ key | string.slice 0 8 }}****{{ key | string.slice (key.size - 4) }}\",\n    \"type\": \"invalid_request_error\"\n  }\n}",
-              "contentType": "application/json"
-            }
-          }
-        ]
-      },
-      {
         "name": "No such payment intent",
         "enabled": true,
         "isCatchAll": false,
@@ -91,6 +132,13 @@
             "key": null,
             "operator": "equals",
             "value": "{{ store.stripe_payment_intents[request.route.id] == null }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(!(request.headers.authorization | string.starts_with \"Bearer sk_\") && !(request.headers.authorization | string.starts_with \"Bearer rk_\")) }}",
             "ignoreCase": false
           }
         ],
@@ -124,6 +172,13 @@
             "operator": "equals",
             "value": "{{ j = request.json; f = request.form; (store.stripe_payment_intents[request.route.id].json.status == \"succeeded\" || store.stripe_payment_intents[request.route.id].json.status == \"requires_capture\") || (f.payment_method == null && store.stripe_payment_intents[request.route.id].json.payment_method == null) }}",
             "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(!(request.headers.authorization | string.starts_with \"Bearer sk_\") && !(request.headers.authorization | string.starts_with \"Bearer rk_\")) }}",
+            "ignoreCase": false
           }
         ],
         "processors": [
@@ -156,6 +211,13 @@
             "operator": "startsWith",
             "value": "pm_card_chargeDeclined",
             "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(!(request.headers.authorization | string.starts_with \"Bearer sk_\") && !(request.headers.authorization | string.starts_with \"Bearer rk_\")) }}",
+            "ignoreCase": false
           }
         ],
         "processors": [
@@ -187,38 +249,41 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 200,
-              "headers": []
+              "statusCode": 401,
+              "headers": [
+                {
+                  "name": "Request-Id",
+                  "value": "req_{{ guid | string.replace '-' '' | string.slice 0 14 }}"
+                }
+              ]
             }
           },
           {
             "type": "scriban-body",
             "enabled": true,
             "settings": {
-              "template": "{{~ pi = store.stripe_payment_intents[request.route.id].json\n    pi.payment_method = request.form.payment_method ?? pi.payment_method\n    pi.status = pi.capture_method == \"manual\" ? \"requires_capture\" : \"succeeded\"\n    if pi.status == \"succeeded\"; pi.amount_received = pi.amount; pi.latest_charge = \"ch_\" + (guid | string.replace \"-\" \"\" | string.slice 0 24); else; pi.amount_capturable = pi.amount; end ~}}\n{{ pi | to_json }}",
+              "template": "{{~ key = request.headers.authorization | string.slice 7 ~}}\n{\n  \"error\": {\n    \"message\": \"Invalid API Key provided: {{ key | string.slice 0 8 }}****{{ key | string.slice (key.size - 4) }}\",\n    \"type\": \"invalid_request_error\"\n  }\n}",
               "contentType": "application/json"
             }
-          },
-          {
-            "type": "store",
-            "enabled": true,
-            "settings": {
-              "storeName": "stripe_payment_intents",
-              "scope": "all",
-              "key": "{{ request.route.id }}",
-              "forgetAfter": "1.00:00:00",
-              "actions": [
-                {
-                  "action": "set",
-                  "field": "json",
-                  "value": "{{ response.body }}"
-                }
-              ]
-            },
-            "name": "Save the new status"
           }
         ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/v1/payment_intents/ID_FROM_THE_CREATE_CALL/confirm",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer sk_test_51Mock00000000000000000000"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/x-www-form-urlencoded"
+        }
+      ],
+      "body": ""
+    }
   }
 ]

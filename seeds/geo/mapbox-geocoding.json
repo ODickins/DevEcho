@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "No token",
+        "name": "Forward geocoding (v6)",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,98 +16,24 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ ((request.query.access_token) == null || (request.query.access_token) == '') }}",
+            "value": "{{ !(((request.query.access_token) == null || (request.query.access_token) == '')) }}",
             "ignoreCase": false
-          }
-        ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 401,
-              "headers": []
-            }
           },
-          {
-            "type": "static-body",
-            "enabled": true,
-            "settings": {
-              "contentType": "application/json",
-              "body": "{ \"message\": \"Not Authorized - No Token\" }"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Invalid token",
-        "enabled": true,
-        "isCatchAll": false,
-        "conditions": [
           {
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ !(request.query.access_token | string.starts_with 'pk.') && !(request.query.access_token | string.starts_with 'sk.') }}",
+            "value": "{{ !(!(request.query.access_token | string.starts_with 'pk.') && !(request.query.access_token | string.starts_with 'sk.')) }}",
             "ignoreCase": false
-          }
-        ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 401,
-              "headers": []
-            }
           },
-          {
-            "type": "static-body",
-            "enabled": true,
-            "settings": {
-              "contentType": "application/json",
-              "body": "{ \"message\": \"Not Authorized - Invalid Token\" }"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Missing query",
-        "enabled": true,
-        "isCatchAll": false,
-        "conditions": [
           {
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ ((request.query.q) == null || (request.query.q) == '') }}",
+            "value": "{{ !(((request.query.q) == null || (request.query.q) == '')) }}",
             "ignoreCase": false
           }
         ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 422,
-              "headers": []
-            }
-          },
-          {
-            "type": "static-body",
-            "enabled": true,
-            "settings": {
-              "contentType": "application/json",
-              "body": "{ \"message\": \"q is required\", \"error_code\": \"InvalidInput\" }"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Catch-all",
-        "enabled": true,
-        "isCatchAll": true,
-        "conditions": [],
         "processors": [
           {
             "type": "response-setup",
@@ -165,7 +91,109 @@
             }
           }
         ]
+      },
+      {
+        "name": "No token",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ ((request.query.access_token) == null || (request.query.access_token) == '') }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"message\": \"Not Authorized - No Token\" }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Missing query",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ ((request.query.q) == null || (request.query.q) == '') }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(!(request.query.access_token | string.starts_with 'pk.') && !(request.query.access_token | string.starts_with 'sk.')) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 422,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"message\": \"q is required\", \"error_code\": \"InvalidInput\" }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"message\": \"Not Authorized - Invalid Token\" }"
+            }
+          }
+        ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "GET",
+      "path": "/search/geocode/v6/forward?q=10+Downing+Street&access_token=pk.test&limit=2",
+      "query": [],
+      "headers": [],
+      "body": null
+    }
   }
 ]

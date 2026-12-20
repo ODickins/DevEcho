@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Missing API key",
+        "name": "Embeddings",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,7 +16,14 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ !(request.headers[\"authorization\"] | string.starts_with \"Bearer \") }}",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"Bearer \" }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; !((j == null || ((j.model) == null || (j.model) == '')) || (j.input == null) || (j.input == '' || ((j.input | object.typeof) == 'array' && j.input.size == 0)) || (j.dimensions != null && ((j.dimensions | object.typeof) != 'number' || j.dimensions < 1 || j.dimensions > 3072))) }}",
             "ignoreCase": false
           }
         ],
@@ -25,16 +32,21 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 401,
-              "headers": []
+              "statusCode": 200,
+              "headers": [
+                {
+                  "name": "openai-processing-ms",
+                  "value": "{{ fake.between 20 90 }}"
+                }
+              ]
             }
           },
           {
-            "type": "static-body",
+            "type": "scriban-body",
             "enabled": true,
             "settings": {
-              "contentType": "application/json",
-              "body": "{ \"error\": { \"message\": \"You didn't provide an API key. You need to provide your API key in an Authorization header using Bearer auth (i.e. Authorization: Bearer YOUR_KEY).\", \"type\": \"invalid_request_error\", \"param\": null, \"code\": null } }"
+              "template": "{{~ j = request.json\n    inputs = (j.input | object.typeof) == \"array\" ? j.input : [j.input]\n    size = j.dimensions ?? ((j.model | string.contains \"large\") ? 3072 : 1536)\n    tokens = 0 ~}}\n{\n  \"object\": \"list\",\n  \"data\": [\n    {{~ for text in inputs\n         tokens = tokens + (((text | to_json).size) / 4 | math.floor) + 1 ~}}\n    {\n      \"object\": \"embedding\",\n      \"index\": {{ for.index }},\n      \"embedding\": [{{ for n in 1..(size | object.format \"0\" | string.to_int) }}{{ if !for.first }},{{ end }}{{ ((fake.between 0 200000) - 100000) / 1000000.0 }}{{ end }}]\n    }{{ if !for.last }},{{ end }}\n    {{~ end ~}}\n  ],\n  \"model\": {{ j.model | to_json }},\n  \"usage\": { \"prompt_tokens\": {{ tokens }}, \"total_tokens\": {{ tokens }} }\n}",
+              "contentType": "application/json"
             }
           }
         ]
@@ -49,6 +61,13 @@
             "key": null,
             "operator": "equals",
             "value": "{{ j = request.json; f = request.form; (j == null || ((j.model) == null || (j.model) == '')) || (j.input == null) || (j.input == '' || ((j.input | object.typeof) == 'array' && j.input.size == 0)) || (j.dimensions != null && ((j.dimensions | object.typeof) != 'number' || j.dimensions < 1 || j.dimensions > 3072)) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"Bearer \" }}",
             "ignoreCase": false
           }
         ],
@@ -81,25 +100,36 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 200,
-              "headers": [
-                {
-                  "name": "openai-processing-ms",
-                  "value": "{{ fake.between 20 90 }}"
-                }
-              ]
+              "statusCode": 401,
+              "headers": []
             }
           },
           {
-            "type": "scriban-body",
+            "type": "static-body",
             "enabled": true,
             "settings": {
-              "template": "{{~ j = request.json\n    inputs = (j.input | object.typeof) == \"array\" ? j.input : [j.input]\n    size = j.dimensions ?? ((j.model | string.contains \"large\") ? 3072 : 1536)\n    tokens = 0 ~}}\n{\n  \"object\": \"list\",\n  \"data\": [\n    {{~ for text in inputs\n         tokens = tokens + (((text | to_json).size) / 4 | math.floor) + 1 ~}}\n    {\n      \"object\": \"embedding\",\n      \"index\": {{ for.index }},\n      \"embedding\": [{{ for n in 1..(size | object.format \"0\" | string.to_int) }}{{ if !for.first }},{{ end }}{{ ((fake.between 0 200000) - 100000) / 1000000.0 }}{{ end }}]\n    }{{ if !for.last }},{{ end }}\n    {{~ end ~}}\n  ],\n  \"model\": {{ j.model | to_json }},\n  \"usage\": { \"prompt_tokens\": {{ tokens }}, \"total_tokens\": {{ tokens }} }\n}",
-              "contentType": "application/json"
+              "contentType": "application/json",
+              "body": "{ \"error\": { \"message\": \"You didn't provide an API key. You need to provide your API key in an Authorization header using Bearer auth (i.e. Authorization: Bearer YOUR_KEY).\", \"type\": \"invalid_request_error\", \"param\": null, \"code\": null } }"
             }
           }
         ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/v1/embeddings",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer sk-test-1234567890"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"model\": \"text-embedding-3-small\",\n  \"input\": [\n    \"hello\",\n    \"world\"\n  ],\n  \"dimensions\": 8\n}"
+    }
   }
 ]

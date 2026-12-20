@@ -25,6 +25,7 @@ public static class FlowTemplates
         ["payments"] = "Payments",
         ["push"] = "Push notifications",
         ["sms"] = "SMS",
+        ["soap"] = "SOAP services",
         ["uk"] = "UK services",
     };
 

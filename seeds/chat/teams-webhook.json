@@ -8,15 +8,22 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Missing signature",
+        "name": "Workflows webhook",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
           {
             "source": "query",
             "key": "sig",
-            "operator": "notExists",
+            "operator": "exists",
             "value": null,
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(request.json == null || request.json.type != 'message' || ((request.json.attachments) == null || (request.json.attachments).size == 0) || request.json.attachments[0].contentType != 'application/vnd.microsoft.card.adaptive') }}",
             "ignoreCase": false
           }
         ],
@@ -25,16 +32,17 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 401,
-              "headers": []
-            }
-          },
-          {
-            "type": "static-body",
-            "enabled": true,
-            "settings": {
-              "contentType": "application/json",
-              "body": "{ \"error\": { \"code\": \"DirectApiAuthorizationRequired\", \"message\": \"The request must be authenticated only by Shared Access scheme.\" } }"
+              "statusCode": 202,
+              "headers": [
+                {
+                  "name": "x-ms-workflow-run-id",
+                  "value": "08584{{ fake.between 100000000 999999999 }}{{ fake.between 10000000 99999999 }}CU00"
+                },
+                {
+                  "name": "x-ms-request-id",
+                  "value": "{{ guid }}"
+                }
+              ]
             }
           }
         ]
@@ -49,6 +57,13 @@
             "key": null,
             "operator": "equals",
             "value": "{{ request.json == null || request.json.type != 'message' || ((request.json.attachments) == null || (request.json.attachments).size == 0) || request.json.attachments[0].contentType != 'application/vnd.microsoft.card.adaptive' }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "query",
+            "key": "sig",
+            "operator": "exists",
+            "value": null,
             "ignoreCase": false
           }
         ],
@@ -81,21 +96,32 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 202,
-              "headers": [
-                {
-                  "name": "x-ms-workflow-run-id",
-                  "value": "08584{{ fake.between 100000000 999999999 }}{{ fake.between 10000000 99999999 }}CU00"
-                },
-                {
-                  "name": "x-ms-request-id",
-                  "value": "{{ guid }}"
-                }
-              ]
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"error\": { \"code\": \"DirectApiAuthorizationRequired\", \"message\": \"The request must be authenticated only by Shared Access scheme.\" } }"
             }
           }
         ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/workflows/0a1b2c3d4e5f/triggers/manual/paths/invoke?api-version=2016-06-01&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=test-signature",
+      "query": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"type\": \"message\",\n  \"attachments\": [\n    {\n      \"contentType\": \"application/vnd.microsoft.card.adaptive\",\n      \"contentUrl\": null,\n      \"content\": {\n        \"$schema\": \"http://adaptivecards.io/schemas/adaptive-card.json\",\n        \"type\": \"AdaptiveCard\",\n        \"version\": \"1.4\",\n        \"body\": [\n          {\n            \"type\": \"TextBlock\",\n            \"text\": \"{{ fake.sentence }}\"\n          }\n        ]\n      }\n    }\n  ]\n}"
+    }
   }
 ]

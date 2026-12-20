@@ -6,11 +6,15 @@ group: Flows
 
 > **Not verified against the real services.** These templates were written by an AI (Claude) from each service's public documentation. Nobody has checked them against the real services, because we don't have accounts for most of them. Paths, fields, status codes and error bodies should be close, but they may not be exact. If one differs from the real service, please open an issue or a pull request.
 
-DevEcho ships with ready-made flows that mock common third-party APIs: email and SMS senders, payment providers, identity servers, AI APIs, UK government and postal services, and more. Each one checks requests the way the real service does (auth headers, required fields, formats) and answers with the service's own success and error bodies, so your error handling gets exercised too, not just the happy path.
+DevEcho ships with ready-made flows that mock common third-party APIs: email and SMS senders, payment providers, SOAP services, identity servers, AI APIs, UK government and postal services, and more. Each one checks requests the way the real service does (auth headers, required fields, formats) and answers with the service's own success and error bodies, so your error handling gets exercised too, not just the happy path.
 
 ## Add one
 
 On the **Flows** page, click **New from template**. Pick a category on the left and a service on the right, or search across all of them by name, path or category. We create the flow and open it, so you can read through its branches and change anything.
+
+Each template has an **example request** that works, with fake data where it helps. Press **Test** and it's already filled in, or use **Copy as cURL** under Example request to take it to Postman. The example shows the headers and body the service needs, so you don't have to read its docs first.
+
+The first branch is always the working request, and the **Catch-all** answers bad credentials (the "invalid API key" reply). The branches in between cover the service's other answers, such as validation errors, declined cards and unknown ids.
 
 If a flow already answers the same method and path, we say which one and offer to open it or keep both. With both, the first one in the list answers, so change one of them before you rely on the copy.
 
@@ -220,6 +224,16 @@ builder.AddDevEcho()
 | `sms/plivo` | Plivo: send a message | `POST /v1/Account/{auth_id}/Message/` |
 | `sms/twilio` | Twilio: send an SMS | `POST /2010-04-01/Accounts/{AccountSid}/Messages.json` |
 | `sms/vonage` | Vonage: send an SMS | `POST /sms/json` |
+
+### SOAP services
+
+| Template | Name | Route |
+| --- | --- | --- |
+| `soap/any-operation` | Any SOAP service: echo the operation | `POST /soap/{**service}` |
+| `soap/calculator-asmx` | Calculator web service (SOAP, .asmx) | `POST /calculator.asmx` |
+| `soap/eu-vies-check-vat` | EU VIES: check a VAT number (SOAP) | `POST /taxation_customs/vies/services/checkVatService` |
+
+SOAP templates answer faults with status 500, as SOAP services do. See [XML and SOAP](/guides/xml-and-soap) for how they're built.
 
 ### Storage and cloud
 

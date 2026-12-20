@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using DevEcho.Server.Processing.Xml;
 using DevEcho.Server.Requests;
 using DevEcho.Server.State;
 using Scriban;
@@ -87,7 +88,7 @@ public sealed class ScribanRenderer
 
         return new JsonObject
         {
-            ["request"] = ToJsonNode(BuildRequest(context.Request)),
+            ["request"] = ToJsonNode(BuildRequest(context)),
             ["response"] = ToJsonNode(BuildResponse(context.Response)),
             ["previous"] = context.Previous is { } previous ? ToJsonNode(BuildStep(previous)) : null,
             ["steps"] = new JsonArray(context.Steps.Select(step => ToJsonNode(BuildStep(step))).ToArray()),
@@ -117,7 +118,7 @@ public sealed class ScribanRenderer
 
         var globals = new ScriptObject
         {
-            ["request"] = BuildRequest(context.Request),
+            ["request"] = BuildRequest(context),
             ["response"] = BuildResponse(context.Response),
             ["previous"] = context.Previous is { } previous ? BuildStep(previous) : null,
             ["steps"] = new ScriptArray(context.Steps.Select(BuildStep)),
@@ -131,6 +132,7 @@ public sealed class ScribanRenderer
         globals.Import("guid", new Func<string>(() => Guid.NewGuid().ToString()));
         globals.Import("to_json", new Func<object?, string>(ToJson));
         globals.Import("parse_json", new Func<string?, object?>(ParseJson));
+        XmlTemplateFunctions.AddGlobals(globals);
         if (context.FrozenNow is { } frozen)
         {
             globals["date"] = FrozenDate(frozen);
@@ -308,8 +310,9 @@ public sealed class ScribanRenderer
         return template;
     }
 
-    private static ScriptObject BuildRequest(RequestData request)
+    private static ScriptObject BuildRequest(ProcessorContext context)
     {
+        var request = context.Request;
         var query = new ScriptObject();
         foreach (var (key, values) in request.Query)
         {
@@ -351,6 +354,8 @@ public sealed class ScribanRenderer
             ["content_type"] = request.ContentType,
             ["body"] = request.Body,
             ["json"] = TryParseJsonBody(request),
+            ["xml"] = XmlTools.ToObject(context.RequestXml),
+            ["soap"] = context.RequestSoap?.ToScriptObject(),
             ["form"] = form,
             ["remote_ip"] = request.RemoteIp,
         };
@@ -370,6 +375,7 @@ public sealed class ScribanRenderer
             ["headers"] = headers,
             ["body"] = response.TextBody,
             ["json"] = ParseJson(response.Body),
+            ["xml"] = ParseXmlBody(response.TextBody, response.ContentType),
             ["content_type"] = response.ContentType,
         };
     }
@@ -391,8 +397,12 @@ public sealed class ScribanRenderer
             ["content_type"] = step.ContentType,
             ["body"] = step.Body,
             ["json"] = ParseJson(step.Body),
+            ["xml"] = ParseXmlBody(step.Body, step.ContentType),
         };
     }
+
+    /// <summary>A response or step body as an XML object, when it is XML.</summary>
+    private static object? ParseXmlBody(string? body, string? contentType) => XmlTools.ToObject(XmlTools.TryParse(body, contentType));
 
     private static object? TryParseJsonBody(RequestData request)
     {

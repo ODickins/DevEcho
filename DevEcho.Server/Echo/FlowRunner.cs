@@ -7,6 +7,7 @@ using DevEcho.Server.Flows;
 using DevEcho.Server.Processing;
 using DevEcho.Server.Requests;
 using DevEcho.Server.State;
+using DevEcho.Server.Telemetry;
 
 namespace DevEcho.Server.Echo;
 
@@ -93,10 +94,25 @@ public sealed class FlowRunner(
         CancellationToken cancellationToken,
         string? requireProcessorType = null)
     {
+        using var activity = DevEchoTelemetry.Source.StartActivity($"flow {flow.Flow.Name}");
+        activity?.SetTag(DevEchoTelemetry.FlowId, flow.Flow.Id.ToString());
+        activity?.SetTag(DevEchoTelemetry.FlowName, flow.Flow.Name);
+        activity?.SetTag(DevEchoTelemetry.FlowPath, flow.Flow.PathTemplate);
+        activity?.SetTag(DevEchoTelemetry.RunMode, mode.ToString());
+        activity?.SetTag(DevEchoTelemetry.RequestId, request.Id);
+
         var run = Start(flow, request, mode, requireProcessorType: requireProcessorType);
         if (run is null)
         {
+            activity?.SetTag(DevEchoTelemetry.Matched, false);
             return null;
+        }
+
+        activity?.SetTag(DevEchoTelemetry.Matched, true);
+        if (run.Branch is not null)
+        {
+            activity?.SetTag(DevEchoTelemetry.BranchName, run.Branch.Branch.Name);
+            activity?.SetTag(DevEchoTelemetry.BranchIndex, run.BranchIndex);
         }
 
         try
@@ -107,7 +123,20 @@ public sealed class FlowRunner(
             }
 
             Complete(run);
-            return run.ToResult();
+            var result = run.ToResult();
+            activity?.SetTag("http.response.status_code", result.Response.StatusCode);
+            activity?.SetTag(DevEchoTelemetry.StoreOutcome, result.StoreOutcome);
+            if (result.Error is not null)
+            {
+                activity.Fail(result.Error);
+            }
+
+            return result;
+        }
+        catch (Exception ex)
+        {
+            activity.Fail(ex);
+            throw;
         }
         finally
         {
@@ -236,6 +265,10 @@ public sealed class FlowRunner(
 
         var stepWatch = Stopwatch.StartNew();
         var name = step.Type;
+        using var activity = DevEchoTelemetry.Source.StartActivity($"step {step.Type}");
+        activity?.SetTag(DevEchoTelemetry.StepType, step.Type);
+        activity?.SetTag(DevEchoTelemetry.StepIndex, context.StepIndex);
+        activity?.SetTag(DevEchoTelemetry.FlowName, context.Flow.Name);
         try
         {
             if (!processors.TryGet(step.Type, out var processor))
@@ -244,6 +277,7 @@ public sealed class FlowRunner(
             }
 
             name = string.IsNullOrWhiteSpace(step.Name) ? processor.Name : step.Name;
+            activity?.SetTag(DevEchoTelemetry.StepName, name);
             var stepSettings = JsonNode.Parse(step.Settings) as JsonObject ?? new JsonObject();
             await processor.ExecuteAsync(context, stepSettings, cancellationToken);
             context.RecordStep(step.Type, name);
@@ -253,6 +287,7 @@ public sealed class FlowRunner(
                 output.StatusCode, output.Headers, output.ContentType,
                 Truncate(output.Body, maxCapturedBodyLength).Value,
                 context.StopReason ?? context.StepNote));
+            activity?.SetTag(DevEchoTelemetry.StepNote, context.StopReason ?? context.StepNote);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -261,6 +296,13 @@ public sealed class FlowRunner(
         catch (Exception ex)
         {
             var message = ex is ProcessorException or JsonException ? ex.Message : $"{ex.GetType().Name}: {ex.Message}";
+            activity?.SetTag(DevEchoTelemetry.StepName, name);
+            activity.Fail(message);
+            if (ex is not ProcessorException and not JsonException)
+            {
+                activity?.AddException(ex);
+            }
+
             if (ex is not ProcessorException)
             {
                 logger.LogWarning(ex, "Processor {Processor} failed in flow {Flow}", step.Type, context.Flow.Name);

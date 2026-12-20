@@ -17,6 +17,8 @@ public sealed class SendEmailValidator : IProcessorValidator
         s.Check("to", ValueChecks.EmailAddresses);
 
         s.Check("cc", ValueChecks.EmailAddresses);
+        s.Check("bcc", ValueChecks.EmailAddresses);
+        s.Check("replyTo", ValueChecks.EmailAddresses);
 
         if (!s.IsVisible("host"))
         {

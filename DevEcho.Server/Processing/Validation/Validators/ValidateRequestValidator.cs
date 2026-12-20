@@ -34,6 +34,14 @@ public sealed class ValidateRequestValidator : IProcessorValidator
                 }
 
                 break;
+            case "xmlSchema":
+                // With no XSD the step still checks the body is well-formed XML.
+                if (!s.IsEmpty("xmlSchema") && ValidateRequestProcessor.CheckXmlSchema(s.Text("xmlSchema")!) is { } problem)
+                {
+                    s.Error("xmlSchema", problem);
+                }
+
+                break;
             case "headers":
                 if (noHeaders)
                 {

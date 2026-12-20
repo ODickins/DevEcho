@@ -15,7 +15,7 @@ partial class DevEchoDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261219223923_CapturedUploads";
+    public override string LastMigrationId => "20261220122836_FlowExampleRequest";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -103,6 +103,9 @@ partial class DevEchoDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<bool>("Enabled")
                     .HasColumnType("INTEGER");
+
+                b.Property<string>("ExampleRequest")
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Method")
                     .IsRequired()

@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Missing client credentials",
+        "name": "Tracking events",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,7 +16,21 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ ((request.headers[\"x-ibm-client-id\"]) == null || (request.headers[\"x-ibm-client-id\"]) == '') || ((request.headers[\"x-ibm-client-secret\"]) == null || (request.headers[\"x-ibm-client-secret\"]) == '') }}",
+            "value": "{{ !(((request.headers[\"x-ibm-client-id\"]) == null || (request.headers[\"x-ibm-client-id\"]) == '') || ((request.headers[\"x-ibm-client-secret\"]) == null || (request.headers[\"x-ibm-client-secret\"]) == '')) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !((regex.match request.route.mailPieceId `^([A-Z]{2}[0-9]{9}[A-Z]{2}|[0-9]{16})$`).size == 0) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(((request.route[`mailPieceId`] ?? '') | string.starts_with `XX`)) }}",
             "ignoreCase": false
           }
         ],
@@ -25,16 +39,16 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 401,
+              "statusCode": 200,
               "headers": []
             }
           },
           {
-            "type": "static-body",
+            "type": "scriban-body",
             "enabled": true,
             "settings": {
-              "contentType": "application/json",
-              "body": "{ \"httpCode\": \"401\", \"httpMessage\": \"Unauthorized\", \"moreInformation\": \"Client id not registered.\" }"
+              "template": "{{~ id = request.route.mailPieceId\n    t0 = date.now | date.add_days (-2) ~}}\n{\n  \"mailPieces\": {\n    \"mailPieceId\": \"{{ id }}\",\n    \"carrierShortName\": \"RM\",\n    \"carrierFullName\": \"Royal Mail Group Ltd\",\n    \"summary\": {\n      \"uniqueItemId\": \"090367574000000FE1E1B\",\n      \"oneDBarcode\": \"{{ id }}\",\n      \"productId\": \"SD2\",\n      \"productName\": \"Special Delivery Guaranteed\",\n      \"productDescription\": \"Our guaranteed next working day service with tracking and a signature on delivery\",\n      \"productCategory\": \"NON-INTERNATIONAL\",\n      \"destinationCountryCode\": \"GBR\",\n      \"destinationCountryName\": \"United Kingdom of Great Britain and Northern Ireland\",\n      \"originCountryCode\": \"GBR\",\n      \"originCountryName\": \"United Kingdom of Great Britain and Northern Ireland\",\n      \"lastEventCode\": \"EVKSP\",\n      \"lastEventName\": \"Delivered\",\n      \"lastEventDateTime\": \"{{ date.now | date.add_hours (-3) | date.to_string '%FT%T+00:00' }}\",\n      \"lastEventLocationName\": \"Stafford DO\",\n      \"statusDescription\": \"It's been delivered\",\n      \"statusCategory\": \"DELIVERED\",\n      \"statusHelpText\": \"The item has been successfully delivered\",\n      \"summaryLine\": \"Item {{ id }} was delivered on {{ date.now | date.add_hours (-3) | date.to_string '%d/%m/%Y' }}\"\n    },\n    \"signature\": { \"recipientName\": \"Simon\", \"signatureDateTime\": \"{{ date.now | date.add_hours (-3) | date.to_string '%FT%T+00:00' }}\", \"imageId\": \"001234\" },\n    \"events\": [\n      { \"eventCode\": \"EVKSP\", \"eventName\": \"Delivered\", \"eventDateTime\": \"{{ date.now | date.add_hours (-3) | date.to_string '%FT%T+00:00' }}\", \"locationName\": \"Stafford DO\" },\n      { \"eventCode\": \"EVGPD\", \"eventName\": \"Item Received\", \"eventDateTime\": \"{{ t0 | date.add_hours 20 | date.to_string '%FT%T+00:00' }}\", \"locationName\": \"Stafford DO\" },\n      { \"eventCode\": \"EVNMI\", \"eventName\": \"Item In Transit\", \"eventDateTime\": \"{{ t0 | date.add_hours 8 | date.to_string '%FT%T+00:00' }}\", \"locationName\": \"Princess Royal DC\" },\n      { \"eventCode\": \"EVPPA\", \"eventName\": \"Item Posted\", \"eventDateTime\": \"{{ t0 | date.to_string '%FT%T+00:00' }}\", \"locationName\": \"Birmingham Mail Centre\" }\n    ],\n    \"links\": {\n      \"summary\": { \"href\": \"/mailpieces/v2/summary?mailPieceId={{ id }}\", \"title\": \"Summary\", \"description\": \"Get summary\" },\n      \"signature\": { \"href\": \"/mailpieces/v2/{{ id }}/signature\", \"title\": \"Signature\", \"description\": \"Get signature\" }\n    }\n  }\n}",
+              "contentType": "application/json"
             }
           }
         ]
@@ -49,6 +63,13 @@
             "key": null,
             "operator": "equals",
             "value": "{{ (regex.match request.route.mailPieceId `^([A-Z]{2}[0-9]{9}[A-Z]{2}|[0-9]{16})$`).size == 0 }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(((request.headers[\"x-ibm-client-id\"]) == null || (request.headers[\"x-ibm-client-id\"]) == '') || ((request.headers[\"x-ibm-client-secret\"]) == null || (request.headers[\"x-ibm-client-secret\"]) == '')) }}",
             "ignoreCase": false
           }
         ],
@@ -82,6 +103,13 @@
             "operator": "startsWith",
             "value": "XX",
             "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(((request.headers[\"x-ibm-client-id\"]) == null || (request.headers[\"x-ibm-client-id\"]) == '') || ((request.headers[\"x-ibm-client-secret\"]) == null || (request.headers[\"x-ibm-client-secret\"]) == '')) }}",
+            "ignoreCase": false
           }
         ],
         "processors": [
@@ -113,20 +141,36 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 200,
+              "statusCode": 401,
               "headers": []
             }
           },
           {
-            "type": "scriban-body",
+            "type": "static-body",
             "enabled": true,
             "settings": {
-              "template": "{{~ id = request.route.mailPieceId\n    t0 = date.now | date.add_days (-2) ~}}\n{\n  \"mailPieces\": {\n    \"mailPieceId\": \"{{ id }}\",\n    \"carrierShortName\": \"RM\",\n    \"carrierFullName\": \"Royal Mail Group Ltd\",\n    \"summary\": {\n      \"uniqueItemId\": \"090367574000000FE1E1B\",\n      \"oneDBarcode\": \"{{ id }}\",\n      \"productId\": \"SD2\",\n      \"productName\": \"Special Delivery Guaranteed\",\n      \"productDescription\": \"Our guaranteed next working day service with tracking and a signature on delivery\",\n      \"productCategory\": \"NON-INTERNATIONAL\",\n      \"destinationCountryCode\": \"GBR\",\n      \"destinationCountryName\": \"United Kingdom of Great Britain and Northern Ireland\",\n      \"originCountryCode\": \"GBR\",\n      \"originCountryName\": \"United Kingdom of Great Britain and Northern Ireland\",\n      \"lastEventCode\": \"EVKSP\",\n      \"lastEventName\": \"Delivered\",\n      \"lastEventDateTime\": \"{{ date.now | date.add_hours (-3) | date.to_string '%FT%T+00:00' }}\",\n      \"lastEventLocationName\": \"Stafford DO\",\n      \"statusDescription\": \"It's been delivered\",\n      \"statusCategory\": \"DELIVERED\",\n      \"statusHelpText\": \"The item has been successfully delivered\",\n      \"summaryLine\": \"Item {{ id }} was delivered on {{ date.now | date.add_hours (-3) | date.to_string '%d/%m/%Y' }}\"\n    },\n    \"signature\": { \"recipientName\": \"Simon\", \"signatureDateTime\": \"{{ date.now | date.add_hours (-3) | date.to_string '%FT%T+00:00' }}\", \"imageId\": \"001234\" },\n    \"events\": [\n      { \"eventCode\": \"EVKSP\", \"eventName\": \"Delivered\", \"eventDateTime\": \"{{ date.now | date.add_hours (-3) | date.to_string '%FT%T+00:00' }}\", \"locationName\": \"Stafford DO\" },\n      { \"eventCode\": \"EVGPD\", \"eventName\": \"Item Received\", \"eventDateTime\": \"{{ t0 | date.add_hours 20 | date.to_string '%FT%T+00:00' }}\", \"locationName\": \"Stafford DO\" },\n      { \"eventCode\": \"EVNMI\", \"eventName\": \"Item In Transit\", \"eventDateTime\": \"{{ t0 | date.add_hours 8 | date.to_string '%FT%T+00:00' }}\", \"locationName\": \"Princess Royal DC\" },\n      { \"eventCode\": \"EVPPA\", \"eventName\": \"Item Posted\", \"eventDateTime\": \"{{ t0 | date.to_string '%FT%T+00:00' }}\", \"locationName\": \"Birmingham Mail Centre\" }\n    ],\n    \"links\": {\n      \"summary\": { \"href\": \"/mailpieces/v2/summary?mailPieceId={{ id }}\", \"title\": \"Summary\", \"description\": \"Get summary\" },\n      \"signature\": { \"href\": \"/mailpieces/v2/{{ id }}/signature\", \"title\": \"Signature\", \"description\": \"Get signature\" }\n    }\n  }\n}",
-              "contentType": "application/json"
+              "contentType": "application/json",
+              "body": "{ \"httpCode\": \"401\", \"httpMessage\": \"Unauthorized\", \"moreInformation\": \"Client id not registered.\" }"
             }
           }
         ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "GET",
+      "path": "/mailpieces/v2/AB123456789GB/events",
+      "query": [],
+      "headers": [
+        {
+          "name": "X-IBM-Client-Id",
+          "value": "client-id"
+        },
+        {
+          "name": "X-IBM-Client-Secret",
+          "value": "client-secret"
+        }
+      ],
+      "body": null
+    }
   }
 ]

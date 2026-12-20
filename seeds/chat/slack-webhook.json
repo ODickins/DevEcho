@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Invalid payload",
+        "name": "Incoming webhook",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,7 +16,14 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ (request.form.payload ? (parse_json request.form.payload) : request.json) == null }}",
+            "value": "{{ !((request.form.payload ? (parse_json request.form.payload) : request.json) == null) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ p = request.form.payload ? (parse_json request.form.payload) : request.json; !(((p.text) == null || (p.text) == '') && ((p.blocks) == null || (p.blocks).size == 0) && ((p.attachments) == null || (p.attachments).size == 0)) }}",
             "ignoreCase": false
           }
         ],
@@ -25,7 +32,7 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 400,
+              "statusCode": 200,
               "headers": []
             }
           },
@@ -34,7 +41,7 @@
             "enabled": true,
             "settings": {
               "contentType": "text/html",
-              "body": "invalid_payload"
+              "body": "ok"
             }
           }
         ]
@@ -49,6 +56,13 @@
             "key": null,
             "operator": "equals",
             "value": "{{ p = request.form.payload ? (parse_json request.form.payload) : request.json; ((p.text) == null || (p.text) == '') && ((p.blocks) == null || (p.blocks).size == 0) && ((p.attachments) == null || (p.attachments).size == 0) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !((request.form.payload ? (parse_json request.form.payload) : request.json) == null) }}",
             "ignoreCase": false
           }
         ],
@@ -81,7 +95,7 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 200,
+              "statusCode": 400,
               "headers": []
             }
           },
@@ -90,11 +104,23 @@
             "enabled": true,
             "settings": {
               "contentType": "text/html",
-              "body": "ok"
+              "body": "invalid_payload"
             }
           }
         ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/services/T00000000/B00000000/XXXXXXXXXXXXXXXXXXXXXXXX",
+      "query": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"text\": \"{{ fake.sentence }}\"\n}"
+    }
   }
 ]

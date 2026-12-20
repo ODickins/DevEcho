@@ -15,6 +15,7 @@ import { InboxNavBadge } from './mail/InboxNavBadge'
 import { TrafficPage } from './traffic/TrafficPage'
 import { IdentityPage } from './identity/IdentityPage'
 import { SignInPage } from './identity/SignInPage'
+import { ThemeMenuItems, ThemeSwitch } from './components/ThemeSwitch'
 
 const NAV = [
   { to: '/dashboard', label: 'Dashboard', icon: <DashboardIcon /> },
@@ -80,7 +81,11 @@ export function App() {
             ) : null}
           </Box>
 
-          {/* Phones: the sections fold into one menu. */}
+          <Box className="theme-switch-box">
+            <ThemeSwitch />
+          </Box>
+
+          {/* Phones: the sections and the theme fold into one menu. */}
           <Box className="nav-menu">
             <DropdownMenu.Root>
               <DropdownMenu.Trigger>
@@ -97,6 +102,8 @@ export function App() {
                     </Link>
                   </DropdownMenu.Item>
                 ))}
+                <DropdownMenu.Separator />
+                <ThemeMenuItems />
                 {info.data && (
                   <>
                     <DropdownMenu.Separator />

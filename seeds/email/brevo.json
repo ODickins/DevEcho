@@ -1,14 +1,14 @@
 [
   {
     "name": "Brevo: send a transactional email",
-    "description": "Mocks Brevo's (formerly Sendinblue) transactional email API (https://developers.brevo.com/reference/sendtransacemail). Needs an api-key header (any value). Checks sender, to, subject and htmlContent, textContent or templateId, answering 400 with Brevo's { code, message } body. A good request gets 201 with a messageId and the email lands in our Inbox.",
+    "description": "Mocks Brevo's (formerly Sendinblue) transactional email API (https://developers.brevo.com/reference/sendtransacemail). Needs an api-key header (any value). Checks sender, to, subject and htmlContent, textContent or templateId, answering 400 with Brevo's { code, message } body. A good request gets 201 with a messageId and the email lands in our Inbox. Attachments (base64 content), cc, bcc and replyTo are passed on to the Inbox message.",
     "method": "POST",
     "pathTemplate": "/v3/smtp/email",
     "priority": 0,
     "enabled": true,
     "branches": [
       {
-        "name": "Missing API key",
+        "name": "Send a transactional email",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,34 +16,10 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ ((request.headers[\"api-key\"]) == null || (request.headers[\"api-key\"]) == '') }}",
+            "value": "{{ !(((request.headers[\"api-key\"]) == null || (request.headers[\"api-key\"]) == '')) }}",
             "ignoreCase": false
           }
         ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 401,
-              "headers": []
-            }
-          },
-          {
-            "type": "static-body",
-            "enabled": true,
-            "settings": {
-              "contentType": "application/json",
-              "body": "{ \"message\": \"Key not found\", \"code\": \"unauthorized\" }"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Catch-all",
-        "enabled": true,
-        "isCatchAll": true,
-        "conditions": [],
         "processors": [
           {
             "type": "response-setup",
@@ -73,13 +49,16 @@
               "deliverTo": "inbox",
               "from": "{{ if request.json.sender.name }}{{ request.json.sender.name }} <{{ request.json.sender.email }}>{{ else }}{{ request.json.sender.email ?? 'template-sender@brevo.invalid' }}{{ end }}",
               "to": "{{ request.json.to | array.map 'email' | array.join ', ' }}",
-              "cc": "",
+              "cc": "{{ request.json.cc | array.map 'email' | array.join ', ' }}",
               "subject": "{{ request.json.subject ?? ('Brevo template ' + request.json.templateId) }}",
               "bodyFormat": "html",
               "body": "{{ if request.json.htmlContent }}{{ request.json.htmlContent }}{{ else if request.json.textContent }}<pre>{{ request.json.textContent | string.replace '&' '&amp;' | string.replace '<' '&lt;' }}</pre>{{ else }}<p>Sent with Brevo template {{ request.json.templateId }}.</p><pre>{{ request.json.params | to_json }}</pre>{{ end }}",
               "saveAs": "email",
               "onFailure": "continue",
-              "waitUntilSent": true
+              "waitUntilSent": true,
+              "bcc": "{{ request.json.bcc | array.map 'email' | array.join ', ' }}",
+              "replyTo": "{{ request.json.replyTo.email }}",
+              "attachments": "{{ request.json.attachment | to_json }}"
             },
             "name": "Deliver to our Inbox"
           },
@@ -92,7 +71,47 @@
             }
           }
         ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"message\": \"Key not found\", \"code\": \"unauthorized\" }"
+            }
+          }
+        ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/v3/smtp/email",
+      "query": [],
+      "headers": [
+        {
+          "name": "api-key",
+          "value": "xkeysib-test"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"sender\": {\n    \"email\": \"{{ fake.email }}\"\n  },\n  \"to\": [\n    {\n      \"email\": \"{{ fake.email }}\"\n    }\n  ],\n  \"subject\": \"{{ fake.sentence }}\",\n  \"textContent\": \"{{ fake.sentence }}\"\n}"
+    }
   }
 ]

@@ -1,0 +1,53 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "devecho.fullname" . }}
+  labels:
+    {{- include "devecho.labels" . | nindent 4 }}
+    {{- with .Values.service.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- with .Values.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "devecho.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.service.ports.http }}
+      targetPort: http
+      protocol: TCP
+    {{- if .Values.config.smtp.enabled }}
+    - name: smtp
+      port: {{ .Values.service.ports.smtp }}
+      targetPort: smtp
+      protocol: TCP
+    {{- end }}
+    {{- if .Values.config.httpProxy.enabled }}
+    - name: proxy
+      port: {{ .Values.service.ports.proxy }}
+      targetPort: proxy
+      protocol: TCP
+    {{- end }}
+{{- if not (include "devecho.isSingleton" .) }}
+---
+# Governing Service for the StatefulSet (stable DNS name <name>-0.<name>-headless).
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "devecho.fullname" . }}-headless
+  labels:
+    {{- include "devecho.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    {{- include "devecho.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+{{- end }}

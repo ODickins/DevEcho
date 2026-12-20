@@ -1,0 +1,20 @@
+apiVersion: v2
+name: devecho
+description: >-
+  DevEcho for Kubernetes: a mock HTTP server with a web UI, an SMTP inbox and a debugging HTTP proxy, for
+  development environments. Runs as one pod, either a StatefulSet with one replica or a Singleton
+  (https://github.com/ODickins/SingletonOperator).
+type: application
+# The release workflow sets both versions from the git tag (v1.2.3 -> 1.2.3).
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.29.0-0"
+home: https://github.com/ODickins/DevEcho
+icon: https://raw.githubusercontent.com/ODickins/DevEcho/main/docs/brand/devecho-icon.svg
+sources:
+  - https://github.com/ODickins/DevEcho
+keywords: [mock, http, smtp, proxy, testing, development]
+annotations:
+  artifacthub.io/license: MIT
+  org.opencontainers.image.licenses: MIT
+  org.opencontainers.image.source: https://github.com/ODickins/DevEcho

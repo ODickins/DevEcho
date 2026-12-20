@@ -1,14 +1,14 @@
 [
   {
     "name": "SendGrid: send mail",
-    "description": "Mocks SendGrid's v3 Mail Send API (https://www.twilio.com/docs/sendgrid/api-reference/mail-send/mail-send). Needs \"Authorization: Bearer SG.<anything>\". Checks personalizations, from, subject and content like SendGrid does and answers 400 with SendGrid's { errors: [{ message, field, help }] } body. A good request gets 202 with an empty body and an X-Message-Id header, and the email lands in our Inbox (template_id emails get a placeholder body, because SendGrid's dynamic templates live at SendGrid).",
+    "description": "Mocks SendGrid's v3 Mail Send API (https://www.twilio.com/docs/sendgrid/api-reference/mail-send/mail-send). Needs \"Authorization: Bearer SG.<anything>\". Checks personalizations, from, subject and content like SendGrid does and answers 400 with SendGrid's { errors: [{ message, field, help }] } body. A good request gets 202 with an empty body and an X-Message-Id header, and the email lands in our Inbox (template_id emails get a placeholder body, because SendGrid's dynamic templates live at SendGrid). Attachments, cc, bcc and reply_to are passed on to the Inbox message.",
     "method": "POST",
     "pathTemplate": "/v3/mail/send",
     "priority": 0,
     "enabled": true,
     "branches": [
       {
-        "name": "Missing or bad API key",
+        "name": "Send mail",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,39 +16,10 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ !(request.headers.authorization | string.starts_with \"Bearer SG.\") }}",
+            "value": "{{ request.headers.authorization | string.starts_with \"Bearer SG.\" }}",
             "ignoreCase": false
           }
         ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 401,
-              "headers": [
-                {
-                  "name": "Content-Type",
-                  "value": "application/json"
-                }
-              ]
-            }
-          },
-          {
-            "type": "static-body",
-            "enabled": true,
-            "settings": {
-              "contentType": "application/json",
-              "body": "{\n  \"errors\": [\n    {\n      \"field\": null,\n      \"message\": \"The provided authorization grant is invalid, expired, or revoked\",\n      \"help\": null\n    }\n  ]\n}"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Catch-all",
-        "enabled": true,
-        "isCatchAll": true,
-        "conditions": [],
         "processors": [
           {
             "type": "response-setup",
@@ -83,18 +54,66 @@
               "deliverTo": "inbox",
               "from": "{{ if request.json.from.name }}{{ request.json.from.name }} <{{ request.json.from.email }}>{{ else }}{{ request.json.from.email }}{{ end }}",
               "to": "{{ to = [] }}{{ for p in request.json.personalizations }}{{ for t in p.to }}{{ to = to | array.add t.email }}{{ end }}{{ end }}{{ to | array.join ', ' }}",
-              "cc": "",
+              "cc": "{{ l = [] }}{{ for p in request.json.personalizations }}{{ for a in p.cc }}{{ l = l | array.add a.email }}{{ end }}{{ end }}{{ l | array.join ', ' }}",
               "subject": "{{ request.json.subject ?? request.json.personalizations[0].subject ?? ('SendGrid template ' + request.json.template_id) }}",
               "bodyFormat": "html",
               "body": "{{~ html = null; text = null\n    for c in request.json.content\n      if c.type == \"text/html\"; html = c.value; else if c.type == \"text/plain\"; text = c.value; end\n    end ~}}\n{{~ if html ~}}{{ html }}{{~ else if text ~}}<pre>{{ text | string.replace '&' '&amp;' | string.replace '<' '&lt;' }}</pre>{{~ else ~}}\n<p>Sent with SendGrid template {{ request.json.template_id | string.replace '&' '&amp;' | string.replace '<' '&lt;' }}. Its dynamic data was:</p>\n<pre>{{ request.json.personalizations[0].dynamic_template_data | to_json | string.replace '&' '&amp;' | string.replace '<' '&lt;' }}</pre>\n{{~ end ~}}",
               "saveAs": "email",
               "onFailure": "continue",
-              "waitUntilSent": true
+              "waitUntilSent": true,
+              "bcc": "{{ l = [] }}{{ for p in request.json.personalizations }}{{ for a in p.bcc }}{{ l = l | array.add a.email }}{{ end }}{{ end }}{{ l | array.join ', ' }}",
+              "replyTo": "{{ request.json.reply_to.email }}",
+              "attachments": "{{ request.json.attachments | to_json }}"
             },
             "name": "Deliver to our Inbox"
           }
         ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": [
+                {
+                  "name": "Content-Type",
+                  "value": "application/json"
+                }
+              ]
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{\n  \"errors\": [\n    {\n      \"field\": null,\n      \"message\": \"The provided authorization grant is invalid, expired, or revoked\",\n      \"help\": null\n    }\n  ]\n}"
+            }
+          }
+        ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/v3/mail/send",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer SG.test"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"personalizations\": [\n    {\n      \"to\": [\n        {\n          \"email\": \"{{ fake.email }}\"\n        }\n      ]\n    }\n  ],\n  \"from\": {\n    \"email\": \"{{ fake.email }}\"\n  },\n  \"subject\": \"{{ fake.sentence }}\",\n  \"content\": [\n    {\n      \"type\": \"text/plain\",\n      \"value\": \"Hello\"\n    }\n  ]\n}"
+    }
   }
 ]

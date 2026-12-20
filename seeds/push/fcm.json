@@ -8,6 +8,52 @@
     "enabled": true,
     "branches": [
       {
+        "name": "Send a message",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"Bearer \" }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; m = j.message; targets = (m.token ? 1 : 0) + (m.topic ? 1 : 0) + (m.condition ? 1 : 0); bad_data = null; for k in (object.keys (m.data ?? {})); if (m.data[k] | object.typeof) != 'string'; bad_data = m.data[k]; end; end; !((j == null || j.message == null) || (targets == 0) || (targets > 1) || (bad_data != null)) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "json",
+            "key": "message.token",
+            "operator": "notEquals",
+            "value": "unregistered",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{ \"name\": \"projects/{{ request.route.projectId }}/messages/0:{{ date.now | date.to_string '%s' }}{{ fake.between 100000 999999 }}%{{ guid | string.replace '-' '' | string.slice 0 16 }}\" }",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
         "name": "Missing access token",
         "enabled": true,
         "isCatchAll": false,
@@ -77,18 +123,10 @@
         ]
       },
       {
-        "name": "Unregistered token",
+        "name": "Catch-all",
         "enabled": true,
-        "isCatchAll": false,
-        "conditions": [
-          {
-            "source": "json",
-            "key": "message.token",
-            "operator": "equals",
-            "value": "unregistered",
-            "ignoreCase": false
-          }
-        ],
+        "isCatchAll": true,
+        "conditions": [],
         "processors": [
           {
             "type": "response-setup",
@@ -107,31 +145,23 @@
             }
           }
         ]
-      },
-      {
-        "name": "Catch-all",
-        "enabled": true,
-        "isCatchAll": true,
-        "conditions": [],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 200,
-              "headers": []
-            }
-          },
-          {
-            "type": "scriban-body",
-            "enabled": true,
-            "settings": {
-              "template": "{ \"name\": \"projects/{{ request.route.projectId }}/messages/0:{{ date.now | date.to_string '%s' }}{{ fake.between 100000 999999 }}%{{ guid | string.replace '-' '' | string.slice 0 16 }}\" }",
-              "contentType": "application/json"
-            }
-          }
-        ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/v1/projects/demo-app/messages:send",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer ya29.test"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"message\": {\n    \"token\": \"device-token-1\",\n    \"notification\": {\n      \"title\": \"{{ fake.sentence }}\",\n      \"body\": \"Hello\"\n    },\n    \"data\": {\n      \"orderId\": \"42\"\n    }\n  }\n}"
+    }
   }
 ]

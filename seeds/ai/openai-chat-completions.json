@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Missing API key",
+        "name": "Chat completions",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,71 +16,28 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ ((request.headers[\"authorization\"]) == null || (request.headers[\"authorization\"]) == '') }}",
+            "value": "{{ !(((request.headers[\"authorization\"]) == null || (request.headers[\"authorization\"]) == '')) }}",
             "ignoreCase": false
-          }
-        ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 401,
-              "headers": []
-            }
           },
           {
-            "type": "static-body",
-            "enabled": true,
-            "settings": {
-              "contentType": "application/json",
-              "body": "{\n  \"error\": {\n    \"message\": \"You didn't provide an API key. You need to provide your API key in an Authorization header using Bearer auth (i.e. Authorization: Bearer YOUR_KEY), or as the password field (with blank username) if you're accessing the API from your browser and are prompted for a username and password. You can obtain an API key from https://platform.openai.com/account/api-keys.\",\n    \"type\": \"invalid_request_error\",\n    \"param\": null,\n    \"code\": null\n  }\n}"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Incorrect API key",
-        "enabled": true,
-        "isCatchAll": false,
-        "conditions": [
-          {
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ !(request.headers[\"authorization\"] | string.starts_with \"Bearer sk-\") }}",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"Bearer sk-\" }}",
             "ignoreCase": false
-          }
-        ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 401,
-              "headers": []
-            }
           },
           {
-            "type": "scriban-body",
-            "enabled": true,
-            "settings": {
-              "template": "{{~ key = request.headers.authorization | string.slice 7 ~}}\n{\n  \"error\": {\n    \"message\": \"Incorrect API key provided: {{ key | string.slice 0 3 }}{{ '*' | string.pad_left ((key.size - 7) > 0 ? (key.size - 7) : 0) | string.replace ' ' '*' }}{{ key | string.slice ((key.size - 4) > 0 ? (key.size - 4) : 0) }}. You can find your API key at https://platform.openai.com/account/api-keys.\",\n    \"type\": \"invalid_request_error\",\n    \"param\": null,\n    \"code\": \"invalid_api_key\"\n  }\n}",
-              "contentType": "application/json"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Invalid request",
-        "enabled": true,
-        "isCatchAll": false,
-        "conditions": [
-          {
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ j = request.json; f = request.form; bad_role = null; for m in (j.messages ?? []); if !(['system','assistant','user','function','tool','developer'] | array.contains m.role); bad_role = m.role ?? 'null'; end; end; (j == null) || (((j.model) == null || (j.model) == '')) || (j.messages == null) || (j.messages.size == 0) || (bad_role != null) || (j.temperature != null && (j.temperature < 0 || j.temperature > 2)) }}",
+            "value": "{{ j = request.json; f = request.form; bad_role = null; for m in (j.messages ?? []); if !(['system','assistant','user','function','tool','developer'] | array.contains m.role); bad_role = m.role ?? 'null'; end; end; !((j == null) || (((j.model) == null || (j.model) == '')) || (j.messages == null) || (j.messages.size == 0) || (bad_role != null) || (j.temperature != null && (j.temperature < 0 || j.temperature > 2))) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "json",
+            "key": "stream",
+            "operator": "notEquals",
+            "value": "true",
             "ignoreCase": false
           }
         ],
@@ -89,15 +46,48 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 400,
-              "headers": []
+              "statusCode": 200,
+              "headers": [
+                {
+                  "name": "x-ratelimit-limit-requests",
+                  "value": "10000"
+                },
+                {
+                  "name": "x-ratelimit-remaining-requests",
+                  "value": "9999"
+                },
+                {
+                  "name": "x-ratelimit-limit-tokens",
+                  "value": "30000000"
+                },
+                {
+                  "name": "x-ratelimit-remaining-tokens",
+                  "value": "29999000"
+                },
+                {
+                  "name": "x-ratelimit-reset-requests",
+                  "value": "6ms"
+                },
+                {
+                  "name": "x-ratelimit-reset-tokens",
+                  "value": "2ms"
+                },
+                {
+                  "name": "openai-processing-ms",
+                  "value": "{{ fake.between 200 900 }}"
+                },
+                {
+                  "name": "x-request-id",
+                  "value": "req_{{ guid | string.replace '-' '' }}"
+                }
+              ]
             }
           },
           {
             "type": "scriban-body",
             "enabled": true,
             "settings": {
-              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  bad_role = null; for m in (j.messages ?? []); if !(['system','assistant','user','function','tool','developer'] | array.contains m.role); bad_role = m.role ?? 'null'; end; end\n  if j == null\n    errs = errs | array.add ({ error: { message: \"We could not parse the JSON body of your request. (HINT: This likely means you aren't using your HTTP library correctly. The OpenAI API expects a JSON payload, but what was sent was not valid JSON. If you have trouble figuring out how to fix this, please contact us through our help center at help.openai.com.)\", type: 'invalid_request_error', param: null, code: null } })\n  end\n  if ((j.model) == null || (j.model) == '')\n    errs = errs | array.add ({ error: { message: \"you must provide a model parameter\", type: 'invalid_request_error', param: null, code: null } })\n  end\n  if j.messages == null\n    errs = errs | array.add ({ error: { message: \"Missing required parameter: 'messages'.\", type: 'invalid_request_error', param: 'messages', code: 'missing_required_parameter' } })\n  end\n  if j.messages.size == 0\n    errs = errs | array.add ({ error: { message: \"Invalid 'messages': empty array. Expected an array with minimum length 1, but got an empty array instead.\", type: 'invalid_request_error', param: 'messages', code: 'empty_array' } })\n  end\n  if bad_role != null\n    errs = errs | array.add ({ error: { message: \"Invalid value: '\" + bad_role + \"'. Supported values are: 'system', 'assistant', 'user', 'function', 'tool', and 'developer'.\", type: 'invalid_request_error', param: 'messages[0].role', code: 'invalid_value' } })\n  end\n  if j.temperature != null && (j.temperature < 0 || j.temperature > 2)\n    errs = errs | array.add ({ error: { message: \"Invalid 'temperature': decimal above maximum value. Expected a value <= 2, but got \" + j.temperature + \" instead.\", type: 'invalid_request_error', param: 'temperature', code: 'decimal_above_max_value' } })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "template": "{{~ last = (request.json.messages | array.last).content; if (last | object.typeof) == 'array'; last = (last | array.first).text; end; reply = 'This is a mock reply. You said: ' + (last ?? '')\n    prompt_tokens = ((request.json.messages | to_json).size / 4 | math.floor) + 1; completion_tokens = (reply.size / 4 | math.floor) + 1 ~}}\n{\n  \"id\": \"chatcmpl-{{ guid | string.replace '-' '' | string.slice 0 29 }}\",\n  \"object\": \"chat.completion\",\n  \"created\": {{ date.now | date.to_string '%s' }},\n  \"model\": {{ request.json.model | to_json }},\n  \"choices\": [\n    {\n      \"index\": 0,\n      \"message\": {\n        \"role\": \"assistant\",\n        \"content\": {{ reply | to_json }},\n        \"refusal\": null,\n        \"annotations\": []\n      },\n      \"logprobs\": null,\n      \"finish_reason\": \"stop\"\n    }\n  ],\n  \"usage\": {\n    \"prompt_tokens\": {{ prompt_tokens }},\n    \"completion_tokens\": {{ completion_tokens }},\n    \"total_tokens\": {{ prompt_tokens + completion_tokens }},\n    \"prompt_tokens_details\": { \"cached_tokens\": 0, \"audio_tokens\": 0 },\n    \"completion_tokens_details\": { \"reasoning_tokens\": 0, \"audio_tokens\": 0, \"accepted_prediction_tokens\": 0, \"rejected_prediction_tokens\": 0 }\n  },\n  \"service_tier\": \"default\",\n  \"system_fingerprint\": \"fp_mock0000\"\n}",
               "contentType": "application/json"
             }
           }
@@ -113,6 +103,27 @@
             "key": "stream",
             "operator": "equals",
             "value": "true",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(((request.headers[\"authorization\"]) == null || (request.headers[\"authorization\"]) == '')) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"Bearer sk-\" }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; bad_role = null; for m in (j.messages ?? []); if !(['system','assistant','user','function','tool','developer'] | array.contains m.role); bad_role = m.role ?? 'null'; end; end; !((j == null) || (((j.model) == null || (j.model) == '')) || (j.messages == null) || (j.messages.size == 0) || (bad_role != null) || (j.temperature != null && (j.temperature < 0 || j.temperature > 2))) }}",
             "ignoreCase": false
           }
         ],
@@ -202,6 +213,77 @@
         ]
       },
       {
+        "name": "Missing API key",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ ((request.headers[\"authorization\"]) == null || (request.headers[\"authorization\"]) == '') }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{\n  \"error\": {\n    \"message\": \"You didn't provide an API key. You need to provide your API key in an Authorization header using Bearer auth (i.e. Authorization: Bearer YOUR_KEY), or as the password field (with blank username) if you're accessing the API from your browser and are prompted for a username and password. You can obtain an API key from https://platform.openai.com/account/api-keys.\",\n    \"type\": \"invalid_request_error\",\n    \"param\": null,\n    \"code\": null\n  }\n}"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Invalid request",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; bad_role = null; for m in (j.messages ?? []); if !(['system','assistant','user','function','tool','developer'] | array.contains m.role); bad_role = m.role ?? 'null'; end; end; (j == null) || (((j.model) == null || (j.model) == '')) || (j.messages == null) || (j.messages.size == 0) || (bad_role != null) || (j.temperature != null && (j.temperature < 0 || j.temperature > 2)) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"Bearer sk-\" }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  bad_role = null; for m in (j.messages ?? []); if !(['system','assistant','user','function','tool','developer'] | array.contains m.role); bad_role = m.role ?? 'null'; end; end\n  if j == null\n    errs = errs | array.add ({ error: { message: \"We could not parse the JSON body of your request. (HINT: This likely means you aren't using your HTTP library correctly. The OpenAI API expects a JSON payload, but what was sent was not valid JSON. If you have trouble figuring out how to fix this, please contact us through our help center at help.openai.com.)\", type: 'invalid_request_error', param: null, code: null } })\n  end\n  if ((j.model) == null || (j.model) == '')\n    errs = errs | array.add ({ error: { message: \"you must provide a model parameter\", type: 'invalid_request_error', param: null, code: null } })\n  end\n  if j.messages == null\n    errs = errs | array.add ({ error: { message: \"Missing required parameter: 'messages'.\", type: 'invalid_request_error', param: 'messages', code: 'missing_required_parameter' } })\n  end\n  if j.messages.size == 0\n    errs = errs | array.add ({ error: { message: \"Invalid 'messages': empty array. Expected an array with minimum length 1, but got an empty array instead.\", type: 'invalid_request_error', param: 'messages', code: 'empty_array' } })\n  end\n  if bad_role != null\n    errs = errs | array.add ({ error: { message: \"Invalid value: '\" + bad_role + \"'. Supported values are: 'system', 'assistant', 'user', 'function', 'tool', and 'developer'.\", type: 'invalid_request_error', param: 'messages[0].role', code: 'invalid_value' } })\n  end\n  if j.temperature != null && (j.temperature < 0 || j.temperature > 2)\n    errs = errs | array.add ({ error: { message: \"Invalid 'temperature': decimal above maximum value. Expected a value <= 2, but got \" + j.temperature + \" instead.\", type: 'invalid_request_error', param: 'temperature', code: 'decimal_above_max_value' } })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
         "name": "Catch-all",
         "enabled": true,
         "isCatchAll": true,
@@ -211,53 +293,36 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 200,
-              "headers": [
-                {
-                  "name": "x-ratelimit-limit-requests",
-                  "value": "10000"
-                },
-                {
-                  "name": "x-ratelimit-remaining-requests",
-                  "value": "9999"
-                },
-                {
-                  "name": "x-ratelimit-limit-tokens",
-                  "value": "30000000"
-                },
-                {
-                  "name": "x-ratelimit-remaining-tokens",
-                  "value": "29999000"
-                },
-                {
-                  "name": "x-ratelimit-reset-requests",
-                  "value": "6ms"
-                },
-                {
-                  "name": "x-ratelimit-reset-tokens",
-                  "value": "2ms"
-                },
-                {
-                  "name": "openai-processing-ms",
-                  "value": "{{ fake.between 200 900 }}"
-                },
-                {
-                  "name": "x-request-id",
-                  "value": "req_{{ guid | string.replace '-' '' }}"
-                }
-              ]
+              "statusCode": 401,
+              "headers": []
             }
           },
           {
             "type": "scriban-body",
             "enabled": true,
             "settings": {
-              "template": "{{~ last = (request.json.messages | array.last).content; if (last | object.typeof) == 'array'; last = (last | array.first).text; end; reply = 'This is a mock reply. You said: ' + (last ?? '')\n    prompt_tokens = ((request.json.messages | to_json).size / 4 | math.floor) + 1; completion_tokens = (reply.size / 4 | math.floor) + 1 ~}}\n{\n  \"id\": \"chatcmpl-{{ guid | string.replace '-' '' | string.slice 0 29 }}\",\n  \"object\": \"chat.completion\",\n  \"created\": {{ date.now | date.to_string '%s' }},\n  \"model\": {{ request.json.model | to_json }},\n  \"choices\": [\n    {\n      \"index\": 0,\n      \"message\": {\n        \"role\": \"assistant\",\n        \"content\": {{ reply | to_json }},\n        \"refusal\": null,\n        \"annotations\": []\n      },\n      \"logprobs\": null,\n      \"finish_reason\": \"stop\"\n    }\n  ],\n  \"usage\": {\n    \"prompt_tokens\": {{ prompt_tokens }},\n    \"completion_tokens\": {{ completion_tokens }},\n    \"total_tokens\": {{ prompt_tokens + completion_tokens }},\n    \"prompt_tokens_details\": { \"cached_tokens\": 0, \"audio_tokens\": 0 },\n    \"completion_tokens_details\": { \"reasoning_tokens\": 0, \"audio_tokens\": 0, \"accepted_prediction_tokens\": 0, \"rejected_prediction_tokens\": 0 }\n  },\n  \"service_tier\": \"default\",\n  \"system_fingerprint\": \"fp_mock0000\"\n}",
+              "template": "{{~ key = request.headers.authorization | string.slice 7 ~}}\n{\n  \"error\": {\n    \"message\": \"Incorrect API key provided: {{ key | string.slice 0 3 }}{{ '*' | string.pad_left ((key.size - 7) > 0 ? (key.size - 7) : 0) | string.replace ' ' '*' }}{{ key | string.slice ((key.size - 4) > 0 ? (key.size - 4) : 0) }}. You can find your API key at https://platform.openai.com/account/api-keys.\",\n    \"type\": \"invalid_request_error\",\n    \"param\": null,\n    \"code\": \"invalid_api_key\"\n  }\n}",
               "contentType": "application/json"
             }
           }
         ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer sk-test-1234567890"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"model\": \"gpt-4.1-mini\",\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"Be brief.\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"Hello there\"\n    }\n  ]\n}"
+    }
   }
 ]

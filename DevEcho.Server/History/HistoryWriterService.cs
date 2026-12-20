@@ -1,5 +1,6 @@
 using DevEcho.Server.Data;
 using Microsoft.EntityFrameworkCore;
+using DevEcho.Server.Telemetry;
 
 namespace DevEcho.Server.History;
 
@@ -48,6 +49,8 @@ public sealed class HistoryWriterService(
             return;
         }
 
+        using var activity = DevEchoTelemetry.StartRoot("history write");
+        activity?.SetTag(DevEchoTelemetry.BatchSize, batch.Count);
         try
         {
             await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
@@ -56,6 +59,7 @@ public sealed class HistoryWriterService(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            activity.Fail(ex);
             logger.LogError(ex, "Could not save {Count} history entries", batch.Count);
         }
         finally

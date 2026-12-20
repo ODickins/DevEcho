@@ -20,14 +20,14 @@ export function ConditionRow({ condition, errors, onChange, onRemove }: Props) {
     <Box>
       <Flex gap="3" align="center" wrap="wrap">
         <Select.Root value={condition.source} onValueChange={(v) => set({ source: v as Condition['source'] })}>
-          <Select.Trigger style={{ width: 130 }} />
+          <Select.Trigger style={{ width: 160 }} />
           <Select.Content>
             {CONDITION_SOURCES.map((s) => <Select.Item key={s.value} value={s.value}>{s.label}</Select.Item>)}
           </Select.Content>
         </Select.Root>
 
         {source?.keyLabel && (
-          <Box width="170px">
+          <Box width={condition.source === 'xml' ? '220px' : '170px'}>
             <TextField.Root placeholder={source.keyLabel} value={condition.key ?? ''}
               style={{ fontFamily: 'var(--code-font-family)' }}
               onChange={(e) => set({ key: e.target.value })} />
@@ -71,6 +71,11 @@ export function ConditionRow({ condition, errors, onChange, onRemove }: Props) {
           <Cross2Icon />
         </IconButton>
       </Flex>
+      {condition.source === 'xml' && (
+        <Text as="p" size="1" color="gray" mt="1">
+          Namespaces are ignored, so write //Body/Order/Id rather than //soap:Body/ns:Order/ns:Id. Functions work too, e.g. count(//Line).
+        </Text>
+      )}
       <FieldError errors={errors} />
     </Box>
   )

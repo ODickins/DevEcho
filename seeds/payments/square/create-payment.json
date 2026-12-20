@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Missing access token",
+        "name": "Create a payment",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,7 +16,21 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ !(request.headers[\"authorization\"] | string.starts_with \"Bearer \") }}",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"Bearer \" }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; !((((j.source_id) == null || (j.source_id) == '')) || (((j.idempotency_key) == null || (j.idempotency_key) == '')) || (j.amount_money == null) || ((j.amount_money.amount | object.typeof) != 'number' || j.amount_money.amount < 1) || (((j.amount_money.currency) == null || (j.amount_money.currency) == ''))) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "json",
+            "key": "source_id",
+            "operator": "notEquals",
+            "value": "cnon:card-nonce-declined",
             "ignoreCase": false
           }
         ],
@@ -25,16 +39,16 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 401,
+              "statusCode": 200,
               "headers": []
             }
           },
           {
-            "type": "static-body",
+            "type": "scriban-body",
             "enabled": true,
             "settings": {
-              "contentType": "application/json",
-              "body": "{ \"errors\": [{ \"category\": \"AUTHENTICATION_ERROR\", \"code\": \"UNAUTHORIZED\", \"detail\": \"This request could not be authorized.\" }] }"
+              "template": "{{~ j = request.json\n    id = guid | string.replace \"-\" \"\" | string.slice 0 28\n    now = date.now | date.to_string \"%FT%T.000Z\"\n    done = j.autocomplete != false ~}}\n{\n  \"payment\": {\n    \"id\": \"{{ id }}\",\n    \"created_at\": \"{{ now }}\",\n    \"updated_at\": \"{{ now }}\",\n    \"amount_money\": {{ j.amount_money | to_json }},\n    \"total_money\": {{ j.amount_money | to_json }},\n    \"approved_money\": {{ j.amount_money | to_json }},\n    \"status\": \"{{ if done }}COMPLETED{{ else }}APPROVED{{ end }}\",\n    \"delay_duration\": \"PT168H\",\n    \"source_type\": \"CARD\",\n    \"card_details\": {\n      \"status\": \"{{ if done }}CAPTURED{{ else }}AUTHORIZED{{ end }}\",\n      \"card\": { \"card_brand\": \"VISA\", \"last_4\": \"1111\", \"exp_month\": 12, \"exp_year\": 2030, \"fingerprint\": \"sq-1-mock\", \"card_type\": \"CREDIT\", \"bin\": \"411111\" },\n      \"entry_method\": \"KEYED\",\n      \"cvv_status\": \"CVV_ACCEPTED\",\n      \"avs_status\": \"AVS_ACCEPTED\",\n      \"statement_description\": \"SQ *DEFAULT TEST ACCOUNT\"\n    },\n    \"location_id\": {{ j.location_id ?? \"LMOCKLOCATION0\" | to_json }},\n    \"order_id\": \"{{ guid | string.replace '-' '' | string.slice 0 29 }}\",\n    \"reference_id\": {{ j.reference_id | to_json }},\n    \"note\": {{ j.note | to_json }},\n    \"receipt_number\": \"{{ id | string.slice 0 4 }}\",\n    \"receipt_url\": \"https://squareupsandbox.com/receipt/preview/{{ id }}\",\n    \"version_token\": \"{{ guid | string.replace '-' '' }}\"\n  }\n}",
+              "contentType": "application/json"
             }
           }
         ]
@@ -49,6 +63,13 @@
             "key": null,
             "operator": "equals",
             "value": "{{ j = request.json; f = request.form; (((j.source_id) == null || (j.source_id) == '')) || (((j.idempotency_key) == null || (j.idempotency_key) == '')) || (j.amount_money == null) || ((j.amount_money.amount | object.typeof) != 'number' || j.amount_money.amount < 1) || (((j.amount_money.currency) == null || (j.amount_money.currency) == '')) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"Bearer \" }}",
             "ignoreCase": false
           }
         ],
@@ -82,6 +103,13 @@
             "operator": "equals",
             "value": "cnon:card-nonce-declined",
             "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"Bearer \" }}",
+            "ignoreCase": false
           }
         ],
         "processors": [
@@ -113,20 +141,40 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 200,
+              "statusCode": 401,
               "headers": []
             }
           },
           {
-            "type": "scriban-body",
+            "type": "static-body",
             "enabled": true,
             "settings": {
-              "template": "{{~ j = request.json\n    id = guid | string.replace \"-\" \"\" | string.slice 0 28\n    now = date.now | date.to_string \"%FT%T.000Z\"\n    done = j.autocomplete != false ~}}\n{\n  \"payment\": {\n    \"id\": \"{{ id }}\",\n    \"created_at\": \"{{ now }}\",\n    \"updated_at\": \"{{ now }}\",\n    \"amount_money\": {{ j.amount_money | to_json }},\n    \"total_money\": {{ j.amount_money | to_json }},\n    \"approved_money\": {{ j.amount_money | to_json }},\n    \"status\": \"{{ if done }}COMPLETED{{ else }}APPROVED{{ end }}\",\n    \"delay_duration\": \"PT168H\",\n    \"source_type\": \"CARD\",\n    \"card_details\": {\n      \"status\": \"{{ if done }}CAPTURED{{ else }}AUTHORIZED{{ end }}\",\n      \"card\": { \"card_brand\": \"VISA\", \"last_4\": \"1111\", \"exp_month\": 12, \"exp_year\": 2030, \"fingerprint\": \"sq-1-mock\", \"card_type\": \"CREDIT\", \"bin\": \"411111\" },\n      \"entry_method\": \"KEYED\",\n      \"cvv_status\": \"CVV_ACCEPTED\",\n      \"avs_status\": \"AVS_ACCEPTED\",\n      \"statement_description\": \"SQ *DEFAULT TEST ACCOUNT\"\n    },\n    \"location_id\": {{ j.location_id ?? \"LMOCKLOCATION0\" | to_json }},\n    \"order_id\": \"{{ guid | string.replace '-' '' | string.slice 0 29 }}\",\n    \"reference_id\": {{ j.reference_id | to_json }},\n    \"note\": {{ j.note | to_json }},\n    \"receipt_number\": \"{{ id | string.slice 0 4 }}\",\n    \"receipt_url\": \"https://squareupsandbox.com/receipt/preview/{{ id }}\",\n    \"version_token\": \"{{ guid | string.replace '-' '' }}\"\n  }\n}",
-              "contentType": "application/json"
+              "contentType": "application/json",
+              "body": "{ \"errors\": [{ \"category\": \"AUTHENTICATION_ERROR\", \"code\": \"UNAUTHORIZED\", \"detail\": \"This request could not be authorized.\" }] }"
             }
           }
         ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/v2/payments",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer EAAAEtest"
+        },
+        {
+          "name": "Square-Version",
+          "value": "2025-10-16"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"source_id\": \"cnon:card-nonce-ok\",\n  \"idempotency_key\": \"4935a656-a929-4792-b97c-8848be85c27c\",\n  \"amount_money\": {\n    \"amount\": 1000,\n    \"currency\": \"GBP\"\n  }\n}"
+    }
   }
 ]

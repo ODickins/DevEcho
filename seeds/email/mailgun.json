@@ -1,14 +1,14 @@
 [
   {
     "name": "Mailgun: send a message",
-    "description": "Mocks Mailgun's Messages API (https://documentation.mailgun.com/docs/mailgun/api-reference/send/mailgun/messages). Point the SDK's base URL at DevEcho (for EU accounts it would be api.eu.mailgun.net). Needs HTTP Basic auth with the user name \"api\" and any key. Takes form or multipart fields from, to, subject and text, html or template, and answers 400 with Mailgun's { message } body when one is missing. A good request gets 200 with an id and \"Queued. Thank you.\" and the email lands in our Inbox.",
+    "description": "Mocks Mailgun's Messages API (https://documentation.mailgun.com/docs/mailgun/api-reference/send/mailgun/messages). Point the SDK's base URL at DevEcho (for EU accounts it would be api.eu.mailgun.net). Needs HTTP Basic auth with the user name \"api\" and any key. Takes form or multipart fields from, to, subject and text, html or template, and answers 400 with Mailgun's { message } body when one is missing. A good request gets 200 with an id and \"Queued. Thank you.\" and the email lands in our Inbox. cc, bcc and h:Reply-To are passed on to the Inbox message; uploaded attachment files are not (yet).",
     "method": "POST",
     "pathTemplate": "/v3/{domain}/messages",
     "priority": 0,
     "enabled": true,
     "branches": [
       {
-        "name": "Missing or bad API key",
+        "name": "Send a message",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,7 +16,14 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ !(request.headers.authorization | string.starts_with \"Basic \") || !(request.headers.authorization | string.slice 6 | string.base64_decode | string.starts_with \"api:\") }}",
+            "value": "{{ !(!(request.headers.authorization | string.starts_with \"Basic \") || !(request.headers.authorization | string.slice 6 | string.base64_decode | string.starts_with \"api:\")) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(((request.form.from) == null || (request.form.from) == '') || ((request.form.to) == null || (request.form.to) == '') || (((request.form['text']) == null || (request.form['text']) == '') && ((request.form['html']) == null || (request.form['html']) == '') && ((request.form['amp-html']) == null || (request.form['amp-html']) == '') && ((request.form['template']) == null || (request.form['template']) == ''))) }}",
             "ignoreCase": false
           }
         ],
@@ -25,21 +32,35 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 401,
-              "headers": [
-                {
-                  "name": "WWW-Authenticate",
-                  "value": "Basic realm=\"MG API\""
-                }
-              ]
+              "statusCode": 200,
+              "headers": []
             }
           },
           {
-            "type": "static-body",
+            "type": "send-email",
             "enabled": true,
             "settings": {
-              "contentType": "text/plain",
-              "body": "Forbidden"
+              "deliverTo": "inbox",
+              "from": "{{ request.form.from }}",
+              "to": "{{ if (request.form.to | object.typeof) == 'array' }}{{ request.form.to | array.join ', ' }}{{ else }}{{ request.form.to }}{{ end }}",
+              "cc": "{{ if (request.form.cc | object.typeof) == 'array' }}{{ request.form.cc | array.join ', ' }}{{ else }}{{ request.form.cc }}{{ end }}",
+              "subject": "{{ request.form.subject }}",
+              "bodyFormat": "html",
+              "body": "{{ if request.form.html }}{{ request.form.html }}{{ else if request.form.text }}<pre>{{ request.form.text | string.replace '&' '&amp;' | string.replace '<' '&lt;' }}</pre>{{ else }}<p>Sent with Mailgun template {{ request.form.template }}.</p>{{ end }}",
+              "saveAs": "email",
+              "onFailure": "continue",
+              "waitUntilSent": true,
+              "bcc": "{{ if (request.form.bcc | object.typeof) == 'array' }}{{ request.form.bcc | array.join ', ' }}{{ else }}{{ request.form.bcc }}{{ end }}",
+              "replyTo": "{{ request.form['h:Reply-To'] }}"
+            },
+            "name": "Deliver to our Inbox"
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{\n  \"id\": \"<{{ date.now | date.to_string '%Y%m%d%H%M%S' }}.{{ fake.between 100000 999999 }}@{{ request.route.domain }}>\",\n  \"message\": \"Queued. Thank you.\"\n}",
+              "contentType": "application/json"
             }
           }
         ]
@@ -54,6 +75,13 @@
             "key": null,
             "operator": "equals",
             "value": "{{ ((request.form.from) == null || (request.form.from) == '') || ((request.form.to) == null || (request.form.to) == '') || (((request.form['text']) == null || (request.form['text']) == '') && ((request.form['html']) == null || (request.form['html']) == '') && ((request.form['amp-html']) == null || (request.form['amp-html']) == '') && ((request.form['template']) == null || (request.form['template']) == '')) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(!(request.headers.authorization | string.starts_with \"Basic \") || !(request.headers.authorization | string.slice 6 | string.base64_decode | string.starts_with \"api:\")) }}",
             "ignoreCase": false
           }
         ],
@@ -86,37 +114,41 @@
             "type": "response-setup",
             "enabled": true,
             "settings": {
-              "statusCode": 200,
-              "headers": []
+              "statusCode": 401,
+              "headers": [
+                {
+                  "name": "WWW-Authenticate",
+                  "value": "Basic realm=\"MG API\""
+                }
+              ]
             }
           },
           {
-            "type": "send-email",
+            "type": "static-body",
             "enabled": true,
             "settings": {
-              "deliverTo": "inbox",
-              "from": "{{ request.form.from }}",
-              "to": "{{ if (request.form.to | object.typeof) == 'array' }}{{ request.form.to | array.join ', ' }}{{ else }}{{ request.form.to }}{{ end }}",
-              "cc": "",
-              "subject": "{{ request.form.subject }}",
-              "bodyFormat": "html",
-              "body": "{{ if request.form.html }}{{ request.form.html }}{{ else if request.form.text }}<pre>{{ request.form.text | string.replace '&' '&amp;' | string.replace '<' '&lt;' }}</pre>{{ else }}<p>Sent with Mailgun template {{ request.form.template }}.</p>{{ end }}",
-              "saveAs": "email",
-              "onFailure": "continue",
-              "waitUntilSent": true
-            },
-            "name": "Deliver to our Inbox"
-          },
-          {
-            "type": "scriban-body",
-            "enabled": true,
-            "settings": {
-              "template": "{\n  \"id\": \"<{{ date.now | date.to_string '%Y%m%d%H%M%S' }}.{{ fake.between 100000 999999 }}@{{ request.route.domain }}>\",\n  \"message\": \"Queued. Thank you.\"\n}",
-              "contentType": "application/json"
+              "contentType": "text/plain",
+              "body": "Forbidden"
             }
           }
         ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/v3/mg.example.test/messages",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Basic {{ 'api:key-test' | string.base64_encode }}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/x-www-form-urlencoded"
+        }
+      ],
+      "body": "from=app%40example.test&to=dev%40example.test&subject=Hi&text=Hello"
+    }
   }
 ]

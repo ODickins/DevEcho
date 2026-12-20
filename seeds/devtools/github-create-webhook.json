@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Missing User-Agent",
+        "name": "Create a repository webhook",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,103 +16,24 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ ((request.headers[\"user-agent\"]) == null || (request.headers[\"user-agent\"]) == '') }}",
+            "value": "{{ !(((request.headers[\"user-agent\"]) == null || (request.headers[\"user-agent\"]) == '')) }}",
             "ignoreCase": false
-          }
-        ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 403,
-              "headers": []
-            }
           },
-          {
-            "type": "static-body",
-            "enabled": true,
-            "settings": {
-              "contentType": "text/plain",
-              "body": "Request forbidden by administrative rules. Please make sure your request has a User-Agent header (https://docs.github.com/en/rest/overview/resources-in-the-rest-api#user-agent-required). Check https://developer.github.com for other possible causes."
-            }
-          }
-        ]
-      },
-      {
-        "name": "Requires authentication",
-        "enabled": true,
-        "isCatchAll": false,
-        "conditions": [
           {
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ !(request.headers.authorization | string.starts_with \"Bearer \") && !(request.headers.authorization | string.starts_with \"token \") }}",
+            "value": "{{ !(!(request.headers.authorization | string.starts_with \"Bearer \") && !(request.headers.authorization | string.starts_with \"token \")) }}",
             "ignoreCase": false
-          }
-        ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 401,
-              "headers": [
-                {
-                  "name": "X-GitHub-Request-Id",
-                  "value": "{{ guid | string.upcase | string.slice 0 20 }}"
-                }
-              ]
-            }
           },
-          {
-            "type": "scriban-body",
-            "enabled": true,
-            "settings": {
-              "template": "{ \"message\": \"Requires authentication\", \"documentation_url\": \"https://docs.github.com/rest/repos/webhooks#create-a-repository-webhook\", \"status\": \"401\" }",
-              "contentType": "application/json"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Invalid hook",
-        "enabled": true,
-        "isCatchAll": false,
-        "conditions": [
           {
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ j = request.json; f = request.form; (j == null || j.config == null || ((j.config.url) == null || (j.config.url) == '')) || ((regex.match (j.config.url ?? '') `^https?://[^\\s]+$`).size == 0) || (j.config.content_type != null && j.config.content_type != 'json' && j.config.content_type != 'form') || (j.events != null && j.events.size == 0) }}",
+            "value": "{{ j = request.json; f = request.form; !((j == null || j.config == null || ((j.config.url) == null || (j.config.url) == '')) || ((regex.match (j.config.url ?? '') `^https?://[^\\s]+$`).size == 0) || (j.config.content_type != null && j.config.content_type != 'json' && j.config.content_type != 'form') || (j.events != null && j.events.size == 0)) }}",
             "ignoreCase": false
           }
         ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 422,
-              "headers": []
-            }
-          },
-          {
-            "type": "scriban-body",
-            "enabled": true,
-            "settings": {
-              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if j == null || j.config == null || ((j.config.url) == null || (j.config.url) == '')\n    errs = errs | array.add ({ message: 'Validation Failed', errors: [{ resource: 'Hook', code: 'custom', message: \"Config must contain URL for webhooks\" }], documentation_url: 'https://docs.github.com/rest/repos/webhooks#create-a-repository-webhook', status: '422' })\n  end\n  if (regex.match (j.config.url ?? '') `^https?://[^\\s]+$`).size == 0\n    errs = errs | array.add ({ message: 'Validation Failed', errors: [{ resource: 'Hook', code: 'custom', message: \"Config URL is not supported because it isn't reachable over the public Internet (localhost)\" }], documentation_url: 'https://docs.github.com/rest/repos/webhooks#create-a-repository-webhook', status: '422' })\n  end\n  if j.config.content_type != null && j.config.content_type != 'json' && j.config.content_type != 'form'\n    errs = errs | array.add ({ message: 'Validation Failed', errors: [{ resource: 'Hook', code: 'custom', message: \"Config content_type is not included in the list\" }], documentation_url: 'https://docs.github.com/rest/repos/webhooks#create-a-repository-webhook', status: '422' })\n  end\n  if j.events != null && j.events.size == 0\n    errs = errs | array.add ({ message: 'Validation Failed', errors: [{ resource: 'Hook', code: 'custom', message: \"Events must not be empty\" }], documentation_url: 'https://docs.github.com/rest/repos/webhooks#create-a-repository-webhook', status: '422' })\n  end\n~}}\n{{ errs[0] | to_json }}",
-              "contentType": "application/json"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Catch-all",
-        "enabled": true,
-        "isCatchAll": true,
-        "conditions": [],
         "processors": [
           {
             "type": "response-setup",
@@ -148,7 +69,131 @@
             }
           }
         ]
+      },
+      {
+        "name": "Missing User-Agent",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ ((request.headers[\"user-agent\"]) == null || (request.headers[\"user-agent\"]) == '') }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 403,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "text/plain",
+              "body": "Request forbidden by administrative rules. Please make sure your request has a User-Agent header (https://docs.github.com/en/rest/overview/resources-in-the-rest-api#user-agent-required). Check https://developer.github.com for other possible causes."
+            }
+          }
+        ]
+      },
+      {
+        "name": "Invalid hook",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; (j == null || j.config == null || ((j.config.url) == null || (j.config.url) == '')) || ((regex.match (j.config.url ?? '') `^https?://[^\\s]+$`).size == 0) || (j.config.content_type != null && j.config.content_type != 'json' && j.config.content_type != 'form') || (j.events != null && j.events.size == 0) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(!(request.headers.authorization | string.starts_with \"Bearer \") && !(request.headers.authorization | string.starts_with \"token \")) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 422,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if j == null || j.config == null || ((j.config.url) == null || (j.config.url) == '')\n    errs = errs | array.add ({ message: 'Validation Failed', errors: [{ resource: 'Hook', code: 'custom', message: \"Config must contain URL for webhooks\" }], documentation_url: 'https://docs.github.com/rest/repos/webhooks#create-a-repository-webhook', status: '422' })\n  end\n  if (regex.match (j.config.url ?? '') `^https?://[^\\s]+$`).size == 0\n    errs = errs | array.add ({ message: 'Validation Failed', errors: [{ resource: 'Hook', code: 'custom', message: \"Config URL is not supported because it isn't reachable over the public Internet (localhost)\" }], documentation_url: 'https://docs.github.com/rest/repos/webhooks#create-a-repository-webhook', status: '422' })\n  end\n  if j.config.content_type != null && j.config.content_type != 'json' && j.config.content_type != 'form'\n    errs = errs | array.add ({ message: 'Validation Failed', errors: [{ resource: 'Hook', code: 'custom', message: \"Config content_type is not included in the list\" }], documentation_url: 'https://docs.github.com/rest/repos/webhooks#create-a-repository-webhook', status: '422' })\n  end\n  if j.events != null && j.events.size == 0\n    errs = errs | array.add ({ message: 'Validation Failed', errors: [{ resource: 'Hook', code: 'custom', message: \"Events must not be empty\" }], documentation_url: 'https://docs.github.com/rest/repos/webhooks#create-a-repository-webhook', status: '422' })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": [
+                {
+                  "name": "X-GitHub-Request-Id",
+                  "value": "{{ guid | string.upcase | string.slice 0 20 }}"
+                }
+              ]
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{ \"message\": \"Requires authentication\", \"documentation_url\": \"https://docs.github.com/rest/repos/webhooks#create-a-repository-webhook\", \"status\": \"401\" }",
+              "contentType": "application/json"
+            }
+          }
+        ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/repos/acme/widgets/hooks",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer ghp_test"
+        },
+        {
+          "name": "User-Agent",
+          "value": "my-app"
+        },
+        {
+          "name": "Accept",
+          "value": "application/vnd.github+json"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"name\": \"web\",\n  \"active\": true,\n  \"events\": [\n    \"push\",\n    \"pull_request\"\n  ],\n  \"config\": {\n    \"url\": \"https://example.test/webhook\",\n    \"content_type\": \"json\",\n    \"insecure_ssl\": \"0\"\n  }\n}"
+    }
   }
 ]

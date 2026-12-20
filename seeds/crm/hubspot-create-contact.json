@@ -8,7 +8,7 @@
     "enabled": true,
     "branches": [
       {
-        "name": "Missing token",
+        "name": "Create a contact",
         "enabled": true,
         "isCatchAll": false,
         "conditions": [
@@ -16,98 +16,24 @@
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ !(request.headers[\"authorization\"] | string.starts_with \"Bearer \") }}",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"Bearer \" }}",
             "ignoreCase": false
-          }
-        ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 401,
-              "headers": []
-            }
           },
-          {
-            "type": "scriban-body",
-            "enabled": true,
-            "settings": {
-              "template": "{{ { status: 'error', message: \"Authentication credentials not found. This API supports OAuth 2.0 authentication and you can find more details at https://developers.hubspot.com/docs/methods/auth/oauth-overview\", correlationId: guid, category: \"INVALID_AUTHENTICATION\" } | to_json }}",
-              "contentType": "application/json"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Invalid contact",
-        "enabled": true,
-        "isCatchAll": false,
-        "conditions": [
           {
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ j = request.json; f = request.form; (j == null || j.properties == null) || (j.properties.email != null && !((regex.match ((j.properties.email) ?? '') `^([^<>]*<)?\\s*[^@\\s<>]+@[^@\\s<>]+\\.[^@\\s<>]+\\s*>?$`).size > 0)) }}",
+            "value": "{{ j = request.json; f = request.form; !((j == null || j.properties == null) || (j.properties.email != null && !((regex.match ((j.properties.email) ?? '') `^([^<>]*<)?\\s*[^@\\s<>]+@[^@\\s<>]+\\.[^@\\s<>]+\\s*>?$`).size > 0))) }}",
             "ignoreCase": false
-          }
-        ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 400,
-              "headers": []
-            }
           },
-          {
-            "type": "scriban-body",
-            "enabled": true,
-            "settings": {
-              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if j == null || j.properties == null\n    errs = errs | array.add ({ status: 'error', message: \"Invalid input JSON on line 1, column 2: Cannot build SimplePublicObjectInputForCreate, some of required attributes are not set [properties]\", correlationId: guid, category: \"VALIDATION_ERROR\" })\n  end\n  if j.properties.email != null && !((regex.match ((j.properties.email) ?? '') `^([^<>]*<)?\\s*[^@\\s<>]+@[^@\\s<>]+\\.[^@\\s<>]+\\s*>?$`).size > 0)\n    errs = errs | array.add ({ status: 'error', message: 'Property values were not valid: [{\"isValid\":false,\"message\":\"Email address ' + j.properties.email + ' is invalid\",\"error\":\"INVALID_EMAIL\",\"name\":\"email\",\"localizedErrorMessage\":\"Email address ' + j.properties.email + ' is invalid\"}]', correlationId: guid, category: \"VALIDATION_ERROR\" })\n  end\n~}}\n{{ errs[0] | to_json }}",
-              "contentType": "application/json"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Contact exists",
-        "enabled": true,
-        "isCatchAll": false,
-        "conditions": [
           {
             "source": "template",
             "key": null,
             "operator": "equals",
-            "value": "{{ request.json.properties.email != null && store.hubspot_contacts[request.json.properties.email | string.downcase] != null }}",
+            "value": "{{ !(request.json.properties.email != null && store.hubspot_contacts[request.json.properties.email | string.downcase] != null) }}",
             "ignoreCase": false
           }
         ],
-        "processors": [
-          {
-            "type": "response-setup",
-            "enabled": true,
-            "settings": {
-              "statusCode": 409,
-              "headers": []
-            }
-          },
-          {
-            "type": "scriban-body",
-            "enabled": true,
-            "settings": {
-              "template": "{{ { status: 'error', message: 'Contact already exists. Existing ID: ' + store.hubspot_contacts[request.json.properties.email | string.downcase].id, correlationId: guid, category: \"CONFLICT\" } | to_json }}",
-              "contentType": "application/json"
-            }
-          }
-        ]
-      },
-      {
-        "name": "Catch-all",
-        "enabled": true,
-        "isCatchAll": true,
-        "conditions": [],
         "processors": [
           {
             "type": "response-setup",
@@ -162,7 +88,125 @@
             "name": "Remember the email"
           }
         ]
+      },
+      {
+        "name": "Invalid contact",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; (j == null || j.properties == null) || (j.properties.email != null && !((regex.match ((j.properties.email) ?? '') `^([^<>]*<)?\\s*[^@\\s<>]+@[^@\\s<>]+\\.[^@\\s<>]+\\s*>?$`).size > 0)) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"Bearer \" }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if j == null || j.properties == null\n    errs = errs | array.add ({ status: 'error', message: \"Invalid input JSON on line 1, column 2: Cannot build SimplePublicObjectInputForCreate, some of required attributes are not set [properties]\", correlationId: guid, category: \"VALIDATION_ERROR\" })\n  end\n  if j.properties.email != null && !((regex.match ((j.properties.email) ?? '') `^([^<>]*<)?\\s*[^@\\s<>]+@[^@\\s<>]+\\.[^@\\s<>]+\\s*>?$`).size > 0)\n    errs = errs | array.add ({ status: 'error', message: 'Property values were not valid: [{\"isValid\":false,\"message\":\"Email address ' + j.properties.email + ' is invalid\",\"error\":\"INVALID_EMAIL\",\"name\":\"email\",\"localizedErrorMessage\":\"Email address ' + j.properties.email + ' is invalid\"}]', correlationId: guid, category: \"VALIDATION_ERROR\" })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Contact exists",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ request.json.properties.email != null && store.hubspot_contacts[request.json.properties.email | string.downcase] != null }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"Bearer \" }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 409,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{ { status: 'error', message: 'Contact already exists. Existing ID: ' + store.hubspot_contacts[request.json.properties.email | string.downcase].id, correlationId: guid, category: \"CONFLICT\" } | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{ { status: 'error', message: \"Authentication credentials not found. This API supports OAuth 2.0 authentication and you can find more details at https://developers.hubspot.com/docs/methods/auth/oauth-overview\", correlationId: guid, category: \"INVALID_AUTHENTICATION\" } | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
       }
-    ]
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/crm/v3/objects/contacts",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer pat-eu1-test"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"properties\": {\n    \"email\": \"{{ fake.email }}\",\n    \"firstname\": \"{{ fake.first_name }}\",\n    \"lastname\": \"{{ fake.last_name }}\"\n  }\n}"
+    }
   }
 ]

@@ -1,11 +1,13 @@
 import { useMemo, useState, type ReactNode } from 'react'
+import { fromTestRequest, isEmptyExample, toCurl } from '../example'
 import { useMutation } from '@tanstack/react-query'
 import {
   Badge, Box, Button, Callout, Dialog, Flex, Grid, ScrollArea, SegmentedControl, Select, Tabs, Text,
   TextField, Tooltip,
 } from '@radix-ui/themes'
 import {
-  CheckCircledIcon, CrossCircledIcon, ExclamationTriangleIcon, LockClosedIcon, PaperPlaneIcon, PlayIcon,
+  BookmarkIcon, CheckCircledIcon, CheckIcon, CopyIcon, CrossCircledIcon, ExclamationTriangleIcon, LockClosedIcon, MagicWandIcon,
+  PaperPlaneIcon, PlayIcon,
 } from '@radix-ui/react-icons'
 import { api, ApiError, HTTP_METHODS, type FlowInput, type FlowTestResult, type HistoryDetail, type TestRequest } from '../api'
 import { CodeEditor } from './code/CodeEditor'
@@ -15,13 +17,19 @@ import { BodyViewer } from './BodyViewer'
 import { HeaderTable } from './HeaderTable'
 import { KeyValueRows, type Row } from './KeyValueRows'
 import { EmptyState } from './Page'
+import { isXmlType, looksLikeXml, soapEnvelope, xmlContentType } from '../xml'
 
-type BodyType = 'json' | 'text' | 'form' | 'none'
+type BodyType = 'json' | 'xml' | 'text' | 'form' | 'none'
 
-const CONTENT_TYPES: Record<Exclude<BodyType, 'none'>, string> = {
+const CONTENT_TYPES: Record<Exclude<BodyType, 'none' | 'xml'>, string> = {
   json: 'application/json',
   text: 'text/plain',
   form: 'application/x-www-form-urlencoded',
+}
+
+/** The Content-Type the Body tab sends: XML follows the body (SOAP 1.2 gets application/soap+xml). */
+function bodyContentType(draft: Pick<Draft, 'bodyType' | 'body'>): string {
+  return draft.bodyType === 'xml' ? xmlContentType(draft.body) : CONTENT_TYPES[draft.bodyType as keyof typeof CONTENT_TYPES]
 }
 
 export interface Draft {
@@ -62,6 +70,7 @@ export function fromHistory(entry: HistoryDetail): Draft {
   const bodyType: BodyType = bytes.length === 0 ? 'none'
     : contentType.includes('json') ? 'json'
     : contentType.includes('x-www-form-urlencoded') ? 'form'
+    : isXmlType(contentType) || (!contentType && looksLikeXml(requestBody)) ? 'xml'
     : 'text'
   if (bodyType === 'json' || bodyType === 'form') skip.add('content-type')
   return {
@@ -85,7 +94,7 @@ export function toRequest(draft: Draft): TestRequest {
   let body = ''
   if (draft.bodyType !== 'none') {
     if (!headers.some((h) => h.name.toLowerCase() === 'content-type')) {
-      headers.push({ name: 'Content-Type', value: CONTENT_TYPES[draft.bodyType] })
+      headers.push({ name: 'Content-Type', value: bodyContentType(draft) })
     }
     body = draft.bodyType === 'form'
       ? new URLSearchParams(enabled(draft.form).map((r) => [r.name, r.value])).toString()
@@ -98,26 +107,38 @@ export function toRequest(draft: Draft): TestRequest {
  * API-client style dialog for trying a flow. Runs the flow as it is in the editor (saved or not)
  * on the server; nothing is saved or recorded in History.
  */
-export function TestDialog({ flow, flowId, initial, trigger }: {
+export function TestDialog({ flow, flowId, initial, trigger, onSaveExample }: {
   flow: FlowInput
   /** The saved flow being edited, so "this flow" stores resolve. */
   flowId?: string
-  /** A recorded request to fill the dialog with (Replay). Without it the dialog starts blank. */
+  /** A recorded request to fill the dialog with (Replay). Without it the dialog starts from the flow's example, or blank. */
   initial?: HistoryDetail
   trigger?: ReactNode
+  /** Keeps the request as the flow's example (in the editor; saved with the flow). */
+  onSaveExample?: (request: TestRequest) => void
 }) {
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<Draft>(() => blankDraft(flow))
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }))
   const send = useMutation({ mutationFn: () => api.testFlow(flow, toRequest(draft), flowId ?? initial?.flowId ?? undefined) })
+  const example = useExample(flow, setDraft)
+  const [note, setNote] = useState<string | null>(null)
+  const flash = (text: string) => { setNote(text); window.setTimeout(() => setNote((n) => (n === text ? null : n)), 2500) }
 
   const onOpenChange = (next: boolean) => {
     if (next) {
-      // Every open starts fresh: blank from the editor, or the recorded request for Replay.
+      // Every open starts fresh: the recorded request for Replay, else the flow's example, else blank.
       setDraft(initial ? fromHistory(initial) : blankDraft(flow))
+      if (!initial) example.load()
       send.reset()
+      setNote(null)
     }
     setOpen(next)
+  }
+
+  const copyCurl = async () => {
+    await navigator.clipboard.writeText(toCurl(toRequest(draft)))
+    flash('Copied as cURL')
   }
 
   // The method is fixed by the flow; only ANY flows let you pick one.
@@ -136,6 +157,26 @@ export function TestDialog({ flow, flowId, initial, trigger }: {
             Runs the flow as it is in the editor, including unsaved changes. Nothing is saved or recorded in History.
           </Dialog.Description>
         </Box>
+
+        <Flex gap="2" mb="3" align="center" wrap="wrap">
+          {example.has && (
+            <Tooltip content="Fill the request from the flow's example, with new fake data">
+              <Button size="1" variant="soft" loading={example.loading} onClick={example.load}><MagicWandIcon /> Use example</Button>
+            </Tooltip>
+          )}
+          {onSaveExample && (
+            <Tooltip content="Keep this request as the flow's example. Save the flow to keep it for good.">
+              <Button size="1" variant="soft" color="gray" onClick={() => { onSaveExample(toRequest(draft)); flash('Kept as the example. Save the flow to keep it.') }}>
+                <BookmarkIcon /> Save as example
+              </Button>
+            </Tooltip>
+          )}
+          <Tooltip content="Copy a cURL command for this request, to paste into a terminal or import into Postman">
+            <Button size="1" variant="soft" color="gray" onClick={copyCurl}><CopyIcon /> Copy as cURL</Button>
+          </Tooltip>
+          {note && <Text size="1" color="green"><CheckIcon style={{ verticalAlign: 'middle' }} /> {note}</Text>}
+          {example.error && <Text size="1" color="red">{example.error}</Text>}
+        </Flex>
 
         <Flex gap="3" mb="4" align="center" wrap="wrap">
           {methodLocked ? (
@@ -223,7 +264,7 @@ export function RequestEditor({ draft, onChange: set, startTab = 'query' }: {
             <KeyValueRows rows={draft.headers} onChange={(headers) => set({ headers })} namePlaceholder="key" addLabel="Add header" />
             {draft.bodyType !== 'none' && (
               <Text as="p" size="1" color="gray" mt="3">
-                Content-Type is set to {CONTENT_TYPES[draft.bodyType]} from the Body tab unless you add your own.
+                Content-Type is set to {bodyContentType(draft)} from the Body tab unless you add your own.
               </Text>
             )}
           </Tabs.Content>
@@ -232,14 +273,23 @@ export function RequestEditor({ draft, onChange: set, startTab = 'query' }: {
               <SegmentedControl.Root value={draft.bodyType} onValueChange={(v) => set({ bodyType: v as BodyType })}>
                 <SegmentedControl.Item value="none">None</SegmentedControl.Item>
                 <SegmentedControl.Item value="json">JSON</SegmentedControl.Item>
+                <SegmentedControl.Item value="xml">XML</SegmentedControl.Item>
                 <SegmentedControl.Item value="text">Text</SegmentedControl.Item>
                 <SegmentedControl.Item value="form">Form</SegmentedControl.Item>
               </SegmentedControl.Root>
               {draft.bodyType === 'form' && (
                 <KeyValueRows rows={draft.form} onChange={(form) => set({ form })} namePlaceholder="field" addLabel="Add field" />
               )}
-              {(draft.bodyType === 'json' || draft.bodyType === 'text') && (
-                <CodeEditor value={draft.body} language={draft.bodyType === 'json' ? 'json' : 'plaintext'}
+              {draft.bodyType === 'xml' && (
+                <Flex gap="2" align="center" wrap="wrap">
+                  <Text size="1" color="gray">Start from:</Text>
+                  <Button size="1" variant="soft" onClick={() => set({ body: soapEnvelope('1.1') })}>SOAP 1.1 envelope</Button>
+                  <Button size="1" variant="soft" onClick={() => set({ body: soapEnvelope('1.2') })}>SOAP 1.2 envelope</Button>
+                  <Text size="1" color="gray">SOAP 1.1 services usually want a SOAPAction header too.</Text>
+                </Flex>
+              )}
+              {(draft.bodyType === 'json' || draft.bodyType === 'xml' || draft.bodyType === 'text') && (
+                <CodeEditor value={draft.body} language={draft.bodyType === 'text' ? 'plaintext' : draft.bodyType}
                   minHeight={260} maxHeight={520} label="Request body" onChange={(body) => set({ body })} />
               )}
               {draft.bodyType === 'none' && <Text size="2" color="gray">No body is sent.</Text>}
@@ -327,4 +377,29 @@ function ResultPane({ result }: { result: FlowTestResult }) {
       </ScrollArea>
     </Tabs.Root>
   )
+}
+
+/** Loads the flow's example request into a dialog, rendering its templates (fake data) on the server first. */
+export function useExample(flow: FlowInput, setDraft: (draft: Draft) => void) {
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const stored = flow.exampleRequest
+  const has = !isEmptyExample(stored)
+  const fallbackMethod = flow.method === 'ANY' ? 'GET' : flow.method
+  const load = async () => {
+    if (!stored || !has) return
+    setLoading(true)
+    setError(null)
+    try {
+      const rendered = await api.renderExample(stored)
+      const draft = fromTestRequest(rendered, fallbackMethod)
+      // The method is fixed by the flow unless it answers ANY.
+      setDraft(flow.method === 'ANY' ? draft : { ...draft, method: flow.method })
+    } catch (e) {
+      setError(`We couldn't build the example: ${e instanceof Error ? e.message : String(e)}`)
+    } finally {
+      setLoading(false)
+    }
+  }
+  return { has, load, loading, error }
 }
