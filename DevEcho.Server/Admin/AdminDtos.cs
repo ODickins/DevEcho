@@ -1,0 +1,183 @@
+using System.Text.Json.Nodes;
+using DevEcho.Server.Flows;
+
+namespace DevEcho.Server.Admin;
+
+/// <param name="Name">Optional label for the step; empty shows the processor type's name.</param>
+public sealed record ProcessorStepDto(string Type, bool Enabled, JsonObject? Settings, string? Name = null);
+
+public sealed record BranchDto(
+    string? Name,
+    bool Enabled,
+    bool IsCatchAll,
+    IReadOnlyList<BranchCondition>? Conditions,
+    IReadOnlyList<ProcessorStepDto>? Processors,
+    bool IsDraft = false);
+
+public sealed record FlowDto(
+    Guid Id,
+    string Name,
+    string? Description,
+    string Method,
+    string PathTemplate,
+    int Priority,
+    bool Enabled,
+    DateTime CreatedAt,
+    DateTime UpdatedAt,
+    IReadOnlyList<BranchDto> Branches);
+
+public sealed record FlowInput(
+    string? Name,
+    string? Description,
+    string? Method,
+    string? PathTemplate,
+    int Priority,
+    bool Enabled,
+    IReadOnlyList<BranchDto>? Branches);
+
+/// <summary>Answer of POST {admin}/api/flows/validate. Errors are keyed by field path, like a 400 from save.</summary>
+/// <param name="ErrorMessage">A one-line summary such as "3 fields need fixing."; null when valid.</param>
+public sealed record FlowValidationDto(bool Valid, string? ErrorMessage, IReadOnlyDictionary<string, string[]> Errors);
+
+public sealed record ProcessorFieldDto(
+    string Key,
+    string Label,
+    string Kind,
+    JsonNode? Default,
+    string? Help,
+    IReadOnlyList<string>? Options,
+    IReadOnlyList<string>? OptionLabels,
+    string? VisibleWhen,
+    IReadOnlyList<ProcessorFieldDto>? Columns,
+    double? Min,
+    double? Max,
+    bool Required = false);
+
+public sealed record ProcessorTypeDto(
+    string Type,
+    string Name,
+    string Description,
+    string Category,
+    bool IsBodyWriter,
+    IReadOnlyList<ProcessorFieldDto> Fields);
+
+public sealed record HistorySummaryDto(
+    Guid Id,
+    DateTime Timestamp,
+    Guid? FlowId,
+    string? FlowName,
+    string? BranchName,
+    string Method,
+    string Path,
+    string? QueryString,
+    int StatusCode,
+    double DurationMs,
+    bool HasError,
+    string Kind,
+    string? ParentRequestId);
+
+public sealed record HistoryPageDto(IReadOnlyList<HistorySummaryDto> Items, Guid? NextBeforeId);
+
+public sealed record HistoryDetailDto(
+    Guid Id,
+    DateTime Timestamp,
+    Guid? FlowId,
+    string? FlowName,
+    string? BranchName,
+    string Method,
+    string Path,
+    string? QueryString,
+    string? RemoteIp,
+    JsonNode? RequestHeaders,
+    BodyDto RequestBody,
+    int StatusCode,
+    JsonNode? ResponseHeaders,
+    BodyDto ResponseBody,
+    double DurationMs,
+    string? Error,
+    JsonNode? Steps,
+    Guid? NewerId,
+    Guid? OlderId,
+    string Kind,
+    string? RequestId,
+    Guid? ParentId,
+    IReadOnlyList<HistorySummaryDto> Callbacks);
+
+public sealed record ServerInfoDto(
+    string AdminPath,
+    bool RedirectRootToAdmin,
+    TimeSpan HistoryRetention,
+    TimeSpan HistoryCleanupInterval,
+    int MaxCapturedBodyLength,
+    IReadOnlyList<string> Methods,
+    IReadOnlyList<string> ConditionSources,
+    IReadOnlyList<string> ConditionOperators,
+    string RequiredFirstProcessor);
+
+public sealed record TemplateValidationInput(string? Template);
+
+public sealed record TemplateValidationDto(bool Valid, IReadOnlyList<string> Errors);
+
+public sealed record KeyValueDto(string? Name, string? Value);
+
+/// <summary>A request built in the Test dialog.</summary>
+public sealed record TestRequestDto(
+    string? Method,
+    string? Path,
+    IReadOnlyList<KeyValueDto>? Query,
+    IReadOnlyList<KeyValueDto>? Headers,
+    string? Body);
+
+/// <param name="FlowId">The saved flow being edited, if any: stores shared with "this flow" use it.</param>
+public sealed record FlowTestInput(FlowInput? Flow, TestRequestDto? Request, Guid? FlowId = null);
+
+public sealed record FlowTestResultDto(
+    bool MethodMatched,
+    bool PathMatched,
+    IReadOnlyDictionary<string, string?> Route,
+    string? BranchName,
+    int? BranchIndex,
+    int StatusCode,
+    IReadOnlyDictionary<string, string> Headers,
+    string? Body,
+    double DurationMs,
+    string? Error,
+    IReadOnlyList<DevEcho.Server.Processing.StepLog> Steps,
+    string? StoreOutcome = null);
+
+public sealed record StoredFileDto(Guid Id, string FileName, string ContentType, long Size, DateTime CreatedAt);
+
+public sealed record EmailTestInput(JsonObject? Settings, TestRequestDto? Request);
+
+public sealed record EmailTestResultDto(bool Sent, string? MessageId, IReadOnlyList<string> To, string? Error);
+
+/// <summary>Starts a debug session: the flow as it is in the editor and the request to step through.</summary>
+public sealed record DebugStartInput(FlowInput? Flow, TestRequestDto? Request, Guid? FlowId, bool FakeOutsideCalls);
+
+/// <summary>Replaces parts of the state before the next step. Null parts are left as they are.</summary>
+public sealed record DebugStateInput(JsonObject? Vars, DebugResponseInput? Response);
+
+public sealed record DebugResponseInput(int? StatusCode, Dictionary<string, string>? Headers, string? ContentType, string? Body);
+
+public sealed record DebugProcessorDto(string Type, string Name, JsonObject? Settings);
+
+public sealed record DebugSessionDto(
+    string? SessionId,
+    bool MethodMatched,
+    bool PathMatched,
+    IReadOnlyDictionary<string, string?> Route,
+    string? BranchName,
+    int? BranchIndex,
+    IReadOnlyList<DebugProcessorDto> Processors,
+    int Position,
+    bool Finished,
+    string? Error,
+    string? StopReason,
+    string? StoreOutcome,
+    bool FakeOutsideCalls,
+    IReadOnlyList<DevEcho.Server.Processing.StepLog> Steps,
+    JsonObject State,
+    double ElapsedMs);
+
+/// <summary>A stored body. <see cref="Data"/> is serialized as base64; it holds at most MaxCapturedBodyLength bytes.</summary>
+public sealed record BodyDto(byte[]? Data, long Size, string? ContentType, bool Truncated);

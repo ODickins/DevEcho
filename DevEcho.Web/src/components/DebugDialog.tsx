@@ -1,0 +1,417 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Badge, Box, Button, Callout, Code, Dialog, Flex, Grid, IconButton, ScrollArea, Switch, Tabs, Text,
+  TextField, Tooltip,
+} from '@radix-ui/themes'
+import {
+  CheckCircledIcon, CrossCircledIcon, ExclamationTriangleIcon, LockClosedIcon, Pencil1Icon, PlayIcon, ReloadIcon,
+  ResumeIcon, TargetIcon, TrackNextIcon,
+} from '@radix-ui/react-icons'
+import { api, type DebugSession, type FlowInput, type JsonObject } from '../api'
+import { CodeEditor } from './code/CodeEditor'
+import { statusColor } from '../format'
+import { blankDraft, RequestEditor, toRequest, type Draft } from './TestDialog'
+
+type StateTab = 'vars' | 'response' | 'request' | 'steps' | 'store'
+const TABS: StateTab[] = ['vars', 'response', 'request', 'steps', 'store']
+
+/**
+ * Steps through a flow one processor at a time, showing the state each processor hands to the next.
+ * Runs the flow as it is in the editor; nothing is saved or recorded in History.
+ */
+export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string }) {
+  const [open, setOpen] = useState(false)
+  const [draft, setDraft] = useState<Draft>(() => blankDraft(flow))
+  const pathRef = useRef<HTMLInputElement>(null)
+  const [session, setSession] = useState<DebugSession | null>(null)
+  /** snapshots[i] is the state before processor i ran (so the last one is the live state). */
+  const [snapshots, setSnapshots] = useState<JsonObject[]>([])
+  const [viewing, setViewing] = useState<number | null>(null)
+  const [breakpoints, setBreakpoints] = useState<Set<number>>(new Set())
+  const [fake, setFake] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [tab, setTab] = useState<StateTab>('vars')
+  const [editing, setEditing] = useState<string | null>(null)
+  const sessionId = useRef<string | null>(null)
+
+  const end = () => {
+    if (sessionId.current) api.debugEnd(sessionId.current).catch(() => {})
+    sessionId.current = null
+  }
+
+  // Leaving the page with a session still open (navigating away, not closing the dialog) ends it too, so it
+  // doesn't hold a store transaction until the server prunes it.
+  useEffect(() => () => {
+    if (sessionId.current) api.debugEnd(sessionId.current).catch(() => {})
+  }, [])
+
+  const onOpenChange = (next: boolean) => {
+    if (next) {
+      setDraft(blankDraft(flow))
+      setSession(null)
+      setSnapshots([])
+      setError(null)
+      setEditing(null)
+    } else {
+      end()
+    }
+    setOpen(next)
+  }
+
+  const run = async (work: () => Promise<void>) => {
+    setBusy(true)
+    setError(null)
+    try {
+      await work()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const start = () => run(async () => {
+    end()
+    const started = await api.debugStart(flow, toRequest(draft), flowId, fake)
+    sessionId.current = started.sessionId
+    setSession(started)
+    setSnapshots([started.state])
+    setViewing(null)
+    setEditing(null)
+  })
+
+  const advance = (untilPause: boolean) => run(async () => {
+    if (!session?.sessionId) return
+    let current = session
+    const added: JsonObject[] = []
+    do {
+      current = await api.debugStep(current.sessionId!)
+      added.push(current.state)
+    } while (untilPause && !current.finished && !breakpoints.has(current.position))
+    setSession(current)
+    setSnapshots((s) => [...s, ...added])
+    setViewing(null)
+    setEditing(null)
+  })
+
+  const saveState = () => run(async () => {
+    if (!session?.sessionId || editing === null) return
+    let parsed: { vars?: JsonObject; response?: JsonObject }
+    try {
+      parsed = JSON.parse(editing)
+    } catch (e) {
+      throw new Error(`That isn't valid JSON: ${e instanceof Error ? e.message : e}`)
+    }
+    const r = parsed.response as Record<string, unknown> | undefined
+    const updated = await api.debugSetState(session.sessionId, {
+      vars: parsed.vars,
+      response: r && {
+        statusCode: typeof r.status_code === 'number' ? r.status_code : undefined,
+        headers: (r.headers as Record<string, string> | undefined) ?? undefined,
+        contentType: typeof r.content_type === 'string' ? r.content_type : r.content_type === null ? '' : undefined,
+        body: typeof r.body === 'string' ? r.body : undefined,
+      },
+    })
+    setSession(updated)
+    setSnapshots((s) => [...s.slice(0, -1), updated.state])
+    setEditing(null)
+  })
+
+  const toggleFake = (value: boolean) => {
+    setFake(value)
+    if (session?.sessionId && !session.finished) {
+      run(async () => setSession(await api.debugFake(session.sessionId!, value)))
+    }
+  }
+
+  const toggleBreakpoint = (index: number) => setBreakpoints((b) => {
+    const next = new Set(b)
+    if (next.has(index)) next.delete(index)
+    else next.add(index)
+    return next
+  })
+
+  const live = snapshots.length - 1
+  const shown = viewing ?? live
+  const state = snapshots[shown]
+  const previous = shown > 0 ? snapshots[shown - 1] : undefined
+  const nextProcessor = session && !session.finished ? session.processors[session.position] : undefined
+
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Trigger>
+        <Button variant="outline" color="gray" highContrast><TargetIcon /> Debug</Button>
+      </Dialog.Trigger>
+      <Dialog.Content maxWidth="1400px" size={{ initial: '2', sm: '4' }}
+        // Start in the path box: focusing the switch first would pop its tooltip open.
+        onOpenAutoFocus={(e) => { e.preventDefault(); pathRef.current?.focus() }}
+        style={{ height: '90vh', display: 'flex', flexDirection: 'column' }}>
+        <Flex justify="between" align="start" mb="4" gap="4" wrap="wrap">
+          <Box style={{ flex: '1 1 320px' }}>
+            <Dialog.Title mb="1">Debug “{flow.name || 'New flow'}”</Dialog.Title>
+            <Dialog.Description size="2" color="gray">
+              Runs one processor at a time so you can see, and change, the state each one passes on. Nothing is recorded in History.
+            </Dialog.Description>
+          </Box>
+          <Tooltip content="Webhooks, emails, proxies and callbacks are not really sent; each returns a stand-in reply.">
+            <Text as="label" size="2">
+              <Flex gap="2" align="center">
+                <Switch checked={fake} onCheckedChange={toggleFake} /> Fake outside calls
+              </Flex>
+            </Text>
+          </Tooltip>
+        </Flex>
+
+        <Flex gap="3" mb="4" align="center" wrap="wrap">
+          <Badge size="3" color="gray" variant="soft" style={{ height: 40, padding: '0 16px', fontFamily: 'var(--code-font-family)' }}>
+            {flow.method !== 'ANY' && <LockClosedIcon />} {draft.method}
+          </Badge>
+          <Box style={{ flex: '1 1 220px' }}>
+            <TextField.Root ref={pathRef} size="3" value={draft.path} disabled={!!session}
+              style={{ fontFamily: 'var(--code-font-family)' }}
+              onChange={(e) => setDraft((d) => ({ ...d, path: e.target.value }))} />
+          </Box>
+          {session ? (
+            <>
+              <Button size="3" variant="soft" color="gray" disabled={busy} onClick={() => { end(); setSession(null); setSnapshots([]) }}>
+                <Pencil1Icon /> Edit request
+              </Button>
+              <Button size="3" variant="soft" disabled={busy} onClick={start}><ReloadIcon /> Restart</Button>
+            </>
+          ) : (
+            <Button size="3" loading={busy} onClick={start}><PlayIcon /> Start debugging</Button>
+          )}
+        </Flex>
+
+        {error && (
+          <Callout.Root color="red" mb="3" size="1">
+            <Callout.Icon><ExclamationTriangleIcon /></Callout.Icon>
+            <Callout.Text>{error}</Callout.Text>
+          </Callout.Root>
+        )}
+
+        {!session ? (
+          <Flex direction="column" style={{ flexGrow: 1, minHeight: 0, border: '1px solid var(--gray-a4)', borderRadius: 'var(--radius-3)' }}>
+            <RequestEditor draft={draft} onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))} />
+          </Flex>
+        ) : (
+          <Grid columns={{ initial: '1', md: '340px minmax(0, 1fr)' }} gap="4" className="debug-grid" style={{ flexGrow: 1, minHeight: 0 }}>
+            <Flex direction="column" gap="3" style={{ minHeight: 0 }}>
+              <Flex gap="2">
+                <Button style={{ flexGrow: 1 }} disabled={busy || session.finished || editing !== null} onClick={() => advance(false)}>
+                  <TrackNextIcon /> Step
+                </Button>
+                <Button style={{ flexGrow: 1 }} variant="soft" disabled={busy || session.finished || editing !== null} onClick={() => advance(true)}>
+                  <ResumeIcon /> Run to next pause
+                </Button>
+              </Flex>
+              <Box style={{ flexGrow: 1, minHeight: 0, border: '1px solid var(--gray-a4)', borderRadius: 'var(--radius-3)' }}>
+                <ScrollArea type="auto" scrollbars="vertical" style={{ height: '100%' }}>
+                  {/* Fixed width so long notes truncate instead of widening the list and scrolling it sideways. */}
+                  <Flex direction="column" gap="1" p="2" style={{ width: 338 }}>
+                    {!session.methodMatched || !session.pathMatched || session.branchIndex === null ? (
+                      <Text size="2" color="gray" m="2">{session.error}</Text>
+                    ) : (
+                      <Text size="1" color="gray" mx="2" mb="1">
+                        Branch {session.branchIndex + 1}: {session.branchName}
+                      </Text>
+                    )}
+                    {session.processors.map((p, i) => (
+                      <StepRow key={i} index={i} name={p.name} session={session}
+                        breakpoint={breakpoints.has(i)} selected={viewing !== null && shown === i + 1}
+                        onToggleBreakpoint={() => toggleBreakpoint(i)}
+                        onView={() => setViewing(Math.min(i + 1, snapshots.length - 1))} />
+                    ))}
+                  </Flex>
+                </ScrollArea>
+              </Box>
+              <Summary session={session} />
+            </Flex>
+
+            <Flex direction="column" style={{ minHeight: 0, border: '1px solid var(--gray-a4)', borderRadius: 'var(--radius-3)' }}>
+              <Flex justify="between" align="center" px="4" pt="3" gap="3">
+                <Text size="2" weight="medium">
+                  {viewing !== null
+                    ? `State after step ${shown}: ${session.processors[shown - 1]?.name}`
+                    : session.finished
+                      ? 'Final state'
+                      : `State before step ${session.position + 1}: ${nextProcessor?.name}`}
+                </Text>
+                <Flex gap="2" align="center">
+                  {viewing !== null && (
+                    <Button size="1" variant="soft" color="gray" onClick={() => setViewing(null)}>Back to current</Button>
+                  )}
+                  {viewing === null && !session.finished && editing === null && (
+                    <Button size="1" variant="soft" onClick={() => setEditing(JSON.stringify(
+                      { vars: state?.vars ?? {}, response: editableResponse(state) }, null, 2))}>
+                      <Pencil1Icon /> Edit state
+                    </Button>
+                  )}
+                </Flex>
+              </Flex>
+              {editing !== null ? (
+                <Flex direction="column" gap="3" p="4" style={{ flexGrow: 1, minHeight: 0 }}>
+                  <Text size="1" color="gray">
+                    Change vars or the response, then press Apply. The next step sees your changes.
+                  </Text>
+                  <Box style={{ flexGrow: 1, minHeight: 0 }}>
+                    <CodeEditor value={editing} language="json" fill label="State" onChange={setEditing} />
+                  </Box>
+                  <Flex gap="2" justify="end">
+                    <Button variant="soft" color="gray" onClick={() => setEditing(null)}>Cancel</Button>
+                    <Button loading={busy} onClick={saveState}>Apply</Button>
+                  </Flex>
+                </Flex>
+              ) : (
+                <Tabs.Root value={tab} onValueChange={(v) => setTab(v as StateTab)}
+                  style={{ display: 'flex', flexDirection: 'column', minHeight: 0, flexGrow: 1 }}>
+                  <Tabs.List size="2" mt="2">
+                    {TABS.map((t) => (
+                      <Tabs.Trigger key={t} value={t}>
+                        {t}{previous && changed(state?.[t], previous?.[t]) && <Badge ml="2" size="1" color="amber">changed</Badge>}
+                      </Tabs.Trigger>
+                    ))}
+                  </Tabs.List>
+                  <ScrollArea type="auto" scrollbars="both" style={{ flexGrow: 1 }}>
+                    <Box p="3">
+                      <JsonDiff value={state?.[tab]} previous={previous?.[tab]} />
+                    </Box>
+                  </ScrollArea>
+                  {nextProcessor && viewing === null && (
+                    <Box px="4" py="3" style={{ borderTop: '1px solid var(--gray-a4)', maxHeight: 180, overflow: 'auto' }}>
+                      <Text as="div" size="1" color="gray" mb="1">Next: {nextProcessor.name}, with these settings</Text>
+                      <Code variant="ghost" size="1" style={{ whiteSpace: 'pre', display: 'block' }}>
+                        {JSON.stringify(nextProcessor.settings ?? {}, null, 2)}
+                      </Code>
+                    </Box>
+                  )}
+                </Tabs.Root>
+              )}
+            </Flex>
+          </Grid>
+        )}
+
+        <Flex justify="end" mt="4">
+          <Dialog.Close><Button size="2" variant="soft" color="gray">Close</Button></Dialog.Close>
+        </Flex>
+      </Dialog.Content>
+    </Dialog.Root>
+  )
+}
+
+function editableResponse(state: JsonObject | undefined) {
+  const r = (state?.response ?? {}) as Record<string, unknown>
+  return { status_code: r.status_code, headers: r.headers, content_type: r.content_type, body: r.body }
+}
+
+function StepRow({ index, name, session, breakpoint, selected, onToggleBreakpoint, onView }: {
+  index: number
+  name: string
+  session: DebugSession
+  breakpoint: boolean
+  selected: boolean
+  onToggleBreakpoint: () => void
+  onView: () => void
+}) {
+  const log = session.steps[index]
+  const done = index < session.position || (session.finished && !!log)
+  const isNext = !session.finished && index === session.position
+  const skipped = session.finished && !log
+  return (
+    <Flex align="center" gap="2" px="2" py="1"
+      style={{
+        borderRadius: 'var(--radius-2)',
+        background: isNext ? 'var(--accent-a3)' : selected ? 'var(--gray-a3)' : undefined,
+        opacity: skipped ? 0.5 : 1,
+      }}>
+      <Tooltip content={breakpoint ? 'Remove pause' : 'Pause before this step'}>
+        <IconButton size="1" variant="ghost" color={breakpoint ? 'red' : 'gray'} aria-label="Toggle breakpoint"
+          onClick={onToggleBreakpoint}>
+          <span style={{
+            width: 10, height: 10, borderRadius: '50%',
+            background: breakpoint ? 'var(--red-9)' : 'transparent',
+            border: `1.5px solid ${breakpoint ? 'var(--red-9)' : 'var(--gray-8)'}`,
+          }} />
+        </IconButton>
+      </Tooltip>
+      <Button variant="ghost" color="gray" highContrast disabled={!done} onClick={onView}
+        style={{ flexGrow: 1, minWidth: 0, overflow: 'hidden', justifyContent: 'flex-start', margin: 0, height: 'auto', padding: '4px 6px' }}>
+        <Flex gap="2" align="center" width="100%">
+          {done && log ? (
+            log.success ? <CheckCircledIcon color="var(--green-9)" /> : <CrossCircledIcon color="var(--red-9)" />
+          ) : isNext ? <PlayIcon color="var(--accent-9)" /> : <span style={{ width: 15 }} />}
+          <Box flexGrow="1" style={{ textAlign: 'left', minWidth: 0 }}>
+            <Text as="div" size="2" truncate>{index + 1}. {name}</Text>
+            {log?.note && <Text as="div" size="1" color="gray" truncate>{log.note}</Text>}
+            {log?.error && <Text as="div" size="1" color="red" truncate>{log.error}</Text>}
+            {skipped && <Text as="div" size="1" color="gray">Skipped</Text>}
+          </Box>
+          {log && <Text size="1" color="gray">{log.durationMs.toFixed(0)} ms</Text>}
+        </Flex>
+      </Button>
+    </Flex>
+  )
+}
+
+function Summary({ session }: { session: DebugSession }) {
+  if (!session.finished) {
+    return <Text size="1" color="gray">Click a finished step to see the state it left. Red dots pause Run to next pause.</Text>
+  }
+  const response = session.state.response as Record<string, unknown> | undefined
+  const status = typeof response?.status_code === 'number' ? response.status_code : null
+  return (
+    <Callout.Root size="1" color={session.error ? 'red' : 'green'}>
+      <Callout.Text>
+        <Flex direction="column" gap="1">
+          <span>
+            Finished{status !== null && <> with <Badge color={statusColor(status)}>{status}</Badge></>} in {session.elapsedMs.toFixed(0)} ms.
+          </span>
+          {session.stopReason && <span>{session.stopReason}</span>}
+          {session.error && <span>{session.error}</span>}
+          {session.storeOutcome && <span>Store transaction: {session.storeOutcome}</span>}
+        </Flex>
+      </Callout.Text>
+    </Callout.Root>
+  )
+}
+
+function pretty(value: unknown): string {
+  return value === undefined ? '' : JSON.stringify(value, null, 2)
+}
+
+function changed(a: unknown, b: unknown): boolean {
+  return pretty(a) !== pretty(b)
+}
+
+/** Pretty JSON with the lines that differ from the previous state highlighted. */
+function JsonDiff({ value, previous }: { value: unknown; previous: unknown }) {
+  const lines = useMemo(() => {
+    const current = pretty(value).split('\n')
+    if (previous === undefined) return current.map((text) => ({ text, changed: false }))
+    const before = new Map<string, number>()
+    for (const line of pretty(previous).split('\n')) before.set(line, (before.get(line) ?? 0) + 1)
+    return current.map((text) => {
+      const left = before.get(text) ?? 0
+      if (left > 0) {
+        before.set(text, left - 1)
+        return { text, changed: false }
+      }
+      return { text, changed: true }
+    })
+  }, [value, previous])
+
+  if (value === undefined || value === null) return <Text size="2" color="gray">Nothing here yet.</Text>
+  return (
+    <Box style={{ fontFamily: 'var(--code-font-family)', fontSize: 'var(--font-size-1)' }}>
+      {lines.map((line, i) => (
+        <div key={i} style={{
+          whiteSpace: 'pre',
+          padding: '0 6px',
+          background: line.changed ? 'var(--amber-a4)' : undefined,
+          borderLeft: `3px solid ${line.changed ? 'var(--amber-9)' : 'transparent'}`,
+        }}>{line.text || ' '}</div>
+      ))}
+    </Box>
+  )
+}

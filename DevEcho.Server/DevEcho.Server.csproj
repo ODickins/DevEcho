@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Bogus" Version="35.6.5" />
+        <PackageReference Include="JmesPath.Net" Version="1.1.0" />
+        <PackageReference Include="JsonSchema.Net" Version="9.7.3" />
+        <PackageReference Include="MailKit" Version="5.1.1" />
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.1" />
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.1">
+            <PrivateAssets>all</PrivateAssets>
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+        </PackageReference>
+        <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.25.0" />
+        <!-- Pinned above the version Microsoft.IdentityModel.Tokens 8.25.0 brings in (10.0.2, GHSA-jhxf-6qff-p2jg). -->
+        <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
+        <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+        <PackageReference Include="protobuf-net.Reflection" Version="3.4.68" />
+        <PackageReference Include="Scriban" Version="7.6.2" />
+        <PackageReference Include="SmtpServer" Version="11.1.0" />
+        <PackageReference Include="YamlDotNet" Version="18.1.1" />
+    </ItemGroup>
+
+</Project>

@@ -1,0 +1,697 @@
+// Typed client for the DevEcho admin API at {AdminPath}/api. The DevEcho server serves this UI
+// under {AdminPath}/ too; under the Vite dev server, /api is proxied there instead.
+/**
+ * Where the UI is mounted, without a trailing slash: '/admin' when the DevEcho server serves it,
+ * '' under the Vite dev server. Read from the <base href> the server writes into index.html.
+ */
+export const basePath = new URL(document.baseURI).pathname.replace(/\/+$/, '')
+
+const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? `${basePath}/api`
+
+export type JsonObject = Record<string, unknown>
+
+export interface ProcessorStep {
+  type: string
+  /** Optional label for the pill and traces, e.g. "Fake customer". Empty shows the processor type's name. */
+  name?: string | null
+  enabled: boolean
+  settings: JsonObject | null
+}
+
+export type ConditionSource = 'header' | 'query' | 'route' | 'form' | 'json' | 'body' | 'template'
+export type ConditionOperator = 'equals' | 'notEquals' | 'contains' | 'startsWith' | 'regex' | 'exists' | 'notExists'
+
+/** One test on the request. All conditions in a branch must pass; a branch with none is "everything else". */
+export interface Condition {
+  source: ConditionSource
+  key: string | null
+  operator: ConditionOperator
+  value: string | null
+  ignoreCase: boolean
+}
+
+/** A scenario inside a flow. Its processors always start with Response Setup. */
+export interface Branch {
+  name: string
+  enabled: boolean
+  /** The permanent last branch: no conditions, can't be deleted or moved. */
+  isCatchAll: boolean
+  conditions: Condition[]
+  processors: ProcessorStep[]
+  /** Recorded by a Proxy step: off until someone keeps it. */
+  isDraft?: boolean
+}
+
+export interface Flow {
+  id: string
+  name: string
+  description: string | null
+  method: string
+  pathTemplate: string
+  priority: number
+  enabled: boolean
+  createdAt: string
+  updatedAt: string
+  branches: Branch[]
+}
+
+export type FlowInput = Omit<Flow, 'id' | 'createdAt' | 'updatedAt'>
+
+export type FieldKind =
+  | 'text' | 'template' | 'code' | 'number' | 'expression' | 'headers' | 'select' | 'groupedSelect' | 'switch' | 'password' | 'file' | 'rows'
+
+export interface ProcessorField {
+  key: string
+  label: string
+  kind: FieldKind
+  default: unknown
+  help: string | null
+  options: string[] | null
+  optionLabels: string[] | null
+  /** "key=a|b": show only when another setting has one of these values. */
+  visibleWhen: string | null
+  /** For 'rows': the fields of each row. */
+  columns: ProcessorField[] | null
+  /** For 'number': the allowed range (whole numbers only). */
+  min?: number | null
+  max?: number | null
+  /** Must not be left empty. */
+  required?: boolean
+}
+
+export type ProcessorCategory = 'setup' | 'body' | 'calls' | 'checks' | 'data' | 'timing' | 'protocols' | 'response'
+
+export interface ProcessorType {
+  type: string
+  name: string
+  description: string
+  category: ProcessorCategory
+  isBodyWriter: boolean
+  fields: ProcessorField[]
+}
+
+/** A file in the fixtures folder. */
+export interface FixtureFile {
+  path: string
+  size: number
+  modifiedAt: string
+}
+
+export interface HistorySummary {
+  id: string
+  timestamp: string
+  flowId: string | null
+  flowName: string | null
+  branchName: string | null
+  method: string
+  path: string
+  queryString: string | null
+  statusCode: number
+  durationMs: number
+  hasError: boolean
+  /** 'request' for incoming calls, 'callback' for calls DevEcho made later. */
+  kind: 'request' | 'callback'
+  parentRequestId: string | null
+}
+
+export interface HistoryPage {
+  items: HistorySummary[]
+  nextBeforeId: string | null
+}
+
+export interface StepLog {
+  type: string
+  name: string
+  success: boolean
+  durationMs: number
+  error: string | null
+  /** What the step did, e.g. "Saved vars.carrier". */
+  note?: string | null
+  /** Response as it stood after this step (what the next step saw as `previous`). */
+  statusCode: number | null
+  headers: Record<string, string> | null
+  contentType: string | null
+  body: string | null
+}
+
+/** A body kept in history. `data` is base64 and holds at most MaxCapturedBodyLength bytes; `size` is the full size. */
+export interface StoredBody {
+  data: string | null
+  size: number
+  contentType: string | null
+  truncated: boolean
+}
+
+export interface HistoryDetail {
+  id: string
+  timestamp: string
+  flowId: string | null
+  flowName: string | null
+  branchName: string | null
+  method: string
+  path: string
+  queryString: string | null
+  remoteIp: string | null
+  requestHeaders: Record<string, string> | null
+  requestBody: StoredBody
+  statusCode: number
+  responseHeaders: Record<string, string> | null
+  responseBody: StoredBody
+  durationMs: number
+  error: string | null
+  steps: StepLog[] | null
+  newerId: string | null
+  olderId: string | null
+  kind: 'request' | 'callback'
+  requestId: string | null
+  /** For a callback: the history entry of the request that scheduled it. */
+  parentId: string | null
+  callbacks: HistorySummary[]
+}
+
+export interface ServerInfo {
+  adminPath: string
+  redirectRootToAdmin: boolean
+  historyRetention: string
+  historyCleanupInterval: string
+  maxCapturedBodyLength: number
+  methods: string[]
+  conditionSources: ConditionSource[]
+  conditionOperators: ConditionOperator[]
+  requiredFirstProcessor: string
+}
+
+export interface HistoryFilter {
+  flowId?: string
+  unmatched?: boolean
+  search?: string
+  status?: number
+  errorsOnly?: boolean
+  beforeId?: string
+  take?: number
+}
+
+export interface KeyValue {
+  name: string
+  value: string
+}
+
+export interface TestRequest {
+  method: string
+  path: string
+  query: KeyValue[]
+  headers: KeyValue[]
+  body: string
+}
+
+export interface FlowTestResult {
+  methodMatched: boolean
+  pathMatched: boolean
+  route: Record<string, string | null>
+  branchName: string | null
+  branchIndex: number | null
+  statusCode: number
+  headers: Record<string, string>
+  body: string | null
+  durationMs: number
+  error: string | null
+  steps: StepLog[]
+  storeOutcome?: string | null
+}
+
+export interface StoredFile {
+  id: string
+  fileName: string
+  contentType: string
+  size: number
+  createdAt: string
+}
+
+export interface StoreEntry {
+  scope: string
+  storeName: string
+  key: string
+  data: JsonObject
+  updatedAt: string
+  expiresAt: string | null
+}
+
+export interface EmailTestResult {
+  sent: boolean
+  messageId: string | null
+  to: string[]
+  error: string | null
+}
+
+export interface DebugProcessor {
+  type: string
+  name: string
+  settings: JsonObject | null
+}
+
+export interface DebugSession {
+  sessionId: string | null
+  methodMatched: boolean
+  pathMatched: boolean
+  route: Record<string, string | null>
+  branchName: string | null
+  branchIndex: number | null
+  processors: DebugProcessor[]
+  /** Index of the next processor to run. */
+  position: number
+  finished: boolean
+  error: string | null
+  stopReason: string | null
+  storeOutcome: string | null
+  fakeOutsideCalls: boolean
+  steps: StepLog[]
+  state: JsonObject
+  elapsedMs: number
+}
+
+export interface DebugStateInput {
+  vars?: JsonObject
+  response?: { statusCode?: number; headers?: Record<string, string>; contentType?: string; body?: string }
+}
+
+export type StatsRange = '1h' | '24h' | '7d'
+
+export interface StatsTotals {
+  requests: number
+  avgMs: number
+  p95Ms: number
+  /** 4xx and 5xx as a share of requests, 0 to 1. */
+  errorRate: number
+  fallbackHits: number
+  activeFlows: number
+}
+
+export interface StatsBucket {
+  start: string
+  requests: number
+  avgMs: number | null
+  errors: number
+}
+
+export interface Stats {
+  range: StatsRange
+  from: string
+  to: string
+  bucketMinutes: number
+  current: StatsTotals
+  previous: StatsTotals
+  buckets: StatsBucket[]
+  status: { success: number; redirect: number; clientError: number; serverError: number }
+  busiestFlows: { flowId: string; name: string; requests: number; avgMs: number; errorRate: number }[]
+}
+
+export interface MailStatsTotals {
+  received: number
+  /** Delivered straight to the inbox by a Send email step. */
+  fromSteps: number
+  withAttachments: number
+  avgSizeBytes: number
+  /** Distinct recipient addresses. */
+  recipients: number
+}
+
+/** Inbox numbers for the Dashboard. `unread` and `stored` are the whole inbox now, whatever the range. */
+export interface MailStats {
+  range: StatsRange
+  from: string
+  to: string
+  bucketMinutes: number
+  enabled: boolean
+  listening: boolean
+  unread: number
+  stored: number
+  current: MailStatsTotals
+  previous: MailStatsTotals
+  buckets: { start: string; received: number }[]
+  topRecipients: { address: string; received: number }[]
+}
+
+export interface TrafficStatsTotals {
+  calls: number
+  decrypted: number
+  tunnelled: number
+  plainHttp: number
+  /** Never answered: couldn't connect, TLS failed, or the connection broke. */
+  failed: number
+  /** Answered 4xx or 5xx. */
+  errorResponses: number
+  /** (failed + errorResponses) / calls, 0 to 1. */
+  errorRate: number
+  /** Mean time of finished requests; tunnels aren't timed. */
+  avgMs: number
+  bytes: number
+  hosts: number
+}
+
+/** HTTP proxy numbers for the Dashboard. Replays from the Traffic page aren't counted. */
+export interface TrafficStats {
+  range: StatsRange
+  from: string
+  to: string
+  bucketMinutes: number
+  enabled: boolean
+  listening: boolean
+  decrypting: boolean
+  current: TrafficStatsTotals
+  previous: TrafficStatsTotals
+  buckets: { start: string; calls: number; avgMs: number | null; errors: number }[]
+  busiestHosts: { host: string; calls: number; avgMs: number | null; errorRate: number; bytes: number }[]
+}
+
+/** Thrown for non-2xx responses. `errors` holds field errors from validation problems. */
+export class ApiError extends Error {
+  readonly status: number
+  readonly errors: Record<string, string[]>
+
+  constructor(status: number, message: string, errors: Record<string, string[]> = {}) {
+    super(message)
+    this.status = status
+    this.errors = errors
+  }
+}
+
+/** Shown when the browser gets no answer at all, e.g. the DevEcho server is stopped. */
+export const UNREACHABLE_MESSAGE = "Can't reach the DevEcho server. Check that it's running, then try again."
+
+/** fetch, but a network failure ("Failed to fetch") becomes an ApiError with status 0 and a clear message. */
+async function send(url: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init)
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') throw e
+    throw new ApiError(0, UNREACHABLE_MESSAGE)
+  }
+}
+
+/**
+ * The words to show for an error answer: the field messages themselves when there are any (not the generic
+ * "One or more validation errors occurred."), else our errorMessage, else the problem title.
+ */
+function problemMessage(problem: { errorMessage?: string; title?: string } | null, errors: Record<string, string[]>): string | null {
+  const messages = [...new Set(Object.values(errors).flat())]
+  if (messages.length > 0) {
+    const shown = messages.slice(0, 3).join(' ')
+    return messages.length > 3 ? `${shown} (and ${messages.length - 3} more)` : shown
+  }
+
+  return problem?.errorMessage ?? problem?.title ?? null
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await send(BASE + path, {
+    ...init,
+    headers: { 'Content-Type': 'application/json', ...init?.headers },
+  })
+
+  if (!response.ok) {
+    let message = `${response.status} ${response.statusText}`
+    let errors: Record<string, string[]> = {}
+    try {
+      const problem = await response.json()
+      errors = problem.errors ?? {}
+      message = problemMessage(problem, errors) ?? message
+    } catch {
+      // Body was not JSON; keep the status text.
+    }
+    throw new ApiError(response.status, message, errors)
+  }
+
+  return response.status === 204 ? (undefined as T) : ((await response.json()) as T)
+}
+
+function queryString(filter: HistoryFilter): string {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(filter)) {
+    if (value !== undefined && value !== '' && value !== false) params.set(key, String(value))
+  }
+  const text = params.toString()
+  return text ? `?${text}` : ''
+}
+
+export interface FlowExport {
+  text: string
+  fileName: string
+  /** Secrets travel as {{ env.NAME }}; these variables must be set where the file is used. */
+  envNames: string[]
+}
+
+/** What to do when an imported flow has the same method and path as one that exists. */
+export type ImportConflict = 'skip' | 'replace' | 'keep'
+
+export interface FlowImportResult {
+  created: string[]
+  replaced: string[]
+  skipped: string[]
+  problems: { index: number; name: string | null; errors: Record<string, string[]> }[]
+}
+
+/** What POST /flows/validate says about a draft: the same error keys a save would return, without saving. */
+export interface FlowValidation {
+  valid: boolean
+  errorMessage: string | null
+  errors: Record<string, string[]>
+}
+
+export function flowToInput(flow: Flow): FlowInput {
+  const { name, description, method, pathTemplate, priority, enabled, branches } = flow
+  return { name, description: description ?? '', method, pathTemplate, priority, enabled, branches }
+}
+
+/** A file a Capture upload step kept. */
+export interface CapturedUpload {
+  id: string
+  capturedAt: string
+  bucket: string
+  flowId: string | null
+  flowName: string | null
+  requestId: string
+  fieldName: string | null
+  fileName: string
+  contentType: string
+  size: number
+}
+
+/** One call an Expectations step recorded. */
+export interface RecordedCall {
+  at: string
+  method: string
+  path: string
+  query: string | null
+  requestId: string
+  flowId: string
+  flowName: string
+  value: string | null
+}
+
+export interface Expectation {
+  name: string
+  value: string | null
+  count: number
+  calls: RecordedCall[]
+}
+
+/** URL that downloads a kept upload (inline shows it in the browser instead). */
+export function uploadContentUrl(id: string, inline = false): string {
+  return `${BASE}/uploads/${id}/content${inline ? '?inline=true' : ''}`
+}
+
+/** Absolute URL a test calls to check an expectation, e.g. ?times=3. */
+export function expectationVerifyUrl(name: string): string {
+  return new URL(`${BASE}/expectations/${encodeURIComponent(name)}/verify`, window.location.href).toString()
+}
+
+/** URL of a stored body's raw bytes (served with its original content type). */
+export function historyBodyUrl(id: string, part: 'request' | 'response'): string {
+  return `${BASE}/history/${id}/body/${part}`
+}
+
+/** A problem in a template, with its 1-based line and column. */
+export interface TemplateMessage {
+  message: string
+  line: number
+  column: number
+}
+
+/** A path the template read that had no value in the sample. */
+export interface MissingPath {
+  path: string
+  line: number
+  column: number
+}
+
+export interface TemplateCheck {
+  parseErrors: TemplateMessage[]
+  output: string | null
+  renderError: string | null
+  /** null when the output isn't meant to be JSON. */
+  isJson: boolean | null
+  jsonError: string | null
+  missing: MissingPath[]
+}
+
+export interface TemplatePreviewInput {
+  flow: FlowInput
+  branch: Branch
+  /** The processor being written: every enabled step before it runs first. */
+  processorIndex: number
+  request?: TestRequest
+  template?: string
+  contentType?: string
+  fakeOutsideCalls?: boolean
+  flowId?: string
+}
+
+export interface TemplatePreview {
+  /** What the template sees: request, response, previous, steps, flow, branch, vars, store. */
+  state: JsonObject
+  /** For each name in vars, the step that set it. */
+  varSources: Record<string, string>
+  steps: { type: string; name: string; success: boolean; note: string | null }[]
+  /** Set when a step before this one failed or stopped the branch. */
+  problem: string | null
+  check: TemplateCheck | null
+  durationMs: number
+}
+
+export const api = {
+  info: () => request<ServerInfo>('/info'),
+  processors: () => request<ProcessorType[]>('/processors'),
+  flows: () => request<Flow[]>('/flows'),
+  flow: (id: string) => request<Flow>(`/flows/${id}`),
+  createFlow: (input: FlowInput) => request<Flow>('/flows', { method: 'POST', body: JSON.stringify(input) }),
+  updateFlow: (id: string, input: FlowInput) =>
+    request<Flow>(`/flows/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
+  /** Checks a draft with the same rules as a save, without saving it. */
+  validateFlow: (input: FlowInput, signal?: AbortSignal) =>
+    request<FlowValidation>('/flows/validate', { method: 'POST', body: JSON.stringify(input), signal }),
+  /** Runs a flow (saved or not) against a request. Nothing is saved or recorded in history. */
+  testFlow: (flow: FlowInput, testRequest: TestRequest, flowId?: string) =>
+    request<FlowTestResult>('/flows/test', { method: 'POST', body: JSON.stringify({ flow, request: testRequest, flowId }) }),
+  /** The template helper: runs the steps before a processor (outside calls faked, store untouched) and renders a draft. */
+  templatePreview: (input: TemplatePreviewInput, signal?: AbortSignal) =>
+    request<TemplatePreview>('/templates/preview', { method: 'POST', body: JSON.stringify(input), signal }),
+  uploadFile: async (file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    const response = await send(`${BASE}/files`, { method: 'POST', body: form })
+    if (!response.ok) {
+      let message = `${response.status} ${response.statusText}`
+      try {
+        const problem = await response.json()
+        message = problemMessage(problem, problem.errors ?? {}) ?? message
+      } catch { /* not JSON */ }
+      throw new ApiError(response.status, message)
+    }
+    return (await response.json()) as StoredFile
+  },
+  file: (id: string) => request<StoredFile>(`/files/${id}`),
+  /** Files in the fixtures folder that Static file steps serve. */
+  fixtures: () => request<{ root: string; files: FixtureFile[] }>('/fixtures'),
+  /** Puts a file into the fixtures folder (optionally in a sub-folder). A 409 means it exists; send overwrite to replace it. */
+  uploadFixture: async (file: File, folder: string, overwrite: boolean) => {
+    const form = new FormData()
+    form.append('file', file)
+    form.append('folder', folder)
+    form.append('overwrite', String(overwrite))
+    const response = await send(`${BASE}/fixtures`, { method: 'POST', body: form })
+    if (!response.ok) {
+      let message = `${response.status} ${response.statusText}`
+      try {
+        const problem = await response.json()
+        message = problemMessage(problem, problem.errors ?? {}) ?? message
+      } catch { /* not JSON */ }
+      throw new ApiError(response.status, message)
+    }
+    return (await response.json()) as FixtureFile
+  },
+  deleteFixture: (path: string) =>
+    request<{ deleted: string }>(`/fixtures?path=${encodeURIComponent(path)}`, { method: 'DELETE' }),
+  storeEntries: (name?: string) => request<StoreEntry[]>(`/stores${name ? `?name=${encodeURIComponent(name)}` : ''}`),
+  resetStore: (name?: string) =>
+    request<{ deleted: number }>(`/stores${name ? `?name=${encodeURIComponent(name)}` : ''}`, { method: 'DELETE' }),
+  uploads: (bucket: string) => request<CapturedUpload[]>(`/uploads?bucket=${encodeURIComponent(bucket)}`),
+  clearUploads: (bucket: string) =>
+    request<{ deleted: number }>(`/uploads?bucket=${encodeURIComponent(bucket)}`, { method: 'DELETE' }),
+  expectation: (name: string) => request<Expectation>(`/expectations/${encodeURIComponent(name)}`),
+  resetExpectation: (name: string) =>
+    request<{ reset: boolean }>(`/expectations/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  testEmail: (settings: JsonObject, testRequest?: TestRequest) =>
+    request<EmailTestResult>('/processors/send-email/test', { method: 'POST', body: JSON.stringify({ settings, request: testRequest }) }),
+  debugStart: (flow: FlowInput, testRequest: TestRequest, flowId: string | undefined, fakeOutsideCalls: boolean) =>
+    request<DebugSession>('/debug', { method: 'POST', body: JSON.stringify({ flow, request: testRequest, flowId, fakeOutsideCalls }) }),
+  debugStep: (id: string) => request<DebugSession>(`/debug/${id}/step`, { method: 'POST' }),
+  debugSetState: (id: string, state: DebugStateInput) =>
+    request<DebugSession>(`/debug/${id}/state`, { method: 'PUT', body: JSON.stringify(state) }),
+  debugFake: (id: string, fake: boolean) => request<DebugSession>(`/debug/${id}/fake?fake=${fake}`, { method: 'PUT' }),
+  debugEnd: (id: string) => request<void>(`/debug/${id}`, { method: 'DELETE' }),
+  duplicateFlow: (id: string) => request<Flow>(`/flows/${id}/duplicate`, { method: 'POST' }),
+  deleteFlow: (id: string) => request<void>(`/flows/${id}`, { method: 'DELETE' }),
+  deleteFlows: (ids: string[]) => request<{ deleted: number }>('/flows/delete', { method: 'POST', body: JSON.stringify({ ids }) }),
+  /** The seed-file format: a JSON array of flows. No ids exports every flow. */
+  exportFlows: async (ids: string[]): Promise<FlowExport> => {
+    const response = await send(`${BASE}/flows/export`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }),
+    })
+    if (!response.ok) throw new ApiError(response.status, `${response.status} ${response.statusText}`)
+    const text = await response.text()
+    const fileName = /filename="?([^";]+)"?/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? 'devecho-flows.json'
+    const envNames = [...new Set([...text.matchAll(/\{\{\s*env\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g)].map((m) => m[1]))]
+    return { text, fileName, envNames }
+  },
+  importFlows: (flows: unknown, onConflict: ImportConflict) =>
+    request<FlowImportResult>(`/flows/import?onConflict=${onConflict}`, { method: 'POST', body: JSON.stringify(flows) }),
+  history: (filter: HistoryFilter) => request<HistoryPage>(`/history${queryString(filter)}`),
+  /** `scope` keeps Newer/Older inside the flow filter the list was showing. */
+  historyEntry: (id: string, scope: { flowId?: string; unmatched?: boolean } = {}) =>
+    request<HistoryDetail>(`/history/${id}${queryString(scope)}`),
+  stats: (range: StatsRange, flowId?: string) =>
+    request<Stats>(`/stats?range=${range}${flowId ? `&flowId=${flowId}` : ''}`),
+  mailStats: (range: StatsRange) => request<MailStats>(`/stats/mail?range=${range}`),
+  trafficStats: (range: StatsRange) => request<TrafficStats>(`/stats/traffic?range=${range}`),
+  clearHistory: (flowId?: string) =>
+    request<{ deleted: number }>(`/history${flowId ? `?flowId=${flowId}` : ''}`, { method: 'DELETE' }),
+}
+
+export const HTTP_METHODS = ['ANY', 'GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'QUERY', 'HEAD', 'OPTIONS'] as const
+
+export const RESPONSE_SETUP = 'response-setup'
+
+/** URL of an uploaded file's bytes. */
+export function fileContentUrl(id: string): string {
+  return `${BASE}/files/${id}/content`
+}
+
+export const PROCESSOR_GROUPS: { category: ProcessorCategory; label: string; hint?: string }[] = [
+  { category: 'body', label: 'Body writers', hint: 'One per branch: these write the response body.' },
+  { category: 'protocols', label: 'Protocols', hint: 'GraphQL, SOAP, WebSocket, gRPC and sign-in. Steps that answer count as the body writer.' },
+  { category: 'response', label: 'Response tweaks', hint: 'Change the response another step wrote: cookies and compression.' },
+  { category: 'calls', label: 'Calls', hint: 'Call other systems, now or later.' },
+  { category: 'checks', label: 'Checks', hint: 'Check the request, or fail on purpose.' },
+  { category: 'data', label: 'Data', hint: 'Variables, stores, tokens, fake data and logging.' },
+  { category: 'timing', label: 'Timing', hint: 'Delays.' },
+]
+
+export const CONDITION_SOURCES: { value: ConditionSource; label: string; keyLabel?: string }[] = [
+  { value: 'header', label: 'Header', keyLabel: 'key' },
+  { value: 'query', label: 'Query', keyLabel: 'page' },
+  { value: 'route', label: 'Route value', keyLabel: 'id' },
+  { value: 'json', label: 'JSON body', keyLabel: 'order.items[0].id' },
+  { value: 'form', label: 'Form field', keyLabel: 'username' },
+  { value: 'body', label: 'Raw body' },
+  { value: 'template', label: 'Scriban' },
+]
+
+export const CONDITION_OPERATORS: { value: ConditionOperator; label: string; needsValue: boolean }[] = [
+  { value: 'equals', label: 'equals', needsValue: true },
+  { value: 'notEquals', label: 'does not equal', needsValue: true },
+  { value: 'contains', label: 'contains', needsValue: true },
+  { value: 'startsWith', label: 'starts with', needsValue: true },
+  { value: 'regex', label: 'matches regex', needsValue: true },
+  { value: 'exists', label: 'exists', needsValue: false },
+  { value: 'notExists', label: 'is missing', needsValue: false },
+]

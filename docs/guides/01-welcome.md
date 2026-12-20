@@ -1,0 +1,25 @@
+---
+title: Welcome to DevEcho
+group: Getting started
+---
+# Welcome to DevEcho
+
+We give developers an easy way to mock the upstream APIs their app depends on, so you can build and test against them with no costs: no paid API calls, no sandbox accounts, no rate limits. And when your app sends email, point it at our SMTP inbox to see exactly how each message will look, without delivering any mail.
+
+- **Any path works.** A request to a path no flow handles gets a 404 that echoes the request back, so you can see what your app sent.
+- **Flows** decide the answers. A flow matches a method and a path, then picks one of its branches by looking at the request.
+- **History** keeps every request and response for a while, so you can look at what happened and replay it.
+- **The Inbox** catches every email sent to our SMTP port (2525 by default). We accept any sender and any recipient, and nothing is passed on.
+- **Everything we serve for ourselves lives under the admin path** (`/admin` by default): this UI, its assets and the management API at `/admin/api`. Flows can never use a path that starts with it.
+
+## The pages
+
+| Page | What it is for |
+| --- | --- |
+| Dashboard | How many requests came in, how fast we answered and how many failed. |
+| Flows | Build and change the mock responses. |
+| History | Every request we answered, with its full request, response and trace. |
+| Inbox | Every email we caught, with its HTML, text, headers, raw source and attachments. |
+| Guides | This manual. |
+
+Next, [run DevEcho](/guides/running), [build your first flow](/guides/first-flow) and [catch your app's email](/guides/inbox).

@@ -1,0 +1,97 @@
+/* Traffic: shares the Inbox's mail-client layout (inbox.css); these are its own pieces. */
+.traffic-filters {
+  display: grid;
+  grid-template-columns: minmax(160px, 1.4fr) minmax(130px, 1fr) minmax(130px, 1fr);
+  gap: 8px;
+  flex: 1 1 520px;
+  min-width: 0;
+  max-width: 720px;
+}
+.traffic-panes { grid-template-columns: minmax(320px, 420px) minmax(0, 1fr); }
+.traffic-row { padding: 12px 16px; }
+.traffic-row[data-state='failed'] .traffic-path { color: var(--red-11); }
+.traffic-path { font-family: var(--code-font-family); font-size: 12.5px; }
+.traffic-row-meta svg { width: 11px; height: 11px; }
+
+.traffic-reader-head { padding: 20px 24px 0; }
+.traffic-url {
+  font-family: var(--code-font-family);
+  font-size: 15px !important;
+  font-weight: 500 !important;
+  word-break: break-all;
+  line-height: 1.45;
+}
+.traffic-reader-tabs { flex: none; display: flex; flex-direction: column; padding: 12px 24px 24px; }
+.traffic-reader-tabs > .rt-TabsList { flex-shrink: 0; }
+.traffic-tab-body { padding-top: 16px; }
+.traffic-headers {
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid var(--gray-a5);
+  border-radius: var(--radius-3);
+}
+.traffic-sticky { position: sticky; top: 0; background: var(--color-panel-solid); z-index: 1; }
+
+.traffic-timing-track {
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--gray-a3);
+  overflow: hidden;
+}
+.traffic-timing-bar { height: 100%; border-radius: 999px; background: var(--accent-9); }
+
+.traffic-frames {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 640px;
+  overflow: auto;
+}
+.traffic-frame {
+  padding: 10px 12px;
+  border: 1px solid var(--gray-a4);
+  border-left: 3px solid var(--blue-8);
+  border-radius: var(--radius-3);
+}
+.traffic-frame[data-direction='sent'] { border-left-color: var(--green-8); }
+.traffic-frame-body, .traffic-snippet {
+  margin: 0;
+  max-height: 240px;
+  overflow: auto;
+  font-family: var(--code-font-family);
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.traffic-snippet {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-2);
+  background: var(--gray-a3);
+}
+.traffic-settings { max-width: 520px; }
+
+.decrypt-on {
+  padding: 4px 4px 4px 12px;
+  border-radius: var(--radius-3);
+  background: var(--amber-a3);
+  color: var(--amber-11);
+}
+.decrypt-countdown { font-variant-numeric: tabular-nums; font-family: var(--code-font-family); }
+
+@media (max-width: 1100px) {
+  .traffic-panes { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  .traffic-filters { grid-template-columns: 1fr; flex-basis: 100%; }
+  .traffic-reader-head { padding: 16px 16px 0; }
+  .traffic-reader-tabs { padding: 12px 16px 16px; }
+}
+
+/* Six sections in the top bar: on iPad portrait, tighten the links so they still fit on one row. */
+@media (min-width: 721px) and (max-width: 900px) {
+  .top-nav-link { padding: 0 8px !important; gap: 6px !important; }
+}

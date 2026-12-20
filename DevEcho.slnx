@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="DevEcho.Server/DevEcho.Server.csproj" />
+  <Project Path="DevEcho.Tests/DevEcho.Tests.csproj" />
+</Solution>

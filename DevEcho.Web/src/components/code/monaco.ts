@@ -1,0 +1,219 @@
+// Monaco is bundled with the app (no CDN), so editors work offline and under any admin path.
+import * as monaco from 'monaco-editor/editor'
+import 'monaco-editor/features/register.all'
+import 'monaco-editor/languages/definitions/yaml/register'
+import 'monaco-editor/languages/definitions/xml/register'
+import 'monaco-editor/languages/definitions/html/register'
+import 'monaco-editor/languages/definitions/javascript/register'
+import 'monaco-editor/languages/definitions/css/register'
+import 'monaco-editor/languages/definitions/markdown/register'
+import 'monaco-editor/languages/definitions/graphql/register'
+import { jsonDefaults } from 'monaco-editor/languages/features/json/register'
+import EditorWorker from 'monaco-editor/editor/editor.worker?worker'
+import JsonWorker from 'monaco-editor/language/json/json.worker?worker'
+import { loader } from '@monaco-editor/react'
+
+self.MonacoEnvironment = {
+  getWorker: (_id: string, label: string) => (label === 'json' ? new JsonWorker() : new EditorWorker()),
+}
+
+// No network: $schema URLs aren't fetched, so they don't show a "can't load" warning.
+jsonDefaults.setDiagnosticsOptions({ validate: true, allowComments: false, trailingCommas: 'error', enableSchemaRequest: false, schemaRequest: 'ignore' })
+loader.config({ monaco })
+
+export const SCRIBAN = 'scriban-json'
+
+/** What templates can read. Children of each node are what Monaco suggests after a dot. */
+interface Node { doc: string; children?: Record<string, Node> }
+const leaf = (doc: string): Node => ({ doc })
+
+const MESSAGE = (what: string): Record<string, Node> => ({
+  status_code: leaf(`${what} status code`),
+  headers: leaf(`${what} headers, lower-case names`),
+  content_type: leaf(`${what} content type`),
+  body: leaf(`${what} body as text`),
+  json: leaf(`${what} body parsed as JSON (null if not JSON)`),
+})
+
+const ROOT: Record<string, Node> = {
+  request: {
+    doc: 'The incoming request',
+    children: {
+      id: leaf('Request id'),
+      timestamp: leaf('When it arrived'),
+      method: leaf('HTTP method, e.g. POST'),
+      path: leaf('Path, e.g. /api/orders/42'),
+      query_string: leaf('Raw query string'),
+      query: leaf('Query values by name (array if repeated)'),
+      headers: leaf('Headers, lower-case names, e.g. request.headers["content-type"]'),
+      route: leaf('Values from {name} in the path template'),
+      content_type: leaf('Content-Type of the body'),
+      body: leaf('Raw body text'),
+      json: leaf('Body parsed as JSON (null if not JSON)'),
+      form: leaf('Form fields for form posts'),
+      remote_ip: leaf('Caller IP address'),
+    },
+  },
+  response: { doc: 'The response built so far', children: MESSAGE('Response') },
+  previous: {
+    doc: 'Output of the processor before this one',
+    children: { type: leaf('Processor type'), name: leaf('Processor name'), ...MESSAGE('Its') },
+  },
+  steps: leaf('Outputs of all earlier processors, e.g. steps[0].status_code'),
+  vars: leaf('Values saved by earlier processors (Save result as)'),
+  store: leaf('Stateful stores, e.g. store.<name>[key].<field>'),
+  flow: { doc: 'The matched flow', children: { id: leaf('Flow id'), name: leaf('Flow name') } },
+  branch: { doc: 'The matched branch', children: { id: leaf('Branch id'), name: leaf('Branch name') } },
+  fake: { doc: 'Fake data from Bogus, e.g. fake.vehicle.vin', children: {} },
+  hmac: { doc: 'HMAC signatures', children: { sha256: leaf('hmac.sha256 data key'), sha1: leaf('hmac.sha1 data key') } },
+  guid: leaf('A new random GUID'),
+  to_json: leaf('Serializes a value as JSON: to_json vars.x'),
+  parse_json: leaf('Parses JSON text: parse_json request.body'),
+  date: { doc: 'Scriban date functions', children: { now: leaf('Current time'), to_string: leaf('date.to_string d "%F"') } },
+  string: {
+    doc: 'Scriban string functions',
+    children: Object.fromEntries(['upcase', 'downcase', 'capitalize', 'size', 'replace', 'contains', 'starts_with', 'ends_with', 'split', 'strip', 'truncate', 'slice']
+      .map((f) => [f, leaf(`string.${f}`)])),
+  },
+  array: {
+    doc: 'Scriban array functions',
+    children: Object.fromEntries(['size', 'first', 'last', 'join', 'map', 'sort', 'uniq', 'reverse', 'add', 'limit', 'offset']
+      .map((f) => [f, leaf(`array.${f}`)])),
+  },
+  math: { doc: 'Scriban math functions', children: Object.fromEntries(['round', 'floor', 'ceil', 'abs', 'format'].map((f) => [f, leaf(`math.${f}`)])) },
+}
+
+const KEYWORDS = ['for', 'in', 'end', 'if', 'else', 'elseif', 'while', 'case', 'when', 'capture', 'func', 'ret', 'break', 'continue', 'with', 'include', 'tablerow']
+
+const snake = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase()
+
+/** Feeds the Fake data catalogue ("vehicle.vin", labels "Vehicle › VIN") into suggestions under fake. */
+export function setFakeCatalogue(options: string[], labels: string[]) {
+  const fake = ROOT.fake.children!
+  options.forEach((key, i) => {
+    const [group, item] = key.split('.')
+    if (!group || !item) return
+    const groupNode = (fake[group] ??= { doc: `${labels[i]?.split(' › ')[0] ?? group} fake data`, children: {} })
+    groupNode.children![snake(item)] = leaf(labels[i] ?? key)
+  })
+}
+
+let registered = false
+
+/** Registers the Scriban-in-JSON language once: colours, brackets and suggestions inside {{ }}. */
+export function registerScriban() {
+  if (registered) return
+  registered = true
+  monaco.languages.register({ id: SCRIBAN })
+  monaco.languages.setLanguageConfiguration(SCRIBAN, {
+    brackets: [['{{', '}}'], ['{', '}'], ['[', ']'], ['(', ')']],
+    autoClosingPairs: [
+      { open: '{', close: '}' }, { open: '[', close: ']' }, { open: '(', close: ')' },
+      { open: '"', close: '"', notIn: ['string'] },
+    ],
+    surroundingPairs: [{ open: '{', close: '}' }, { open: '[', close: ']' }, { open: '"', close: '"' }],
+  })
+  monaco.languages.setMonarchTokensProvider(SCRIBAN, {
+    keywords: KEYWORDS,
+    tokenizer: {
+      root: [
+        [/\{\{-?/, { token: 'delimiter.bracket.scriban', next: '@code' }],
+        [/"/, { token: 'string', next: '@string' }],
+        [/-?\d+(\.\d+)?([eE][-+]?\d+)?/, 'number'],
+        [/\b(true|false|null)\b/, 'keyword'],
+        [/[{}[\],:]/, 'delimiter'],
+      ],
+      string: [
+        [/\{\{-?/, { token: 'delimiter.bracket.scriban', next: '@code' }],
+        [/[^"\\{]+/, 'string'],
+        [/\\./, 'string.escape'],
+        [/\{/, 'string'],
+        [/"/, { token: 'string', next: '@pop' }],
+      ],
+      code: [
+        [/-?\}\}/, { token: 'delimiter.bracket.scriban', next: '@pop' }],
+        [/[a-zA-Z_]\w*/, { cases: { '@keywords': 'keyword', '@default': 'variable' } }],
+        [/"[^"]*"|'[^']*'/, 'string'],
+        [/\d+(\.\d+)?/, 'number'],
+        [/[|.[\]()=<>!+\-*/%,]/, 'operator'],
+        [/\s+/, 'white'],
+      ],
+    },
+  })
+  monaco.languages.registerCompletionItemProvider(SCRIBAN, {
+    triggerCharacters: ['.', '{', ' ', '|'],
+    provideCompletionItems(model, position) {
+      const before = model.getValueInRange({ startLineNumber: 1, startColumn: 1, endLineNumber: position.lineNumber, endColumn: position.column })
+      const inside = before.lastIndexOf('{{') > before.lastIndexOf('}}')
+      const word = model.getWordUntilPosition(position)
+      const range = new monaco.Range(position.lineNumber, word.startColumn, position.lineNumber, word.endColumn)
+      if (!inside) {
+        return { suggestions: [{
+          label: '{{ }}', kind: monaco.languages.CompletionItemKind.Snippet, insertText: '{{ ${1:request.json} }}',
+          insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet, range, documentation: 'Insert a template value',
+        }] }
+      }
+      const path = /([a-zA-Z_][\w]*(?:\.[\w]*)*)$/.exec(before)?.[1] ?? ''
+      const parts = path.split('.')
+      parts.pop()
+      let nodes: Record<string, Node> | undefined = ROOT
+      for (const part of parts) nodes = nodes?.[part]?.children
+      if (!nodes) return { suggestions: [] }
+      const suggestions: monaco.languages.CompletionItem[] = Object.entries(nodes).map(([name, node]) => ({
+        label: name,
+        kind: node.children ? monaco.languages.CompletionItemKind.Module : monaco.languages.CompletionItemKind.Field,
+        insertText: name,
+        detail: node.doc,
+        range,
+      }))
+      if (parts.length === 0) {
+        for (const k of KEYWORDS) suggestions.push({ label: k, kind: monaco.languages.CompletionItemKind.Keyword, insertText: k, range })
+        suggestions.push({
+          label: 'for … end', kind: monaco.languages.CompletionItemKind.Snippet,
+          insertText: 'for ${1:item} in ${2:vars.fake} }}${0}{{ end',
+          insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+          documentation: 'Loop over a list', range,
+        })
+      }
+      return { suggestions }
+    },
+  })
+}
+
+/**
+ * Checks a template that looks like JSON: every {{ … }} becomes a placeholder value, then the result is parsed.
+ * Templates with loops or ifs are skipped, since their output can't be guessed.
+ */
+export function checkTemplateJson(text: string): { line: number; column: number; message: string } | null {
+  const trimmed = text.trim()
+  if (!/^[[{]/.test(trimmed)) return null
+  if (/\{\{-?\s*(for|if|while|case|capture|func)\b/.test(text)) return null
+  // Inside a string a placeholder stays text; outside it stands for any JSON value.
+  let out = ''
+  let inString = false
+  for (let i = 0; i < text.length; i++) {
+    if (text.startsWith('{{', i)) {
+      const end = text.indexOf('}}', i + 2)
+      if (end < 0) return null
+      const blank = text.slice(i, end + 2).replace(/[^\n]/g, ' ')
+      out += inString ? blank : '0' + blank.slice(1)
+      i = end + 1
+      continue
+    }
+    const c = text[i]
+    if (c === '"' && text[i - 1] !== '\\') inString = !inString
+    out += c
+  }
+  try {
+    JSON.parse(out)
+    return null
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e)
+    const pos = /position (\d+)/.exec(message)
+    const offset = pos ? Number(pos[1]) : out.length
+    const lines = out.slice(0, offset).split('\n')
+    return { line: lines.length, column: lines[lines.length - 1].length + 1, message: `This doesn't look like valid JSON: ${message.replace(/^JSON\.parse: /, '')}` }
+  }
+}
+
+export { monaco }

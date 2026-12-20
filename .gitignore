@@ -424,3 +424,33 @@ FodyWeavers.xsd
 
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
+
+# ----- DevEcho -----
+node_modules/
+dist/
+*.tsbuildinfo
+# Built admin UI (produced by DevEcho.Web at publish time)
+DevEcho.Server/wwwroot/
+# Runtime data. Use file patterns only: on Windows "DevEcho.Server/data/" would
+# also match the DevEcho.Server/Data source folder (case-insensitive).
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+*.sqlite
+*.sqlite3
+# Runtime keys and certificates (DevEcho CA, SMTP cert, OAuth signing key)
+*.pfx
+*.p12
+*.crt
+*.cer
+*.pem
+*.key
+**/keys/
+oauth-signing-key.txt
+DevEcho.Server/fixtures/
+# Transfer archives
+*.tgz
+claude-*
+# Rider
+.idea/

@@ -1,0 +1,55 @@
+---
+title: Checks
+group: Processors
+---
+# Checks
+
+## Validate request
+Checks the body against a **JSON schema**, an **OpenAPI** description (JSON or YAML; the operation is found by method and path), or just **required headers**. On failure it either stops and answers with the **Failure status code** you pick (any 4xx or 5xx, 400 by default), or carries on and saves the problems in `vars.validation`. The failure body can list them with `{{ validation.errors | to_json }}`.
+
+To write a schema quickly, press **Build from a sample** above the Schema box. Paste a JSON body your API should accept, or press **Use last request** to take the body of the latest request this flow received. We work out the types (string, integer, number, boolean), nested objects, array items and common string formats such as dates, emails and UUIDs, and mark every field in the sample as required (switch that off if you like). Edit the result in the schema editor afterwards.
+
+## Auth check
+- **Bearer JWT**: checks the signature with a shared secret (HS256) or an RSA public key (RS256), plus issuer, audience and expiry. The claims are saved in `vars.auth`.
+- **Basic auth**: a list of usernames and passwords. Passwords are stored encrypted, like other secrets.
+- **API key header**: a header and the keys it accepts.
+
+It returns 401 when the check fails, or carries on and saves the result.
+
+## Verify signature
+Checks that a webhook really came from who it says, the way the sender signs it: an HMAC of the raw body with a shared secret.
+
+- **GitHub** reads `X-Hub-Signature-256: sha256=<hex>`.
+- **Stripe** reads `Stripe-Signature: t=<time>,v1=<hex>`, signs `<time>.<body>`, and rejects signatures older than **Reject if older than** (300 seconds by default).
+- **Custom** lets you pick the header, the algorithm (SHA-256, SHA-1, SHA-512), hex or base64, and a prefix such as `sha256=`.
+
+On failure it either stops with the **Failure status code** you choose (401 by default) and `{ "error": "Invalid signature", "detail": "..." }`, or carries on and saves `vars.signature` (`ok`, `header`, `error`). The secret is stored encrypted.
+
+## Conditional response
+Put it **after the body writer**. It sends an `ETag` (worked out from the body, or from a template) and, optionally, `Last-Modified`.
+
+- A GET or HEAD with a matching `If-None-Match`, or an `If-Modified-Since` no older than Last-Modified, gets **304 Not Modified** with no body.
+- Turn on **Check If-Match on writes** and a PUT, PATCH or DELETE with an `If-Match` that doesn't match the current ETag gets **412 Precondition Failed**, like optimistic locking.
+
+To change the ETag when data changes, use a template such as `{{ store.orders[request.route.id].version }}`.
+
+## Idempotency key
+
+Makes a POST safe to retry. The first request with a given `Idempotency-Key` header runs as normal and we remember its response. A repeat gets the same response again with `Idempotent-Replayed: true`, or `409 Conflict` if you pick that. With **Check the body matches** on, a repeat with a different body gets `422`. A repeat that arrives while the first is still running gets `409`. No key carries on, or answers `400` if you ask. If the first request fails (a 5xx or a crash), we forget the key so the caller can retry. Later steps read `vars.idempotency.key` and `vars.idempotency.replayed`.
+
+## Weighted random
+
+Picks what happens next by weight, to mock a flaky upstream: for example weight 90 carry on, 8 answer 503, 2 hang. Each row's outcome can be carry on, answer with a status and body, wait then carry on, drop the connection, or hang until the caller gives up. Weights don't need to add up to 100. Later steps read `vars.<name>.row`, `.outcome` and `.roll`.
+
+## Rate limit
+Allows N requests per window for each key (by default the API key, or the caller's IP), then returns 429 with Retry-After and X-RateLimit-* headers.
+
+## CORS
+Adds the CORS headers and answers browser preflight (OPTIONS) requests, so a web app on another port can call the mock. You don't need an OPTIONS flow: a preflight finds the flow for the method it asks about.
+
+## Fault injection
+Makes some requests fail: at random (a %), every Nth request, or always. The failure can be an error status with a body, a hang, a dropped connection, or a body cut off halfway. The rest of the branch is skipped.
+
+### Hang time
+
+When Fault injection hangs, **Then close after (seconds)** closes the connection after that many seconds instead of holding it for 5 minutes. Use it to test a client timeout that's shorter or longer than the hang.
