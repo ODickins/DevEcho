@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using DevEcho.Server.Data;
 using Microsoft.EntityFrameworkCore;
+using DevEcho.Server.Telemetry;
 
 namespace DevEcho.Server.State;
 
@@ -439,6 +440,8 @@ public sealed class StateStoreWriterService(StateStore store, IDbContextFactory<
             return;
         }
 
+        using var activity = DevEchoTelemetry.StartRoot("store write");
+        activity?.SetTag(DevEchoTelemetry.BatchSize, batch.Count);
         try
         {
             await using var db = await factory.CreateDbContextAsync();
@@ -470,6 +473,7 @@ public sealed class StateStoreWriterService(StateStore store, IDbContextFactory<
         }
         catch (Exception ex)
         {
+            activity.Fail(ex);
             logger.LogWarning(ex, "Could not save {Count} store change(s)", batch.Count);
         }
         finally

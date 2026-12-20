@@ -3,6 +3,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
+using DevEcho.Server.Telemetry;
 
 namespace DevEcho.Server.Traffic;
 
@@ -139,9 +140,11 @@ public sealed class TrafficCleanupService(
         using var timer = new PeriodicTimer(interval, timeProvider);
         do
         {
+            using var activity = DevEchoTelemetry.StartRoot("traffic cleanup");
             try
             {
                 var deleted = await cleaner.CleanupAsync(stoppingToken);
+                activity?.SetTag(DevEchoTelemetry.Deleted, deleted);
                 if (deleted > 0)
                 {
                     logger.LogInformation("Deleted {Count} traffic sessions past retention", deleted);
@@ -149,6 +152,7 @@ public sealed class TrafficCleanupService(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
+                activity.Fail(ex);
                 logger.LogError(ex, "Traffic cleanup failed");
             }
         }

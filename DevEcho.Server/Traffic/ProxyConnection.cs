@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Security;
@@ -5,6 +6,7 @@ using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Text;
 using System.Text.Json;
+using DevEcho.Server.Telemetry;
 
 namespace DevEcho.Server.Traffic;
 
@@ -224,6 +226,13 @@ internal sealed class ProxyConnection(TcpClient client, TrafficProxyServer serve
             return;
         }
 
+        // A tunnel we can't see into: one span for its whole life. The CONNECT request carries no trace context.
+        using var activity = DevEchoTelemetry.StartRoot(ProxySpanName + "CONNECT", ActivityKind.Server);
+        activity?.SetTag("http.request.method", "CONNECT");
+        activity?.SetTag("server.address", host);
+        activity?.SetTag("server.port", port);
+        activity?.SetTag("client.address", _clientIp);
+        activity?.SetTag(DevEchoTelemetry.TrafficDecrypted, false);
         var session = record ? NewSession(TrafficKinds.Tunnel, host, port, "CONNECT", $"{host}:{port}", null) : null;
         var started = _time.GetTimestamp();
         Upstream upstream;
@@ -336,6 +345,44 @@ internal sealed class ProxyConnection(TcpClient client, TrafficProxyServer serve
 
     /// <summary>Forwards one request and its response. Returns false when the connection must close afterwards.</summary>
     private async Task<bool> ExchangeAsync(WireReader clientReader, Stream clientStream, HttpHead head, TlsTunnel? tunnel)
+    {
+        // A span per call, joined to the app's trace when its request carries trace context. We never change the
+        // request itself: the server still sees the app's own traceparent.
+        var (method, target, _) = head.Parts();
+        using var activity = DevEchoTelemetry.StartFromHeaders(ProxySpanName + method, ActivityKind.Server, head.Get);
+        if (activity is not null)
+        {
+            activity.SetTag("http.request.method", method);
+            activity.SetTag("network.protocol.name", "http");
+            activity.SetTag(DevEchoTelemetry.TrafficDecrypted, tunnel is { Tls: true });
+            if (tunnel is not null)
+            {
+                activity.SetTag("server.address", tunnel.ServerName);
+                activity.SetTag("server.port", tunnel.Port);
+            }
+            else if (Uri.TryCreate(target, UriKind.Absolute, out var uri))
+            {
+                activity.SetTag("server.address", uri.Host);
+                activity.SetTag("server.port", uri.Port);
+            }
+
+            activity.SetTag("client.address", _clientIp);
+        }
+
+        try
+        {
+            return await ExchangeCoreAsync(clientReader, clientStream, head, tunnel);
+        }
+        catch (Exception ex)
+        {
+            activity.Fail(ex);
+            throw;
+        }
+    }
+
+    private const string ProxySpanName = "proxy ";
+
+    private async Task<bool> ExchangeCoreAsync(WireReader clientReader, Stream clientStream, HttpHead head, TlsTunnel? tunnel)
     {
         var started = _time.GetTimestamp();
         var (method, target, version) = head.Parts();
@@ -840,6 +887,19 @@ internal sealed class ProxyConnection(TcpClient client, TrafficProxyServer serve
 
     private void Finish(TrafficSession? session, long started, string state, string? error, int? status)
     {
+        // The proxy span this call or tunnel runs in (see ExchangeAsync and TunnelAsync), if we're traced.
+        if (Activity.Current is { } activity && activity.Source == DevEchoTelemetry.Source
+            && activity.OperationName.StartsWith(ProxySpanName, StringComparison.Ordinal))
+        {
+            activity.SetTag("http.response.status_code", status ?? session?.StatusCode);
+            activity.SetTag(DevEchoTelemetry.TrafficRecorded, session is not null);
+            activity.SetTag(DevEchoTelemetry.TrafficSessionId, session?.Id.ToString());
+            if (state == TrafficStates.Failed)
+            {
+                activity.Fail(error);
+            }
+        }
+
         if (session is null)
         {
             return;

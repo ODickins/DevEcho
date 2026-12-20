@@ -45,12 +45,15 @@ $variants = [ordered]@{
         '--set', 'networkPolicy.enabled=true',
         '--set-json', 'networkPolicy.from.http=[{"namespaceSelector":{"matchLabels":{"devecho-client":"true"}}}]',
         '--set', 'tmp.medium=Memory',
+        '--set', 'openTelemetry.autoInstrumentation.enabled=true', '--set', 'openTelemetry.autoInstrumentation.instrumentation=observability/dotnet',
+        '--set-json', 'podAnnotations={"example.com/owner":"dev"}',
         '--set', 'image.digest=sha256:0000000000000000000000000000000000000000000000000000000000000000')
     'statefulset-everything' = @(
         '--set', 'loadBalancer.enabled=true', '--set', 'loadBalancer.ports.http=0',
         '--set', 'ingress.enabled=true',
         '--set', 'seed.existingConfigMap=my-flows',
         '--set', 'persistence.whenDeleted=Delete',
+        '--set', 'openTelemetry.autoInstrumentation.enabled=true', '--set', 'openTelemetry.serviceName=mocks',
         '--set', 'networkPolicy.enabled=true', '--set', 'config.smtp.enabled=false')
     'everything-off'         = @(
         '--set', 'persistence.enabled=false',

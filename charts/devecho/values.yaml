@@ -182,6 +182,22 @@ serviceAccount:
 podAnnotations: {}
 podLabels: {}
 
+# Tracing with OpenTelemetry. DevEcho ships no exporter of its own: the OpenTelemetry Operator injects .NET
+# auto-instrumentation (1.20.0 or later, the first with .NET 11) into the pod, and it sends traces wherever your
+# Instrumentation resource points. You get ASP.NET Core, HttpClient, EF Core and MailKit spans plus DevEcho's own
+# ("DevEcho" source: a span per flow, per step, per callback, per email received and per proxied call).
+# Works with the hardened defaults above: the injected init container runs with this pod's securityContext and only
+# writes to its own emptyDir, and the image sends auto-instrumentation's logs to /tmp.
+openTelemetry:
+  autoInstrumentation:
+    # Adds the instrumentation.opentelemetry.io/inject-dotnet annotation. You can also set that annotation on the
+    # namespace, or yourself in podAnnotations, instead.
+    enabled: false
+    # Which Instrumentation resource: "true" (the one in the release's namespace), "<name>", or "<namespace>/<name>".
+    instrumentation: "true"
+  # OTEL_SERVICE_NAME when autoInstrumentation is on. Empty: the release's full name (devecho).
+  serviceName: ""
+
 # The image runs as the .NET "app" user (1654). fsGroup makes the data volume writable for it.
 podSecurityContext:
   runAsNonRoot: true
