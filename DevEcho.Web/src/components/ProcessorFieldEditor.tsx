@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
-  Badge, Box, Button, Card, Flex, IconButton, Select, Spinner, Switch, Text, TextField,
+  Badge, Box, Button, Card, Flex, IconButton, Select, Spinner, Switch, Text, TextArea, TextField,
 } from '@radix-ui/themes'
 import { Cross2Icon, DownloadIcon, LockClosedIcon, PlusIcon, UploadIcon } from '@radix-ui/react-icons'
 import { api, fileContentUrl, type JsonObject, type ProcessorField } from '../api'
@@ -96,6 +96,11 @@ function Control({ field, value, onChange, settings }: Omit<Props, 'errors' | 's
           maxHeight={420} label={field.label} onChange={(v) => onChange(v)} />
       )
     }
+    case 'longText':
+      return (
+        <TextArea value={typeof value === 'string' ? value : ''} rows={4} resize="vertical" aria-label={field.label}
+          placeholder="Write a note" onChange={(e) => onChange(e.target.value)} />
+      )
     case 'expression':
       return (
         <TextField.Root value={typeof value === 'string' ? value : ''} spellCheck={false} placeholder="e.g. request.json.id"

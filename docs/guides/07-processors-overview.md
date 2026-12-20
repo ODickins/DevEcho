@@ -17,6 +17,7 @@ A branch runs its processors from top to bottom. Each one can change the respons
 | Checks | Validate request, Auth check, Verify signature, Idempotency key, Weighted random, Rate limit, CORS, Fault injection, Conditional response |
 | Data | Set variables, Fake data, Transform JSON, Log, Paginate, Issue token, Stateful store, Store transaction, Capture upload, Expectations |
 | Timing | Delay, Latency profile, Cold start, Load latency, Time window, Freeze clock |
+| Notes | Note |
 
 ## Adding a processor
 
@@ -32,6 +33,10 @@ A branch runs its processors from top to bottom. Each one can change the respons
 - If a step hits an error, we answer `500` with `{ "errorMessage": "...", "flow": "...", "processor": "..." }` and an `X-DevEcho-Error` header, and History shows which step failed.
 - If something fails outside a step (say, while sending the response), we still answer `500` when nothing was sent yet, and History keeps the request with the error. **Show technical details** on the request shows the stack trace.
 - Response setup takes status codes 200 to 599. A 204 or 304 never carries a body, even if a body writer made one.
+
+## Notes
+
+A **Note** step does nothing when the flow runs. Use it to leave a comment in the branch: why a step is there, what the client expects, or a ticket to follow up. You can add as many as you like, anywhere after Response setup, and they don't count as a body writer. The text is plain (up to 4000 characters), so `{{ }}` stays as written and never reaches the response. It does appear as a step in History and the debugger, so the step numbers there match the editor.
 
 ## Secrets
 

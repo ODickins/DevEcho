@@ -16,6 +16,9 @@ internal static class Field
     public static ProcessorField Code(string key, string label, string value = "", string? help = null, string? visibleWhen = null) =>
         new(key, label, ProcessorFieldKinds.Code, JsonValue.Create(value), help, VisibleWhen: visibleWhen);
 
+    public static ProcessorField LongText(string key, string label, string value = "", string? help = null) =>
+        new(key, label, ProcessorFieldKinds.LongText, JsonValue.Create(value), help);
+
     /// <summary>A whole number between min and max; the UI and the save check both enforce the range.</summary>
     public static ProcessorField Number(string key, string label, double value, double min, double max, string? help = null, string? visibleWhen = null) =>
         new(key, label, ProcessorFieldKinds.Number, JsonValue.Create(value), help, VisibleWhen: visibleWhen, Min: min, Max: max);
