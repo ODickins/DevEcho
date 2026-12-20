@@ -74,8 +74,9 @@ html, body, #root {
 .theme-switch .rt-SegmentedControlItem {
   min-width: 32px;
 }
+/* A block-level flex box, so no text line box (and baseline gap) sits under the icon. */
 .theme-switch-icon {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
   width: 100%;
