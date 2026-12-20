@@ -42,12 +42,16 @@ $variants = [ordered]@{
         '--set-json', 'config.httpProxy.allowedClients=["10.0.0.0/8"]',
         '--set-json', 'seed.flows=[{"name":"Hello","method":"GET","path":"/hello"}]',
         '--set-json', 'extraEnv=[{"name":"DevEcho__DiagnosticHeaders","value":"false"}]',
+        '--set', 'networkPolicy.enabled=true',
+        '--set-json', 'networkPolicy.from.http=[{"namespaceSelector":{"matchLabels":{"devecho-client":"true"}}}]',
+        '--set', 'tmp.medium=Memory',
         '--set', 'image.digest=sha256:0000000000000000000000000000000000000000000000000000000000000000')
     'statefulset-everything' = @(
         '--set', 'loadBalancer.enabled=true', '--set', 'loadBalancer.ports.http=0',
         '--set', 'ingress.enabled=true',
         '--set', 'seed.existingConfigMap=my-flows',
-        '--set', 'persistence.whenDeleted=Delete')
+        '--set', 'persistence.whenDeleted=Delete',
+        '--set', 'networkPolicy.enabled=true', '--set', 'config.smtp.enabled=false')
     'everything-off'         = @(
         '--set', 'persistence.enabled=false',
         '--set', 'config.smtp.enabled=false', '--set', 'config.httpProxy.enabled=false',

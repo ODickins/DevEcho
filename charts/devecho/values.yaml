@@ -192,13 +192,44 @@ podSecurityContext:
   seccompProfile:
     type: RuntimeDefault
 
+# Hardened by default (CIS Kubernetes Benchmark 5.2 / Pod Security Standards "restricted"): non-root, no
+# privilege escalation, every capability dropped (all our ports are above 1024), and a read-only root
+# filesystem. The app writes only to /data (the volume) and /tmp (the emptyDir below).
 securityContext:
+  privileged: false
   allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 1654
+  runAsGroup: 1654
   capabilities:
     drop: [ALL]
+  seccompProfile:
+    type: RuntimeDefault
+
+# Scratch space for the read-only root filesystem (.NET's diagnostics socket and temporary files).
+tmp:
+  sizeLimit: 64Mi
+  # Memory: tmpfs, counted against the memory limit. Empty: node disk.
+  medium: ""
 
 # Give SQLite time to finish writing on shutdown.
 terminationGracePeriodSeconds: 30
+
+# Optional NetworkPolicy limiting who may connect to DevEcho. Outbound traffic is left open: Proxy, Webhook,
+# Callback and Send email steps and the debugging proxy call out to wherever your flows point.
+networkPolicy:
+  enabled: false
+  # Sources allowed to reach each port, as NetworkPolicy "from" peers. Empty list: anyone in the cluster
+  # (and outside it, through a Service). Example: only pods in namespaces labelled devecho-client=true:
+  #   http:
+  #     - namespaceSelector:
+  #         matchLabels:
+  #           devecho-client: "true"
+  from:
+    http: []
+    smtp: []
+    proxy: []
 
 nodeSelector: {}
 tolerations: []

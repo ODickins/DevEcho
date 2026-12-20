@@ -23,8 +23,13 @@ RUN dotnet restore DevEcho.Server/DevEcho.Server.csproj -a $TARGETARCH
 COPY DevEcho.Server/ DevEcho.Server/
 COPY --from=web /src/DevEcho.Server/wwwroot DevEcho.Server/wwwroot
 RUN dotnet publish DevEcho.Server/DevEcho.Server.csproj -c Release -a $TARGETARCH --self-contained false -o /app/publish --no-restore
+# The data folder, made here because the final image has no shell to run mkdir in.
+RUN mkdir -p /data-skeleton/fixtures
 
-FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS final
+# 3. Runtime: Ubuntu chiseled ("distroless") ASP.NET image. No shell, no package manager, no setuid binaries,
+#    and it runs as the non-root "app" user (1654). "-extra" adds ICU and time zone data, which Fake data's
+#    locales and date formatting need.
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-resolute-chiseled-extra AS final
 WORKDIR /app
 
 LABEL org.opencontainers.image.title="DevEcho" \
@@ -42,14 +47,15 @@ ENV ASPNETCORE_HTTP_PORTS=8080 \
     DevEcho__Smtp__Port=2525 \
     DevEcho__HttpProxy__Port=8888
 
-USER root
-RUN mkdir -p /data/fixtures && chown -R $APP_UID /data
-USER $APP_UID
+# The app writes only to /data (and /tmp), so the container can run with a read-only root filesystem.
+COPY --from=build --chown=1654:1654 /data-skeleton /data
+USER 1654:1654
 VOLUME /data
 # 8080: mocks, admin UI and API. 2525: the SMTP inbox. 8888: the debugging HTTP proxy (Traffic page).
 EXPOSE 8080 2525 8888
 
-COPY --from=build /app/publish .
+# Root owns the app files, so the app user can't change its own code.
+COPY --from=build --chown=0:0 /app/publish .
 
 # The image has no curl, so the app checks itself: --healthcheck asks {admin}/health/ready and exits 0 or 1.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \

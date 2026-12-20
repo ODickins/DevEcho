@@ -227,6 +227,8 @@ spec:
         {{- /* A Singleton mounts its storage entry itself; an explicit mount here is kept as written. */}}
         - name: data
           mountPath: /data
+        - name: tmp
+          mountPath: /tmp
         {{- if $seedCm }}
         - name: seed
           mountPath: /seed
@@ -235,7 +237,9 @@ spec:
         {{- with .Values.extraVolumeMounts }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
-  {{- $volumes := list }}
+  {{- $tmp := dict "sizeLimit" .Values.tmp.sizeLimit }}
+  {{- with .Values.tmp.medium }}{{ $_ := set $tmp "medium" . }}{{ end }}
+  {{- $volumes := list (dict "name" "tmp" "emptyDir" $tmp) }}
   {{- if not .Values.persistence.enabled }}
   {{- $volumes = append $volumes (dict "name" "data" "emptyDir" (dict)) }}
   {{- end }}

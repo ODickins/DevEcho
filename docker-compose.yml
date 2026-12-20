@@ -40,6 +40,15 @@ services:
       # The same for the HTTP proxy, so the Traffic page shows the address apps should use:
       # DevEcho__HttpProxy__PublicHost: proxy.dev.example.test
       # DevEcho__HttpProxy__PublicPort: "8888"
+    # Hardened like the Helm chart: read-only root filesystem (we write only to /data and /tmp), no Linux
+    # capabilities (every port we listen on is above 1024) and no privilege escalation. The image is distroless
+    # and runs as a non-root user.
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
     volumes:
       - devecho-data:/data
       # - ./mocks/flows.json:/seed/flows.json:ro

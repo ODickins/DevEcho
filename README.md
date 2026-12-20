@@ -25,6 +25,12 @@ docker run --rm -p 127.0.0.1:5080:8080 -p 127.0.0.1:2525:2525 -p 127.0.0.1:8888:
 
 Then open http://localhost:5080/admin/, add a flow, and call it on http://localhost:5080/your/path. Mail sent to `localhost:2525` shows up on the Inbox page, and calls made through the proxy at `http://localhost:8888` show up on the Traffic page. The same line works in PowerShell, bash and cmd. The `devecho-data` volume keeps your flows, history and mail between runs; `docker volume rm devecho-data` starts afresh.
 
+The same, locked down the way the Helm chart runs it (read-only root filesystem, no capabilities, no privilege escalation):
+
+```powershell
+docker run --rm --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:5080:8080 -p 127.0.0.1:2525:2525 -p 127.0.0.1:8888:8888 -v devecho-data:/data ghcr.io/odickins/devecho:latest
+```
+
 The ports are published on `127.0.0.1` only, because the admin UI has no sign-in and the proxy forwards anything. To reach DevEcho from other machines, drop the `127.0.0.1:` parts and add the host name you'll use with `-e DevEcho__AdminHosts__0=devecho.example.test` (the admin UI only answers host names it knows; see [Running](docs/guides/02-running.md)). `docker-compose.yml` publishes the same way.
 
 Images are built for `linux/amd64` and `linux/arm64` and published to `ghcr.io/odickins/devecho`:
@@ -205,6 +211,8 @@ helm install devecho oci://ghcr.io/odickins/charts/devecho --namespace devecho -
 # or from a clone:
 helm install devecho ./charts/devecho --namespace devecho --create-namespace --set workload.kind=Singleton
 ```
+
+Pods are hardened by default, in line with the CIS Kubernetes Benchmark and the Pod Security Standards' `restricted` profile: non-root (UID 1654), every capability dropped, no privilege escalation, `RuntimeDefault` seccomp, a read-only root filesystem with an emptyDir at `/tmp`, and no service account token. The image is Microsoft's chiseled (distroless) ASP.NET image: no shell, no package manager, no setuid binaries. `networkPolicy.enabled` adds a NetworkPolicy that limits who may connect to each port.
 
 The Service exposes `5080` (mocks and admin UI), `2525` (SMTP) and `8888` (proxy) inside the cluster. [`values.yaml`](charts/devecho/values.yaml) covers an ingress (its hosts are added to `AdminHosts`), an extra `LoadBalancer` Service for SMTP and the proxy (its address becomes their `PublicHost`), `config.adminHosts`, seed flows (inline or from a ConfigMap), the startup, readiness and liveness probes, and storage. `./build/lint-chart.ps1` lints and validates the chart, as CI does.
 
