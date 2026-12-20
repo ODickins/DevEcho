@@ -65,6 +65,8 @@ public static class ProcessorFieldKinds
 
     /// <summary>Multi-line plain text or JSON (not a template).</summary>
     public const string Code = "code";
+    /// <summary>Multi-line prose for people (a spell-checked text box), never run as a template.</summary>
+    public const string LongText = "longText";
     public const string Number = "number";
 
     /// <summary>A single Scriban expression, written without braces (Set variables).</summary>
@@ -102,6 +104,9 @@ public static class ProcessorCategories
 
     /// <summary>Adjusts the response another step wrote: cookies, compression.</summary>
     public const string Response = "response";
+
+    /// <summary>Steps that do nothing when the flow runs, such as Note.</summary>
+    public const string Notes = "notes";
 }
 
 /// <summary>Base class that turns the stored JSON settings into a typed settings object.</summary>

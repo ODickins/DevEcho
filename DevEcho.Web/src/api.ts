@@ -60,7 +60,7 @@ export interface Flow {
 export type FlowInput = Omit<Flow, 'id' | 'createdAt' | 'updatedAt'>
 
 export type FieldKind =
-  | 'text' | 'template' | 'code' | 'number' | 'expression' | 'headers' | 'select' | 'groupedSelect' | 'switch' | 'password' | 'file' | 'rows'
+  | 'text' | 'template' | 'code' | 'longText' | 'number' | 'expression' | 'headers' | 'select' | 'groupedSelect' | 'switch' | 'password' | 'file' | 'rows'
 
 export interface ProcessorField {
   key: string
@@ -81,7 +81,7 @@ export interface ProcessorField {
   required?: boolean
 }
 
-export type ProcessorCategory = 'setup' | 'body' | 'calls' | 'checks' | 'data' | 'timing' | 'protocols' | 'response'
+export type ProcessorCategory = 'setup' | 'body' | 'calls' | 'checks' | 'data' | 'timing' | 'protocols' | 'response' | 'notes'
 
 export interface ProcessorType {
   type: string
@@ -718,6 +718,7 @@ export const PROCESSOR_GROUPS: { category: ProcessorCategory; label: string; hin
   { category: 'checks', label: 'Checks', hint: 'Check the request, or fail on purpose.' },
   { category: 'data', label: 'Data', hint: 'Variables, stores, tokens, fake data and logging.' },
   { category: 'timing', label: 'Timing', hint: 'Delays.' },
+  { category: 'notes', label: 'Notes', hint: "Comments for whoever reads the branch next. They don't run." },
 ]
 
 export const CONDITION_SOURCES: { value: ConditionSource; label: string; keyLabel?: string }[] = [

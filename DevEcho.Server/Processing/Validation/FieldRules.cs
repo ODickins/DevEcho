@@ -36,7 +36,7 @@ public static class FieldRules
             switch (field.Kind)
             {
                 case ProcessorFieldKinds.Text or ProcessorFieldKinds.Template or ProcessorFieldKinds.Code
-                    or ProcessorFieldKinds.Expression or ProcessorFieldKinds.Password:
+                    or ProcessorFieldKinds.LongText or ProcessorFieldKinds.Expression or ProcessorFieldKinds.Password:
                     if (!IsString(node))
                     {
                         scope.Error(key, $"{field.Label} should be text.");
