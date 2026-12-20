@@ -75,6 +75,9 @@ $PSNativeCommandUseErrorActionPreference = $false
 $out = helm template devecho $chart --kube-version $KubernetesVersion --set workload.kind=Deployment 2>&1
 if ($LASTEXITCODE -eq 0) { throw 'workload.kind=Deployment rendered; it should fail.' }
 if (-not ($out -match 'workload.kind must be StatefulSet or Singleton')) { throw "Unexpected error: $out" }
+$PSNativeCommandUseErrorActionPreference = $true
 
 Remove-Item -Recurse -Force $schemas
 Write-Host 'Chart OK.' -ForegroundColor Green
+# The expected failure above left LASTEXITCODE at 1; the GitHub Actions pwsh wrapper exits with it.
+exit 0
