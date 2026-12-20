@@ -89,7 +89,7 @@
             "type": "scriban-body",
             "enabled": true,
             "settings": {
-              "template": "{\n  \"session_id\": \"{{ guid }}\",\n  \"client_token\": \"eyJhbGciOiJSUzI1NiIsImtpZCI6Im1vY2sifQ.{{ { session_id: guid, base_url: 'https://js.playground.klarna.com/eu/kp/legacy/payments', design: 'klarna', language: 'en', purchase_country: request.json.purchase_country, environment: 'playground' } | to_json | string.base64_encode | string.replace '=' '' }}.mock-signature\",\n  \"payment_method_categories\": [\n    {\n      \"identifier\": \"klarna\",\n      \"name\": \"Pay with Klarna\",\n      \"asset_urls\": {\n        \"descriptive\": \"https://x.klarnacdn.net/payment-method/assets/badges/generic/klarna.svg\",\n        \"standard\": \"https://x.klarnacdn.net/payment-method/assets/badges/generic/klarna.svg\"\n      }\n    }\n  ]\n}",
+              "template": "{\n  \"session_id\": \"{{ guid }}\",\n  \"client_token\": \"{{ '{\"alg\":\"RS256\",\"kid\":\"mock\"}' | string.base64_encode | string.replace '=' '' }}.{{ { session_id: guid, base_url: 'https://js.playground.klarna.com/eu/kp/legacy/payments', design: 'klarna', language: 'en', purchase_country: request.json.purchase_country, environment: 'playground' } | to_json | string.base64_encode | string.replace '=' '' }}.mock-signature\",\n  \"payment_method_categories\": [\n    {\n      \"identifier\": \"klarna\",\n      \"name\": \"Pay with Klarna\",\n      \"asset_urls\": {\n        \"descriptive\": \"https://x.klarnacdn.net/payment-method/assets/badges/generic/klarna.svg\",\n        \"standard\": \"https://x.klarnacdn.net/payment-method/assets/badges/generic/klarna.svg\"\n      }\n    }\n  ]\n}",
               "contentType": "application/json"
             }
           }

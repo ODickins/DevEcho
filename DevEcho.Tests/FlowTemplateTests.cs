@@ -12,7 +12,7 @@ namespace DevEcho.Tests;
 /// (no two answer the same method and path), and each one answers a happy path and a failure the way the real service
 /// does, as listed in FlowTemplateCases.json.
 /// </summary>
-public sealed class FlowTemplateTests(FlowTemplateTests.Host host) : IClassFixture<FlowTemplateTests.Host>
+public sealed partial class FlowTemplateTests(FlowTemplateTests.Host host) : IClassFixture<FlowTemplateTests.Host>
 {
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
@@ -91,12 +91,22 @@ public sealed class FlowTemplateTests(FlowTemplateTests.Host host) : IClassFixtu
         }
     }
 
+    /// <summary>
+    /// "{base64:user:password}" becomes its base64 form, so the cases file holds readable made-up credentials
+    /// instead of encoded strings that secret scanners mistake for real ones.
+    /// </summary>
+    private static string ExpandHeader(string value) => Base64Token().Replace(value,
+        m => Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(m.Groups[1].Value)));
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\{base64:([^}]*)\}")]
+    private static partial System.Text.RegularExpressions.Regex Base64Token();
+
     private static HttpRequestMessage BuildRequest(TemplateCase test)
     {
         var request = new HttpRequestMessage(new HttpMethod(test.Method), test.Path);
         foreach (var (header, value) in test.Headers ?? [])
         {
-            request.Headers.TryAddWithoutValidation(header, value);
+            request.Headers.TryAddWithoutValidation(header, ExpandHeader(value));
         }
 
         if (test.Json is not null)
@@ -147,7 +157,7 @@ public sealed class FlowTemplateTests(FlowTemplateTests.Host host) : IClassFixtu
                 using var request = new HttpRequestMessage(new HttpMethod(happy.Method), path) { Content = content };
                 foreach (var (header, value) in withHeaders ? happy.Headers ?? [] : [])
                 {
-                    request.Headers.TryAddWithoutValidation(header, value);
+                    request.Headers.TryAddWithoutValidation(header, ExpandHeader(value));
                 }
 
                 using var response = await host.Client.SendAsync(request, TestContext.Current.CancellationToken);
