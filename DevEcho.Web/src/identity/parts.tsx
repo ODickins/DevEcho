@@ -3,12 +3,16 @@ import { Badge, Box, Code, Flex, IconButton, SegmentedControl, Table, Text, Text
 import { CheckIcon, CopyIcon, Cross2Icon } from '@radix-ui/react-icons'
 import type { Claims, SamlAttribute } from './identityApi'
 
-/** Copies text, and shows a tick for a moment. */
-export function CopyButton({ value, label = 'Copy' }: { value: string; label?: string }) {
+/**
+ * Copies text, and shows a tick for a moment.
+ * inline (default) is a small ghost button for use beside text. field is a 32px soft button
+ * that lines up with size 2 inputs and buttons in the same row.
+ */
+export function CopyButton({ value, label = 'Copy', look = 'inline' }: { value: string; label?: string; look?: 'inline' | 'field' }) {
   const [copied, setCopied] = useState(false)
   return (
     <Tooltip content={copied ? 'Copied' : label}>
-      <IconButton size="1" variant="ghost" color="gray" aria-label={label}
+      <IconButton size={look === 'field' ? '2' : '1'} variant={look === 'field' ? 'soft' : 'ghost'} color="gray" aria-label={label}
         onClick={() => {
           void navigator.clipboard?.writeText(value)
           setCopied(true)
