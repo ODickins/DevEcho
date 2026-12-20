@@ -570,3 +570,12 @@ html, body, #root {
     border-bottom: 1px solid var(--gray-a5);
   }
 }
+
+/* Long unbroken text (URLs, XML names in error messages) must wrap inside
+   callouts and messages instead of growing past their container. */
+.rt-CalloutRoot,
+.wrap-anywhere {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}

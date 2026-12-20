@@ -327,7 +327,7 @@ function Check({ ok, warn, children }: { ok: boolean; warn?: boolean; children: 
       <Box pt="1" style={{ flexShrink: 0 }}>
         {ok ? <CheckCircledIcon color="var(--green-11)" /> : warn ? <ExclamationTriangleIcon color="var(--amber-11)" /> : <CrossCircledIcon color="var(--red-11)" />}
       </Box>
-      <Text size="2">{children}</Text>
+      <Text size="2" className="wrap-anywhere" style={{ minWidth: 0 }}>{children}</Text>
     </Flex>
   )
 }
