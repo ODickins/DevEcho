@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using DevEcho.Server.Calls;
+using DevEcho.Server.Telemetry;
 
 namespace DevEcho.Server.Processing.Processors;
 
@@ -83,8 +85,12 @@ public sealed class ProxyProcessor(ScribanRenderer renderer, IHttpClientFactory 
         var dropped = new HashSet<string>(
             (settings.DropHeaders ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
             StringComparer.OrdinalIgnoreCase);
+        // When we're traced, the caller's trace context is swapped for ours (HttpClient adds it), so the upstream's
+        // spans show up under this Proxy step in the same trace instead of skipping past DevEcho.
+        var traced = Activity.Current is not null;
         var headers = request.Headers
             .Where(h => !HopByHop.Contains(h.Key) && !dropped.Contains(h.Key))
+            .Where(h => !traced || !DevEchoTelemetry.IsTraceContextHeader(h.Key))
             .Select(h => new KeyValuePair<string, string>(h.Key, h.Value));
 
         using var message = OutboundHttp.Build(request.Method, url, headers, request.BodyBytes.Length > 0 ? request.BodyBytes : null);

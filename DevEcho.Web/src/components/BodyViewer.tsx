@@ -144,6 +144,7 @@ function BodyContent({ kind, mode, bytes, text, parts, blobUrl }: {
     case 'html':
       if (mode === 'Preview') {
         // Empty sandbox: no scripts, forms, popups or same-origin access.
+        // White in both themes: pages that set no background assume a white one (black default text).
         return <iframe title="HTML preview" sandbox="" srcDoc={text}
           style={{ width: '100%', height: 320, border: 0, background: 'white', borderRadius: 'var(--radius-2)' }} />
       }

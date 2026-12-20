@@ -1,0 +1,225 @@
+[
+  {
+    "name": "Payments: create payment",
+    "description": "Mock of POST /v1/payments on the payments provider.",
+    "method": "POST",
+    "pathTemplate": "/v1/payments",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "No API key",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          { "source": "header", "key": "Authorization", "operator": "notExists" }
+        ],
+        "processors": [
+          { "type": "response-setup", "enabled": true, "settings": { "statusCode": 401 } },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"errorMessage\": \"Missing Authorization header.\" }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Card declined",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          { "source": "json", "key": "card.number", "operator": "equals", "value": "4000000000000002" }
+        ],
+        "processors": [
+          { "type": "response-setup", "enabled": true, "settings": { "statusCode": 402 } },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "template": "{\n  \"errorMessage\": \"The card was declined.\",\n  \"code\": \"card_declined\",\n  \"reference\": {{ to_json request.json.reference }}\n}"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Upstream timeout",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          { "source": "header", "key": "X-Mock-Scenario", "operator": "equals", "value": "timeout", "ignoreCase": true }
+        ],
+        "processors": [
+          { "type": "response-setup", "enabled": true, "settings": { "statusCode": 504 } },
+          { "type": "delay", "enabled": true, "settings": { "milliseconds": 3000, "randomMarginPercent": 0 } },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"errorMessage\": \"The payments provider timed out.\" }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 201,
+              "headers": [
+                { "name": "X-Request-Id", "value": "{{ request.id }}" }
+              ]
+            }
+          },
+          {
+            "type": "validate-request",
+            "enabled": true,
+            "name": "Check body",
+            "settings": {
+              "mode": "jsonSchema",
+              "schema": "{\n  \"type\": \"object\",\n  \"required\": [\"amount\", \"currency\", \"card\"],\n  \"properties\": {\n    \"amount\": { \"type\": \"integer\", \"minimum\": 1 },\n    \"currency\": { \"type\": \"string\", \"minLength\": 3, \"maxLength\": 3 },\n    \"reference\": { \"type\": \"string\" },\n    \"card\": {\n      \"type\": \"object\",\n      \"required\": [\"number\"],\n      \"properties\": { \"number\": { \"type\": \"string\" } }\n    }\n  }\n}",
+              "onFailure": "stop",
+              "failureStatus": 422,
+              "failureBody": "{\n  \"errorMessage\": \"The payment request is not valid.\",\n  \"details\": {{ validation.errors | to_json }}\n}"
+            }
+          },
+          {
+            "type": "set-variables",
+            "enabled": true,
+            "name": "Make payment id",
+            "settings": {
+              "variables": [
+                { "name": "payment_id", "value": "\"pay_\" + (guid | string.replace \"-\" \"\" | string.slice 0 16)" }
+              ]
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "template": "{\n  \"id\": \"{{ vars.payment_id }}\",\n  \"status\": \"succeeded\",\n  \"amount\": {{ request.json.amount }},\n  \"currency\": {{ to_json request.json.currency }},\n  \"reference\": {{ to_json request.json.reference }},\n  \"createdAt\": \"{{ date.now | date.to_string '%FT%TZ' }}\"\n}"
+            }
+          },
+          {
+            "type": "store",
+            "enabled": true,
+            "name": "Remember payment",
+            "settings": {
+              "storeName": "payments",
+              "scope": "all",
+              "key": "{{ vars.payment_id }}",
+              "forgetAfter": "1.00:00:00",
+              "actions": [
+                { "action": "set", "field": "payment", "value": "{{ response.body }}" }
+              ]
+            }
+          },
+          {
+            "type": "expectations",
+            "enabled": true,
+            "settings": { "name": "payment-created", "value": "{{ request.json.reference }}" }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Payments: get payment",
+    "description": "Mock of GET /v1/payments/{id}: answers with what create stored.",
+    "method": "GET",
+    "pathTemplate": "/v1/payments/{id}",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Known payment",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          { "source": "template", "value": "{{ store.payments[request.route.id] != null }}" }
+        ],
+        "processors": [
+          { "type": "response-setup", "enabled": true, "settings": { "statusCode": 200 } },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "template": "{{ to_json store.payments[request.route.id].payment }}"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          { "type": "response-setup", "enabled": true, "settings": { "statusCode": 404 } },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "template": "{ \"errorMessage\": \"No payment with id {{ request.route.id }}.\" }"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Email API: send",
+    "description": "Mock of an email provider's send endpoint. Messages land in the DevEcho Inbox instead of being delivered.",
+    "method": "POST",
+    "pathTemplate": "/v3/mail/send",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          { "type": "response-setup", "enabled": true, "settings": { "statusCode": 202 } },
+          {
+            "type": "send-email",
+            "enabled": true,
+            "settings": {
+              "deliverTo": "inbox",
+              "from": "{{ request.json.from }}",
+              "to": "{{ request.json.to }}",
+              "subject": "{{ request.json.subject }}",
+              "bodyFormat": "html",
+              "body": "{{ request.json.html }}",
+              "saveAs": "email",
+              "onFailure": "stop",
+              "waitUntilSent": true
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "template": "{ \"messageId\": \"{{ guid }}\", \"status\": \"queued\" }"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -4,6 +4,7 @@ using System.Text.Json;
 using DevEcho.Server.Data;
 using DevEcho.Server.History;
 using DevEcho.Server.Processing;
+using DevEcho.Server.Telemetry;
 using Microsoft.Extensions.Options;
 
 namespace DevEcho.Server.Calls;
@@ -41,11 +42,13 @@ public sealed class CallbackService(
             return;
         }
 
+        // The callback goes out after the response, maybe minutes later: its own trace, linked to the request's.
+        var cause = Activity.Current?.Context ?? default;
         _ = Task.Run(async () =>
         {
             try
             {
-                await RunAsync(callback, parentRequestId, flow, lifetime.ApplicationStopping);
+                await RunAsync(callback, parentRequestId, flow, cause, lifetime.ApplicationStopping);
             }
             finally
             {
@@ -54,7 +57,7 @@ public sealed class CallbackService(
         });
     }
 
-    private async Task RunAsync(ScheduledCallback callback, string parentRequestId, Flow? flow, CancellationToken stopping)
+    private async Task RunAsync(ScheduledCallback callback, string parentRequestId, Flow? flow, ActivityContext cause, CancellationToken stopping)
     {
         try
         {
@@ -64,6 +67,11 @@ public sealed class CallbackService(
         {
             return;
         }
+
+        using var activity = DevEchoTelemetry.StartRoot($"callback {callback.Method.ToUpperInvariant()}", linkTo: cause);
+        activity?.SetTag(DevEchoTelemetry.RequestId, parentRequestId);
+        activity?.SetTag(DevEchoTelemetry.FlowId, flow?.Id.ToString());
+        activity?.SetTag(DevEchoTelemetry.FlowName, flow?.Name);
 
         var bodyBytes = OutboundHttp.Utf8(callback.Body);
         var max = options.CurrentValue.MaxCapturedBodyLength;
@@ -128,8 +136,11 @@ public sealed class CallbackService(
         }
 
         stopwatch.Stop();
+        activity?.SetTag(DevEchoTelemetry.Attempts, attempts);
+        activity?.SetTag("http.response.status_code", status == 0 ? null : status);
         if (error is not null)
         {
+            activity.Fail(error);
             logger.LogInformation("Callback {Method} {Url} failed after {Attempts} attempt(s): {Error}", callback.Method, callback.Url, attempts, error);
         }
 

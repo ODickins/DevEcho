@@ -9,6 +9,7 @@ using DevEcho.Server.Flows;
 using DevEcho.Server.History;
 using DevEcho.Server.Processing;
 using DevEcho.Server.Requests;
+using DevEcho.Server.Telemetry;
 using Microsoft.Extensions.Options;
 
 namespace DevEcho.Server.Echo;
@@ -166,6 +167,25 @@ public sealed class EchoHandler(
         if (crash is not null)
         {
             error = $"{(error is null ? "" : error + "\n")}Crashed: {crash.Message}\n\n{crash}";
+        }
+
+        // The request's server span (ASP.NET Core's): say which flow and branch answered, so traces can be searched by flow.
+        if (Activity.Current is { } server)
+        {
+            server.SetTag(DevEchoTelemetry.RequestId, request.Id);
+            server.SetTag(DevEchoTelemetry.Matched, matchedFlow is not null);
+            if (matchedFlow is not null)
+            {
+                server.SetTag(DevEchoTelemetry.FlowId, matchedFlow.Id.ToString());
+                server.SetTag(DevEchoTelemetry.FlowName, matchedFlow.Name);
+                server.SetTag(DevEchoTelemetry.FlowPath, matchedFlow.PathTemplate);
+                server.SetTag(DevEchoTelemetry.BranchName, matchedBranch?.Name);
+            }
+
+            if (crash is not null)
+            {
+                server.Fail(crash);
+            }
         }
 
         foreach (var callback in scheduled)

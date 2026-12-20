@@ -1,4 +1,11 @@
 <Solution>
   <Project Path="DevEcho.Server/DevEcho.Server.csproj" />
   <Project Path="DevEcho.Tests/DevEcho.Tests.csproj" />
+  <Project Path="DevEcho.Aspire.Hosting/DevEcho.Aspire.Hosting.csproj" />
+  <Project Path="DevEcho.Aspire.Hosting.Generators/DevEcho.Aspire.Hosting.Generators.csproj" />
+  <Project Path="DevEcho.Aspire.Hosting.Tests/DevEcho.Aspire.Hosting.Tests.csproj" />
+  <Folder Name="/samples/">
+    <Project Path="samples/DevEcho.Sample.Api/DevEcho.Sample.Api.csproj" />
+    <Project Path="samples/DevEcho.Sample.AppHost/DevEcho.Sample.AppHost.csproj" />
+  </Folder>
 </Solution>

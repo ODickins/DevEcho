@@ -1,0 +1,43 @@
+{{- if include "devecho.isSingleton" . }}
+# Needs the Singleton Operator: https://github.com/ODickins/SingletonOperator
+# The pod is named after the Singleton and is never run twice, even while it is replaced.
+apiVersion: odickins.github.io/v1
+kind: Singleton
+metadata:
+  name: {{ include "devecho.fullname" . }}
+  labels:
+    {{- include "devecho.labels" . | nindent 4 }}
+spec:
+  suspend: {{ .Values.workload.singleton.suspend }}
+  {{- with .Values.workload.singleton.nodeLossRecovery }}
+  nodeLossRecovery:
+    enabled: {{ .enabled }}
+    {{- if .enabled }}
+    timeoutSeconds: {{ .timeoutSeconds }}
+    {{- end }}
+  {{- end }}
+  {{- if .Values.persistence.enabled }}
+  storage:
+    # The claim is <name>-data, mounted at /data.
+    - name: data
+      size: {{ .Values.persistence.size }}
+      mountPath: /data
+      retainOnDelete: {{ .Values.persistence.retainOnDelete }}
+      accessModes:
+        {{- include "devecho.accessModes" . | nindent 8 }}
+      {{- with .Values.persistence.storageClassName }}
+      storageClassName: {{ . | quote }}
+      {{- end }}
+      labels:
+        {{- include "devecho.selectorLabels" . | nindent 8 }}
+        {{- with .Values.persistence.labels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.persistence.annotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  {{- end }}
+  template:
+    {{- include "devecho.podTemplate" . | nindent 4 }}
+{{- end }}

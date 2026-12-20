@@ -135,12 +135,50 @@ export function setFakeCatalogue(options: string[], labels: string[]) {
   })
 }
 
+/** Editor themes that sit on Radix Themes panels (slate gray, indigo accent), light and dark. */
+export const EDITOR_THEME = { light: 'devecho-light', dark: 'devecho-dark' } as const
+
+function defineThemes() {
+  monaco.editor.defineTheme(EDITOR_THEME.light, {
+    base: 'vs',
+    inherit: true,
+    rules: [
+      { token: 'delimiter.bracket.scriban', foreground: '3a5bc7', fontStyle: 'bold' },
+      { token: 'variable', foreground: '8145b5' },
+    ],
+    colors: {
+      'editor.background': '#ffffff',
+      'editor.foreground': '#1c2024',
+      'editorLineNumber.foreground': '#b9bbc6',
+      'editorLineNumber.activeForeground': '#60646c',
+    },
+  })
+  monaco.editor.defineTheme(EDITOR_THEME.dark, {
+    base: 'vs-dark',
+    inherit: true,
+    rules: [
+      { token: 'delimiter.bracket.scriban', foreground: '9eb1ff', fontStyle: 'bold' },
+      { token: 'variable', foreground: 'd19dff' },
+    ],
+    colors: {
+      'editor.background': '#18191b',
+      'editor.foreground': '#edeef0',
+      'editorLineNumber.foreground': '#5a6169',
+      'editorLineNumber.activeForeground': '#b0b4ba',
+      'editorWidget.background': '#212225',
+      'editorSuggestWidget.background': '#212225',
+      'editorHoverWidget.background': '#212225',
+    },
+  })
+}
+
 let registered = false
 
 /** Registers the Scriban-in-JSON language once: colours, brackets and suggestions inside {{ }}. */
 export function registerScriban() {
   if (registered) return
   registered = true
+  defineThemes()
   monaco.languages.register({ id: SCRIBAN })
   monaco.languages.setLanguageConfiguration(SCRIBAN, {
     brackets: [['{{', '}}'], ['{', '}'], ['[', ']'], ['(', ')']],

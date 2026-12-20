@@ -9,6 +9,9 @@ import '@radix-ui/themes/styles.css'
 import './styles.css'
 import { App } from './App'
 import { basePath } from './api'
+import { primeAppearance, ThemePreferenceProvider } from './theme'
+
+primeAppearance()
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1 } },
@@ -18,9 +21,13 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <BrowserRouter basename={basePath || '/'}>
-        <Theme accentColor="indigo" grayColor="slate" radius="medium" scaling="100%" panelBackground="solid">
-          <App />
-        </Theme>
+        <ThemePreferenceProvider>
+          {(appearance) => (
+            <Theme appearance={appearance} accentColor="indigo" grayColor="slate" radius="medium" scaling="100%" panelBackground="solid">
+              <App />
+            </Theme>
+          )}
+        </ThemePreferenceProvider>
       </BrowserRouter>
     </QueryClientProvider>
   </StrictMode>,

@@ -1,0 +1,253 @@
+# DevEcho Helm chart values. Everything here has a working default: `helm install devecho charts/devecho`
+# gives you a one-replica StatefulSet with a 1Gi data volume, reachable inside the cluster on
+# devecho:5080 (mocks and UI), devecho:2525 (SMTP inbox) and devecho:8888 (HTTP proxy).
+
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  repository: ghcr.io/odickins/devecho
+  # Empty: the chart's appVersion. Use "initial-development", "main" or "sha-abc1234" for a branch build.
+  tag: ""
+  # Wins over tag when set, e.g. sha256:...
+  digest: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+# How the one DevEcho pod is run. DevEcho keeps its state in SQLite, so there is only ever one pod.
+#   StatefulSet: built in. replicas is fixed at 1; the data volume comes from a volumeClaimTemplate.
+#   Singleton:   needs the Singleton Operator (https://github.com/ODickins/SingletonOperator) in the cluster.
+#                Never two pods at once, even during a restart or an upgrade, and the claim is
+#                ReadWriteOncePod by default, so nothing else can open the database.
+workload:
+  kind: StatefulSet
+  # Singleton only.
+  singleton:
+    # Opt in to the operator moving the pod off a lost node (accepting that two copies may briefly run).
+    # See https://github.com/ODickins/SingletonOperator#recovering-from-a-lost-node-opt-in
+    nodeLossRecovery:
+      enabled: false
+      timeoutSeconds: 60
+    # true stops the pod and keeps the Singleton, its claim and data.
+    suspend: false
+
+# The /data folder: the SQLite database, encryption keys, the development CA and fixtures.
+persistence:
+  enabled: true
+  size: 1Gi
+  # Empty: the cluster's default storage class.
+  storageClassName: ""
+  # Empty: ReadWriteOnce for a StatefulSet, ReadWriteOncePod for a Singleton.
+  accessModes: []
+  # Singleton only: keep the claim (and the data) when the Singleton is deleted.
+  retainOnDelete: true
+  # StatefulSet only (Kubernetes 1.32+): what happens to the claim when the StatefulSet is deleted or scaled.
+  # Retain keeps your data after helm uninstall; Delete removes it.
+  whenDeleted: Retain
+  labels: {}
+  annotations: {}
+
+# DevEcho settings. Anything not covered here can be set with extraEnv (DevEcho__<Setting>, see the README).
+config:
+  adminPath: /admin
+  # Send "/" to the admin UI. Set to false to mock "/" with a flow.
+  redirectRootToAdmin: true
+  # Host names you open the admin UI by, besides localhost and IP addresses (DNS rebinding protection).
+  # The ingress hosts below are added for you. "*" turns the check off.
+  adminHosts: []
+  historyRetention: "7.00:00:00"
+  historyCleanupInterval: "01:00:00"
+  # A JSON file of flows (the format Export on the Flows page makes), loaded at every start.
+  # Set seed.flows (inline) or seed.existingConfigMap and the chart mounts it and points SeedFile at it.
+  # Set seedFile yourself only for a file you mount another way (extraVolumes).
+  seedFile: ""
+  # add: flows whose method and path already exist are left alone (UI edits survive restarts).
+  # replace: the file's version wins on every start.
+  seedMode: add
+  smtp:
+    enabled: true
+    # Host name or IP apps use to reach the SMTP inbox (a LoadBalancer IP, a DNS name). Shown in the UI and
+    # put on our certificate. Empty: the loadBalancer.publicHost below, if set.
+    publicHost: ""
+    # Port apps connect to, when it differs from 2525. Empty: the loadBalancer's SMTP port when it differs.
+    publicPort: ""
+  httpProxy:
+    enabled: true
+    # Host name or IP apps use to reach the HTTP proxy. Shown on the Traffic page.
+    publicHost: ""
+    publicPort: ""
+    # Who may use the proxy. Empty: our default (this machine and private networks).
+    allowedClients: []
+
+# Flows to seed, mounted at /seed/flows.json.
+seed:
+  # Inline: a list of flows exactly as Export writes them. Example:
+  #   flows:
+  #     - name: Hello
+  #       method: GET
+  #       path: /hello
+  #       ...
+  flows: []
+  # Or a ConfigMap you manage yourself, with the file under key.
+  existingConfigMap: ""
+  key: flows.json
+
+extraEnv: []
+#  - name: DevEcho__DiagnosticHeaders
+#    value: "false"
+extraEnvFrom: []
+extraVolumes: []
+extraVolumeMounts: []
+#  - name: fixtures
+#    mountPath: /data/fixtures
+#    readOnly: true
+
+# The main Service, used by apps inside the cluster and by the ingress.
+service:
+  type: ClusterIP
+  annotations: {}
+  labels: {}
+  ports:
+    http: 5080
+    smtp: 2525
+    proxy: 8888
+
+# An extra Service of type LoadBalancer, for apps outside the cluster (SMTP and the proxy can't go through
+# an HTTP ingress). Its address is used as the SMTP and proxy publicHost unless config sets one.
+loadBalancer:
+  enabled: false
+  annotations: {}
+  labels: {}
+  # The address apps use, when you know it ahead of time (a reserved IP or a DNS name pointing at it).
+  publicHost: ""
+  loadBalancerIP: ""
+  loadBalancerClass: ""
+  loadBalancerSourceRanges: []
+  externalTrafficPolicy: ""
+  # Which ports it exposes; 0 or empty leaves one out. smtp: 25 maps the standard port onto our 2525.
+  ports:
+    http: 5080
+    smtp: 2525
+    proxy: 8888
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  # Each host is added to config.adminHosts.
+  hosts:
+    - host: devecho.local
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+  #  - secretName: devecho-tls
+  #    hosts: [devecho.local]
+
+# Paths are under config.adminPath.
+probes:
+  startup:
+    enabled: true
+    path: /health/startup
+    periodSeconds: 2
+    timeoutSeconds: 3
+    failureThreshold: 60
+  readiness:
+    enabled: true
+    path: /health/ready
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 3
+  liveness:
+    enabled: true
+    path: /health/live
+    periodSeconds: 20
+    timeoutSeconds: 3
+    failureThreshold: 3
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 192Mi
+  limits:
+    memory: 1Gi
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+  automountServiceAccountToken: false
+
+podAnnotations: {}
+podLabels: {}
+
+# Tracing with OpenTelemetry. DevEcho ships no exporter of its own: the OpenTelemetry Operator injects .NET
+# auto-instrumentation (1.20.0 or later, the first with .NET 11) into the pod, and it sends traces wherever your
+# Instrumentation resource points. You get ASP.NET Core, HttpClient, EF Core and MailKit spans plus DevEcho's own
+# ("DevEcho" source: a span per flow, per step, per callback, per email received and per proxied call).
+# Works with the hardened defaults above: the injected init container runs with this pod's securityContext and only
+# writes to its own emptyDir, and the image sends auto-instrumentation's logs to /tmp.
+openTelemetry:
+  autoInstrumentation:
+    # Adds the instrumentation.opentelemetry.io/inject-dotnet annotation. You can also set that annotation on the
+    # namespace, or yourself in podAnnotations, instead.
+    enabled: false
+    # Which Instrumentation resource: "true" (the one in the release's namespace), "<name>", or "<namespace>/<name>".
+    instrumentation: "true"
+  # OTEL_SERVICE_NAME when autoInstrumentation is on. Empty: the release's full name (devecho).
+  serviceName: ""
+
+# The image runs as the .NET "app" user (1654). fsGroup makes the data volume writable for it.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1654
+  runAsGroup: 1654
+  fsGroup: 1654
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+# Hardened by default (CIS Kubernetes Benchmark 5.2 / Pod Security Standards "restricted"): non-root, no
+# privilege escalation, every capability dropped (all our ports are above 1024), and a read-only root
+# filesystem. The app writes only to /data (the volume) and /tmp (the emptyDir below).
+securityContext:
+  privileged: false
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 1654
+  runAsGroup: 1654
+  capabilities:
+    drop: [ALL]
+  seccompProfile:
+    type: RuntimeDefault
+
+# Scratch space for the read-only root filesystem (.NET's diagnostics socket and temporary files).
+tmp:
+  sizeLimit: 64Mi
+  # Memory: tmpfs, counted against the memory limit. Empty: node disk.
+  medium: ""
+
+# Give SQLite time to finish writing on shutdown.
+terminationGracePeriodSeconds: 30
+
+# Optional NetworkPolicy limiting who may connect to DevEcho. Outbound traffic is left open: Proxy, Webhook,
+# Callback and Send email steps and the debugging proxy call out to wherever your flows point.
+networkPolicy:
+  enabled: false
+  # Sources allowed to reach each port, as NetworkPolicy "from" peers. Empty list: anyone in the cluster
+  # (and outside it, through a Service). Example: only pods in namespaces labelled devecho-client=true:
+  #   http:
+  #     - namespaceSelector:
+  #         matchLabels:
+  #           devecho-client: "true"
+  from:
+    http: []
+    smtp: []
+    proxy: []
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+priorityClassName: ""
