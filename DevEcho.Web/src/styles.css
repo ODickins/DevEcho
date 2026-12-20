@@ -393,6 +393,20 @@ html, body, #root {
     grid-template-columns: minmax(0, 1fr);
     overflow-y: auto;
   }
+  /* Stacked, each pane takes the height of its content (fixed for the editors) and the dialog scrolls. */
+  .helper-grid {
+    grid-auto-rows: max-content;
+    align-content: start;
+  }
+  .helper-grid > * {
+    min-height: auto !important;
+    border-left: 0 !important;
+    border-right: 0 !important;
+    border-bottom: 1px solid var(--gray-a5);
+  }
+  .helper-tree-scroll { flex-grow: 0 !important; height: 240px; }
+  .helper-editor-box { flex-grow: 0 !important; height: 320px; }
+  .helper-preview-box { flex-grow: 0 !important; height: 220px; }
 }
 
 /* Guides: a sticky list of guides beside the article; below 900px a picker above it instead. */

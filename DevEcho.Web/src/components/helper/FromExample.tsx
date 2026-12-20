@@ -156,7 +156,7 @@ export function FromExample({ tree, initialText, onCancel, onInsert }: {
         </Flex>
       </div>
 
-      <Flex justify="end" gap="3" pt="4" style={{ borderTop: '1px solid var(--gray-a5)' }}>
+      <Flex justify="end" gap="3" pt="4" wrap="wrap" style={{ borderTop: '1px solid var(--gray-a5)' }}>
         <Button variant="soft" color="gray" onClick={onCancel}>Back to the editor</Button>
         <Button disabled={example === null} onClick={() => example !== null && onInsert(template, example, text)}>
           Replace the template with this

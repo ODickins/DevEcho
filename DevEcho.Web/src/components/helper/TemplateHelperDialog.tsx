@@ -223,7 +223,7 @@ export function TemplateHelperDialog({ open, onOpenChange, flow, flowId, branch,
                   <Callout.Text>{previewError}</Callout.Text>
                 </Callout.Root>
               )}
-              <ScrollArea type="auto" scrollbars="both" style={{ flexGrow: 1 }}>
+              <ScrollArea type="auto" scrollbars="both" className="helper-tree-scroll" style={{ flexGrow: 1 }}>
                 {preview ? (
                   <StateTree nodes={shown} searching={search.trim() !== ''} onInsert={insertPath} onLoop={(n) => setLoopList(n.path)} />
                 ) : (
@@ -244,7 +244,7 @@ export function TemplateHelperDialog({ open, onOpenChange, flow, flowId, branch,
                   <CodeEditor value={text} onChange={setText} language={templateLanguage(contentType)} fill label="Body template" markers={markers} />
                 </ExpandButton>
               </Flex>
-              <Box p="3" style={{ flexGrow: 1, minHeight: 0 }}>
+              <Box p="3" className="helper-editor-box" style={{ flexGrow: 1, minHeight: 0 }}>
                 <CodeEditor value={text} onChange={setText} language={templateLanguage(contentType)} fill label="Body template" markers={markers} onReady={setEditor} />
               </Box>
             </Flex>
@@ -260,7 +260,7 @@ export function TemplateHelperDialog({ open, onOpenChange, flow, flowId, branch,
                   </ExpandButton>
                 </Flex>
               </Flex>
-              <Box style={{ flexGrow: 1, minHeight: 160 }}>
+              <Box className="helper-preview-box" style={{ flexGrow: 1, minHeight: 160 }}>
                 <CodeEditor value={check?.output ?? ''} language={previewLanguage} readOnly wrap={false} fill label="Preview" />
               </Box>
               <Checks preview={preview} shape={shape} />
