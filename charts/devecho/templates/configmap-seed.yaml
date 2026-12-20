@@ -1,0 +1,11 @@
+{{- if and .Values.seed.flows (not .Values.seed.existingConfigMap) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "devecho.fullname" . }}-seed
+  labels:
+    {{- include "devecho.labels" . | nindent 4 }}
+data:
+  {{ .Values.seed.key }}: |
+    {{- toPrettyJson .Values.seed.flows | nindent 4 }}
+{{- end }}

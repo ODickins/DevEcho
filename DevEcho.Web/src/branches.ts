@@ -4,6 +4,8 @@ import { CONDITION_OPERATORS, CONDITION_SOURCES, RESPONSE_SETUP, type Branch, ty
 export function branchStatus(branch: Branch): string {
   const first = branch.processors[0]
   const status = first?.type === RESPONSE_SETUP ? first.settings?.statusCode : undefined
+  // Saved flows hold a number; older flows (and new steps) may still hold a string.
+  if (typeof status === 'number' && Number.isFinite(status)) return String(status)
   if (typeof status !== 'string' || status.trim() === '') return '200'
   return status.includes('{{') ? 'dynamic' : status.trim()
 }
