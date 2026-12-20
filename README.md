@@ -74,6 +74,12 @@ Templates use [Scriban](https://github.com/scriban/scriban). Available values:
 | `flow.name`, `branch.name`, `vars.x` | Context, and values shared between processors |
 | `guid`, `to_json x`, `parse_json s` | Helpers, plus all Scriban built-ins (`date.now`, `string.upcase`, ...) |
 
+## Flow templates
+
+**New from template** on the Flows page adds a ready-made mock of a common service: SendGrid, Twilio, Stripe, Auth0, OpenAI, DVLA, postcodes.io and about 60 more. Each one checks auth and required fields and answers with the service's own error bodies, not just a 200. Every template is also a single file in [`seeds/`](seeds), so you can import one by hand. See the "Flow templates" guide (docs/guides/17-flow-templates.md).
+
+> These templates were written by an AI from each service's public docs. They haven't been confirmed as exact, because we don't have access to the real services to check them. Treat them as a close starting point, and tell us (or send a fix) when one differs.
+
 ## Configuration
 
 Set in `appsettings.json` under `DevEcho`, or as environment variables such as `DevEcho__AdminPath`.
@@ -92,6 +98,7 @@ Set in `appsettings.json` under `DevEcho`, or as environment variables such as `
 | `CorsOrigins` | none | Origins allowed to call the admin API directly from a browser, or `*` |
 | `SeedFile` | none | JSON file of flows (the format Export makes) added at every start. See the "Seed flows and use with Aspire" guide (docs/guides/02-seed-and-aspire.md). |
 | `SeedMode` | `add` | `add` leaves flows whose method and path already exist alone (UI edits survive restarts); `replace` overwrites them with the file's version. |
+| `TemplatesPath` | `seeds` (`/app/seeds` in Docker) | Folder the "New from template" picker lists. Sub-folders are categories; each `*.json` file is one flow. |
 
 ## SMTP inbox
 

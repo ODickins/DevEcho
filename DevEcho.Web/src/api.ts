@@ -558,6 +558,28 @@ export interface TemplatePreview {
   durationMs: number
 }
 
+export interface FlowTemplate {
+  /** Path inside the templates folder without ".json", e.g. "email/sendgrid". */
+  id: string
+  category: string
+  categoryLabel: string
+  service: string
+  name: string
+  description?: string | null
+  method: string
+  path: string
+}
+
+/** A template whose route a flow already answers: open that flow, or keep both. */
+export class TemplateConflictError extends ApiError {
+  readonly flowId: string
+
+  constructor(message: string, flowId: string) {
+    super(409, message)
+    this.flowId = flowId
+  }
+}
+
 export const api = {
   info: () => request<ServerInfo>('/info'),
   processors: () => request<ProcessorType[]>('/processors'),
@@ -645,6 +667,21 @@ export const api = {
   },
   importFlows: (flows: unknown, onConflict: ImportConflict) =>
     request<FlowImportResult>(`/flows/import?onConflict=${onConflict}`, { method: 'POST', body: JSON.stringify(flows) }),
+  flowTemplates: () => request<FlowTemplate[]>('/flow-templates'),
+  createFromTemplate: async (id: string, keepBoth = false): Promise<Flow> => {
+    const response = await send(`${BASE}/flow-templates/create`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, keepBoth }),
+    })
+    if (response.status === 409) {
+      const body = await response.json().catch(() => ({}))
+      if (body.flowId) throw new TemplateConflictError(body.errorMessage ?? 'A flow already answers this route.', body.flowId)
+    }
+    if (!response.ok) {
+      const body = await response.json().catch(() => null)
+      throw new ApiError(response.status, problemMessage(body, body?.errors ?? {}) ?? `${response.status} ${response.statusText}`, body?.errors ?? {})
+    }
+    return (await response.json()) as Flow
+  },
   history: (filter: HistoryFilter) => request<HistoryPage>(`/history${queryString(filter)}`),
   /** `scope` keeps Newer/Older inside the flow filter the list was showing. */
   historyEntry: (id: string, scope: { flowId?: string; unmatched?: boolean } = {}) =>
