@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using DevEcho.Server.Telemetry;
 
 namespace DevEcho.Server.Mail;
 
@@ -106,7 +107,9 @@ public sealed class MailCleaner(IDbContextFactory<MailDbContext> dbFactory, IOpt
             {
                 await Task.Delay(TimeSpan.FromMilliseconds(200), timeProvider);
                 Volatile.Write(ref _trimQueued, 0);
+                using var activity = DevEchoTelemetry.StartRoot("inbox trim");
                 var deleted = await TrimAsync(CancellationToken.None);
+                activity?.SetTag(DevEchoTelemetry.Deleted, deleted);
                 if (deleted > 0)
                 {
                     logger.LogInformation("Deleted {Count} of the oldest inbox messages to stay within the inbox limits", deleted);
@@ -144,10 +147,12 @@ public sealed class MailCleanupService(
         using var timer = new PeriodicTimer(interval, timeProvider);
         do
         {
+            using var activity = DevEchoTelemetry.StartRoot("inbox cleanup");
             try
             {
                 await cleaner.TrimAsync(stoppingToken);
                 var deleted = await cleaner.CleanupAsync(stoppingToken);
+                activity?.SetTag(DevEchoTelemetry.Deleted, deleted);
                 if (deleted > 0)
                 {
                     logger.LogInformation("Deleted {Count} inbox messages past retention", deleted);
@@ -155,6 +160,7 @@ public sealed class MailCleanupService(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
+                activity.Fail(ex);
                 logger.LogError(ex, "Inbox cleanup failed");
             }
         }

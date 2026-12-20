@@ -1,6 +1,7 @@
 using DevEcho.Server.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using DevEcho.Server.Telemetry;
 
 namespace DevEcho.Server.History;
 
@@ -76,9 +77,11 @@ public sealed class HistoryCleanupService(
         using var timer = new PeriodicTimer(interval, timeProvider);
         do
         {
+            using var activity = DevEchoTelemetry.StartRoot("history cleanup");
             try
             {
                 var deleted = await cleaner.CleanupAsync(stoppingToken);
+                activity?.SetTag(DevEchoTelemetry.Deleted, deleted);
                 if (deleted > 0)
                 {
                     logger.LogInformation("Deleted {Count} history entries older than {Retention}", deleted, options.CurrentValue.HistoryRetention);
@@ -86,6 +89,7 @@ public sealed class HistoryCleanupService(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
+                activity.Fail(ex);
                 logger.LogError(ex, "History cleanup failed");
             }
         }

@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Diagnostics;
 using System.Net;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -7,6 +8,7 @@ using SmtpServer.Authentication;
 using SmtpServer.Net;
 using SmtpServer.Protocol;
 using SmtpServer.Storage;
+using DevEcho.Server.Telemetry;
 
 namespace DevEcho.Server.Mail;
 
@@ -46,6 +48,7 @@ public sealed class SmtpListenerService(
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         // Runs before the web server takes requests, so the Inbox API always finds its table.
+        using (DevEchoTelemetry.StartRoot("inbox database startup"))
         await using (var db = await dbFactory.CreateDbContextAsync(cancellationToken))
         {
             await db.Database.MigrateAsync(cancellationToken);
@@ -151,6 +154,11 @@ public sealed class SmtpListenerService(
         public override async Task<SmtpResponse> SaveAsync(
             ISessionContext context, IMessageTransaction transaction, ReadOnlySequence<byte> buffer, CancellationToken cancellationToken)
         {
+            // SMTP carries no trace context, so each message received starts a trace of its own.
+            using var activity = DevEchoTelemetry.StartRoot("smtp receive", ActivityKind.Server);
+            activity?.SetTag("network.protocol.name", "smtp");
+            activity?.SetTag("devecho.mail.recipients", transaction.To.Count);
+            activity?.SetTag("devecho.mail.size", buffer.Length);
             try
             {
                 var remote = context.Properties.TryGetValue(EndpointListener.RemoteEndPointKey, out var endpoint) && endpoint is IPEndPoint ip
@@ -160,11 +168,13 @@ public sealed class SmtpListenerService(
                 var to = transaction.To.Select(m => string.IsNullOrEmpty(m.Host) ? m.User : $"{m.User}@{m.Host}");
                 // Noted with the client's address, so the Inbox can show the message came in over STARTTLS.
                 var source = context.Pipe.IsSecure ? $"{remote} {TlsSuffix}".Trim() : remote;
+                activity?.SetTag("client.address", remote);
                 await inbox.SaveAsync(buffer.ToArray(), from, to, source, cancellationToken);
                 return SmtpResponse.Ok;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
+                activity.Fail(ex);
                 logger.LogWarning(ex, "We couldn't store an incoming email");
                 return new SmtpResponse(SmtpReplyCode.TransactionFailed, "We couldn't store this message: " + ex.Message);
             }

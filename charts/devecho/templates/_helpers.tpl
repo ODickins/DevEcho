@@ -91,6 +91,13 @@ metadata:
     {{- toYaml . | nindent 4 }}
     {{- end }}
   {{- $annotations := deepCopy .Values.podAnnotations }}
+  {{- with .Values.openTelemetry.autoInstrumentation }}
+  {{- if .enabled }}
+  {{- /* The OpenTelemetry Operator's webhook injects .NET auto-instrumentation into our container only. */}}
+  {{- $_ := set $annotations "instrumentation.opentelemetry.io/inject-dotnet" (.instrumentation | default "true" | toString) }}
+  {{- $_ := set $annotations "instrumentation.opentelemetry.io/container-names" "devecho" }}
+  {{- end }}
+  {{- end }}
   {{- if .Values.seed.flows }}
   {{- $_ := set $annotations "checksum/seed" (toJson .Values.seed.flows | sha256sum) }}
   {{- end }}
@@ -180,6 +187,10 @@ spec:
         {{- range $i, $c := .Values.config.httpProxy.allowedClients }}
         - name: DevEcho__HttpProxy__AllowedClients__{{ $i }}
           value: {{ $c | quote }}
+        {{- end }}
+        {{- if .Values.openTelemetry.autoInstrumentation.enabled }}
+        - name: OTEL_SERVICE_NAME
+          value: {{ .Values.openTelemetry.serviceName | default (include "devecho.fullname" .) | quote }}
         {{- end }}
         {{- with .Values.extraEnv }}
         {{- toYaml . | nindent 8 }}

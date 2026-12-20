@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using DevEcho.Server.Telemetry;
 
 namespace DevEcho.Server.Traffic;
 
@@ -50,6 +51,7 @@ public sealed class TrafficProxyServer(
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         // Runs before the web server takes requests, so the Traffic API always finds its tables.
+        using (DevEchoTelemetry.StartRoot("traffic database startup"))
         await using (var db = await dbFactory.CreateDbContextAsync(cancellationToken))
         {
             await db.Database.MigrateAsync(cancellationToken);

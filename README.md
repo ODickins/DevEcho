@@ -216,6 +216,28 @@ Pods are hardened by default, in line with the CIS Kubernetes Benchmark and the 
 
 The Service exposes `5080` (mocks and admin UI), `2525` (SMTP) and `8888` (proxy) inside the cluster. [`values.yaml`](charts/devecho/values.yaml) covers an ingress (its hosts are added to `AdminHosts`), an extra `LoadBalancer` Service for SMTP and the proxy (its address becomes their `PublicHost`), `config.adminHosts`, seed flows (inline or from a ConfigMap), the startup, readiness and liveness probes, and storage. `./build/lint-chart.ps1` lints and validates the chart, as CI does.
 
+### Tracing (OpenTelemetry)
+
+DevEcho has no exporter of its own: it is built for [OpenTelemetry .NET auto-instrumentation](https://opentelemetry.io/docs/zero-code/dotnet/), which the [OpenTelemetry Operator](https://opentelemetry.io/docs/platforms/kubernetes/operator/automatic/) injects into the pod. With an `Instrumentation` resource in place, turn it on in the chart:
+
+```powershell
+helm upgrade devecho ./charts/devecho --set openTelemetry.autoInstrumentation.enabled=true
+# a specific Instrumentation resource:
+#   --set openTelemetry.autoInstrumentation.instrumentation=observability/dotnet
+```
+
+That adds the `instrumentation.opentelemetry.io/inject-dotnet` annotation (for the `devecho` container only) and sets `OTEL_SERVICE_NAME`. Use auto-instrumentation 1.20.0 or later, the first release that supports .NET 11.
+
+What you get, besides ASP.NET Core, HttpClient, EF Core (SQLite) and MailKit spans:
+
+- `flow <name>` under each mock request, then a `step <type>` span for every processor, with the flow, branch and step as `devecho.*` attributes. A failing step marks both as errors. The request span gets `devecho.flow.name` too, so you can search traces by flow.
+- A caller's `traceparent` is honoured, so mock calls join your app's trace. A Proxy step sends our trace context upstream, so the real service's spans sit under it.
+- `callback <METHOD>` for Callback later, in its own trace linked to the request that scheduled it.
+- `smtp receive` for each email the inbox accepts, and `proxy <METHOD>` / `proxy CONNECT` for calls through the debugging proxy, joined to the app's trace when the call carries `traceparent` (the call itself is passed on unchanged).
+- Background work (history writes, cleanups, migrations at startup) as their own small traces. Health probes are left out.
+
+It works with the hardened pod: the operator's init container runs with the pod's security context and writes only to its own emptyDir, and the image points auto-instrumentation's log folder at `/tmp` (`OTEL_DOTNET_AUTO_LOG_DIRECTORY`) because the root filesystem is read-only. The image also sets `OTEL_DOTNET_AUTO_TRACES_ADDITIONAL_SOURCES=DevEcho,MailKit.Net.SmtpClient`; if your `Instrumentation` resource sets that variable, include those two sources.
+
 ## CI
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) builds the web UI, builds the solution with warnings as errors, runs the tests, lints the Helm chart, then builds the image for amd64 and arm64 and pushes it to GHCR (pull requests build it but push nothing). Tags `v*` also publish the chart to `oci://ghcr.io/odickins/charts/devecho`.

@@ -47,6 +47,13 @@ ENV ASPNETCORE_HTTP_PORTS=8080 \
     DevEcho__Smtp__Port=2525 \
     DevEcho__HttpProxy__Port=8888
 
+# OpenTelemetry .NET auto-instrumentation, when the OpenTelemetry Operator injects it (these do nothing without it):
+# export our own spans ("DevEcho") and MailKit's next to ASP.NET Core, HttpClient and EF Core, and write its logs to
+# /tmp, because the default /var/log/opentelemetry/dotnet is on the read-only root filesystem.
+# Setting either in the Instrumentation resource or the pod's env replaces these.
+ENV OTEL_DOTNET_AUTO_TRACES_ADDITIONAL_SOURCES=DevEcho,MailKit.Net.SmtpClient \
+    OTEL_DOTNET_AUTO_LOG_DIRECTORY=/tmp/otel-dotnet-auto
+
 # The app writes only to /data (and /tmp), so the container can run with a read-only root filesystem.
 COPY --from=build --chown=1654:1654 /data-skeleton /data
 USER 1654:1654
