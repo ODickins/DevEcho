@@ -87,6 +87,12 @@ public sealed class DevEchoOptions
     public string SeedMode { get; set; } = "add";
 
     /// <summary>
+    /// A JSON file holding an array of identity providers (the Identity page's export format), added at startup.
+    /// <see cref="SeedMode"/> applies, matching providers by their address name (slug).
+    /// </summary>
+    public string? IdentitySeedFile { get; set; }
+
+    /// <summary>
     /// Folder of ready-made flow templates (one flow per JSON file, grouped in folders), offered by "New from template"
     /// on the Flows page. The image ships them in /app/seeds. Relative paths are resolved against the content root,
     /// then the app's own folder.
