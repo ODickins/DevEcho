@@ -19,7 +19,11 @@ Sends a message. **Deliver to** picks where it goes:
 - **Our Inbox (built in)**, the default for new steps: the message appears on the [Inbox](/guides/inbox) page straight away and nothing leaves this server.
 - **An SMTP server**: host, port, security (None, STARTTLS or SSL/TLS) and an optional sign-in.
 
-Every message field can use templates. Press **Send test email** on the card to check the settings. The result is saved as `vars.email` (`sent`, `message_id`, `to`, `error`).
+Every message field can use templates. Cc, Bcc and Reply-to are optional.
+
+**Attachments** is a template that renders a JSON array of files. Each file needs a name (`filename` or `name`) and base64 `content`, and can have a `type`, a `disposition` (`attachment` or `inline`) and a `content_id`. Names are matched without caring about case or underscores, so a mock of an email API can pass the API's own list straight through, for example `{{ request.json.attachments | to_json }}` for SendGrid or Resend, or `{{ request.json.Attachments | to_json }}` for Postmark. A template that renders nothing or `null` attaches nothing.
+
+Press **Send test email** on the card to check the settings. The result is saved as `vars.email` (`sent`, `message_id`, `to`, `error`).
 
 ## Callback later
 Calls another system **after** the response has gone out, for example a delivery receipt a few seconds after an SMS is accepted. Set the delay, a random margin, and retries (1 s, 2 s, 4 s…). Each callback appears on History marked **Callback**, with a link to the request that caused it.

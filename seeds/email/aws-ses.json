@@ -1,7 +1,7 @@
 [
   {
     "name": "AWS SES v2: send email",
-    "description": "Mocks Amazon SES API v2 SendEmail (https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_SendEmail.html). Set the SDK's ServiceURL to DevEcho. Needs an AWS Signature V4 Authorization header (the signature isn't checked). Checks Destination, Content (Simple, Raw or Template) and a valid FromEmailAddress, answering 400 with an x-amzn-ErrorType header and SES's { message } body. A good request gets 200 with a MessageId and Simple emails land in our Inbox.",
+    "description": "Mocks Amazon SES API v2 SendEmail (https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_SendEmail.html). Set the SDK's ServiceURL to DevEcho. Needs an AWS Signature V4 Authorization header (the signature isn't checked). Checks Destination, Content (Simple, Raw or Template) and a valid FromEmailAddress, answering 400 with an x-amzn-ErrorType header and SES's { message } body. A good request gets 200 with a MessageId and Simple emails land in our Inbox. Simple attachments, Cc, Bcc and ReplyToAddresses are passed on to the Inbox message.",
     "method": "POST",
     "pathTemplate": "/v2/email/outbound-emails",
     "priority": 0,
@@ -121,7 +121,10 @@
               "body": "{{~ s = request.json.Content.Simple ~}}\n{{~ if s.Body.Html ~}}{{ s.Body.Html.Data }}{{~ else if s.Body.Text ~}}<pre>{{ s.Body.Text.Data | string.replace '&' '&amp;' | string.replace '<' '&lt;' }}</pre>\n{{~ else if request.json.Content.Template ~}}<p>Sent with SES template {{ request.json.Content.Template.TemplateName }}.</p><pre>{{ request.json.Content.Template.TemplateData }}</pre>\n{{~ else ~}}<p>A raw MIME message was sent; it isn't decoded here.</p>{{~ end ~}}",
               "saveAs": "email",
               "onFailure": "continue",
-              "waitUntilSent": true
+              "waitUntilSent": true,
+              "bcc": "{{ request.json.Destination.BccAddresses | array.join ', ' }}",
+              "replyTo": "{{ request.json.ReplyToAddresses | array.join ', ' }}",
+              "attachments": "{{ request.json.Content.Simple.Attachments | to_json }}"
             },
             "name": "Deliver to our Inbox"
           },

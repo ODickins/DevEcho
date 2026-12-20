@@ -1,7 +1,7 @@
 [
   {
     "name": "Brevo: send a transactional email",
-    "description": "Mocks Brevo's (formerly Sendinblue) transactional email API (https://developers.brevo.com/reference/sendtransacemail). Needs an api-key header (any value). Checks sender, to, subject and htmlContent, textContent or templateId, answering 400 with Brevo's { code, message } body. A good request gets 201 with a messageId and the email lands in our Inbox.",
+    "description": "Mocks Brevo's (formerly Sendinblue) transactional email API (https://developers.brevo.com/reference/sendtransacemail). Needs an api-key header (any value). Checks sender, to, subject and htmlContent, textContent or templateId, answering 400 with Brevo's { code, message } body. A good request gets 201 with a messageId and the email lands in our Inbox. Attachments (base64 content), cc, bcc and replyTo are passed on to the Inbox message.",
     "method": "POST",
     "pathTemplate": "/v3/smtp/email",
     "priority": 0,
@@ -73,13 +73,16 @@
               "deliverTo": "inbox",
               "from": "{{ if request.json.sender.name }}{{ request.json.sender.name }} <{{ request.json.sender.email }}>{{ else }}{{ request.json.sender.email ?? 'template-sender@brevo.invalid' }}{{ end }}",
               "to": "{{ request.json.to | array.map 'email' | array.join ', ' }}",
-              "cc": "",
+              "cc": "{{ request.json.cc | array.map 'email' | array.join ', ' }}",
               "subject": "{{ request.json.subject ?? ('Brevo template ' + request.json.templateId) }}",
               "bodyFormat": "html",
               "body": "{{ if request.json.htmlContent }}{{ request.json.htmlContent }}{{ else if request.json.textContent }}<pre>{{ request.json.textContent | string.replace '&' '&amp;' | string.replace '<' '&lt;' }}</pre>{{ else }}<p>Sent with Brevo template {{ request.json.templateId }}.</p><pre>{{ request.json.params | to_json }}</pre>{{ end }}",
               "saveAs": "email",
               "onFailure": "continue",
-              "waitUntilSent": true
+              "waitUntilSent": true,
+              "bcc": "{{ request.json.bcc | array.map 'email' | array.join ', ' }}",
+              "replyTo": "{{ request.json.replyTo.email }}",
+              "attachments": "{{ request.json.attachment | to_json }}"
             },
             "name": "Deliver to our Inbox"
           },

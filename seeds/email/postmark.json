@@ -1,7 +1,7 @@
 [
   {
     "name": "Postmark: send a single email",
-    "description": "Mocks Postmark's single email API (https://postmarkapp.com/developer/api/email-api). Needs an X-Postmark-Server-Token header (any value). Checks From, To, Subject and TextBody or HtmlBody and answers 422 with Postmark's { ErrorCode, Message } body (error code 300, \"Invalid email request\" family). A good request gets 200 with a MessageID and the email lands in our Inbox.",
+    "description": "Mocks Postmark's single email API (https://postmarkapp.com/developer/api/email-api). Needs an X-Postmark-Server-Token header (any value). Checks From, To, Subject and TextBody or HtmlBody and answers 422 with Postmark's { ErrorCode, Message } body (error code 300, \"Invalid email request\" family). A good request gets 200 with a MessageID and the email lands in our Inbox. Attachments, Cc, Bcc and ReplyTo are passed on to the Inbox message.",
     "method": "POST",
     "pathTemplate": "/email",
     "priority": 0,
@@ -79,7 +79,10 @@
               "body": "{{ if request.json.HtmlBody }}{{ request.json.HtmlBody }}{{ else }}<pre>{{ request.json.TextBody | string.replace '&' '&amp;' | string.replace '<' '&lt;' }}</pre>{{ end }}",
               "saveAs": "email",
               "onFailure": "continue",
-              "waitUntilSent": true
+              "waitUntilSent": true,
+              "bcc": "{{ request.json.Bcc }}",
+              "replyTo": "{{ request.json.ReplyTo }}",
+              "attachments": "{{ request.json.Attachments | to_json }}"
             },
             "name": "Deliver to our Inbox"
           },

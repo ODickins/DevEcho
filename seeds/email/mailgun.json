@@ -1,7 +1,7 @@
 [
   {
     "name": "Mailgun: send a message",
-    "description": "Mocks Mailgun's Messages API (https://documentation.mailgun.com/docs/mailgun/api-reference/send/mailgun/messages). Point the SDK's base URL at DevEcho (for EU accounts it would be api.eu.mailgun.net). Needs HTTP Basic auth with the user name \"api\" and any key. Takes form or multipart fields from, to, subject and text, html or template, and answers 400 with Mailgun's { message } body when one is missing. A good request gets 200 with an id and \"Queued. Thank you.\" and the email lands in our Inbox.",
+    "description": "Mocks Mailgun's Messages API (https://documentation.mailgun.com/docs/mailgun/api-reference/send/mailgun/messages). Point the SDK's base URL at DevEcho (for EU accounts it would be api.eu.mailgun.net). Needs HTTP Basic auth with the user name \"api\" and any key. Takes form or multipart fields from, to, subject and text, html or template, and answers 400 with Mailgun's { message } body when one is missing. A good request gets 200 with an id and \"Queued. Thank you.\" and the email lands in our Inbox. cc, bcc and h:Reply-To are passed on to the Inbox message; uploaded attachment files are not (yet).",
     "method": "POST",
     "pathTemplate": "/v3/{domain}/messages",
     "priority": 0,
@@ -97,13 +97,15 @@
               "deliverTo": "inbox",
               "from": "{{ request.form.from }}",
               "to": "{{ if (request.form.to | object.typeof) == 'array' }}{{ request.form.to | array.join ', ' }}{{ else }}{{ request.form.to }}{{ end }}",
-              "cc": "",
+              "cc": "{{ if (request.form.cc | object.typeof) == 'array' }}{{ request.form.cc | array.join ', ' }}{{ else }}{{ request.form.cc }}{{ end }}",
               "subject": "{{ request.form.subject }}",
               "bodyFormat": "html",
               "body": "{{ if request.form.html }}{{ request.form.html }}{{ else if request.form.text }}<pre>{{ request.form.text | string.replace '&' '&amp;' | string.replace '<' '&lt;' }}</pre>{{ else }}<p>Sent with Mailgun template {{ request.form.template }}.</p>{{ end }}",
               "saveAs": "email",
               "onFailure": "continue",
-              "waitUntilSent": true
+              "waitUntilSent": true,
+              "bcc": "{{ if (request.form.bcc | object.typeof) == 'array' }}{{ request.form.bcc | array.join ', ' }}{{ else }}{{ request.form.bcc }}{{ end }}",
+              "replyTo": "{{ request.form['h:Reply-To'] }}"
             },
             "name": "Deliver to our Inbox"
           },
