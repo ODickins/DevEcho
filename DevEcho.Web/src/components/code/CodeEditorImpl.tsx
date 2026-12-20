@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Flex, IconButton, Tooltip } from '@radix-ui/themes'
 import { MagicWandIcon } from '@radix-ui/react-icons'
 import { api } from '../../api'
-import { checkTemplateJson, monaco, registerScriban, SCRIBAN, setFakeCatalogue } from './monaco'
+import { checkTemplateJson, EDITOR_THEME, monaco, registerScriban, SCRIBAN, setFakeCatalogue } from './monaco'
 import type { CodeEditorProps } from './CodeEditor'
 import { prettyJson } from '../../format'
 
@@ -124,7 +124,7 @@ export default function CodeEditorImpl({ value, onChange, language, minHeight = 
       <Editor
         value={value}
         language={lang}
-        theme={dark ? 'vs-dark' : 'vs'}
+        theme={dark ? EDITOR_THEME.dark : EDITOR_THEME.light}
         onChange={(v) => onChange?.(v ?? '')}
         onMount={onMount}
         loading={null}

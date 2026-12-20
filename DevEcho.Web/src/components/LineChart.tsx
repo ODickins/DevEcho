@@ -58,6 +58,11 @@ export function LineChart({ points, formatValue, formatTime, label, height = 220
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [points, width, top])
 
+  // A bucket with no neighbours to join gives no line, so it gets a dot instead.
+  const isolated = points
+    .map((p, i) => ({ p, i }))
+    .filter(({ p, i }) => p.value !== null && (points[i - 1]?.value ?? null) === null && (points[i + 1]?.value ?? null) === null)
+
   const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step)
   const xTickEvery = Math.max(1, Math.ceil(points.length / Math.max(2, Math.floor(plotW / 110))))
 
@@ -87,6 +92,9 @@ export function LineChart({ points, formatValue, formatTime, label, height = 220
           </text>
         ))}
         <path d={path} fill="none" stroke="var(--series-1)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+        {isolated.map(({ p, i }) => (
+          <circle key={i} cx={x(i)} cy={y(p.value!)} r={3} fill="var(--series-1)" />
+        ))}
         {hovered && (
           <>
             <line x1={x(hover!)} x2={x(hover!)} y1={PAD.top} y2={PAD.top + plotH} stroke="var(--gray-8)" strokeWidth={1} />
