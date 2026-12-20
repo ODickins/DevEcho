@@ -11,12 +11,15 @@ import { CodeEditor, type EditorHandle, type EditorMarker } from '../code/CodeEd
 import { blankDraft, fromHistory, RequestEditor, toRequest, type Draft } from '../TestDialog'
 import { StateTree } from './StateTree'
 import { SnippetBar } from './SnippetBar'
-import { isJsonType, languageForContentType, templateLanguage } from '../code/languages'
+import { isJsonType, languageForContentType, looksLikeXmlTemplate, templateLanguage } from '../code/languages'
+import { fromTestRequest, isEmptyExample } from '../../example'
 import { FromExample } from './FromExample'
+import { parseXmlExample } from './xmlExample'
+import { isXmlType, parseXml } from '../../xml'
 import { ExpandButton } from './ExpandButton'
-import { buildTree, filterTree, insertionFor, shapeProblems, type Json, type TreeNode } from './helperModel'
+import { buildTree, filterTree, insertionFor, shapeProblems, type BodyFormat, type Json, type TreeNode } from './helperModel'
 
-type SampleKind = 'latest' | 'blank' | 'custom'
+type SampleKind = 'latest' | 'example' | 'blank' | 'custom'
 
 interface Props {
   open: boolean
@@ -38,11 +41,17 @@ interface Props {
 export function TemplateHelperDialog({ open, onOpenChange, flow, flowId, branch, index, template, contentType, onApply }: Props) {
   const [text, setText] = useState(template)
   const [view, setView] = useState<'editor' | 'example'>('editor')
-  // The body is JSON unless someone picked another content type: then "Start from example JSON" goes and snippets write plain values.
-  const json = !contentType?.trim() || isJsonType(contentType)
+  // The body is JSON unless someone picked another content type. XML gets "Start from example XML" and values written
+  // with xml.escape; anything else loses "Start from example" and snippets write plain values.
+  // With no content type (an earlier step's is kept), a template that writes XML or SOAP counts as XML.
+  const xmlBody = isXmlType(contentType) || (!contentType?.trim() && looksLikeXmlTemplate(template))
+  const json = !xmlBody && (!contentType?.trim() || isJsonType(contentType))
+  const format: BodyFormat = json ? 'json' : xmlBody ? 'xml' : 'text'
   const [exampleText, setExampleText] = useState('')
   const [example, setExample] = useState<Json | undefined>(undefined)
-  const [sampleKind, setSampleKind] = useState<SampleKind>(flowId ? 'latest' : 'blank')
+  // The flow's example request (a SOAP envelope, say) is the next best sample after a real one.
+  const hasExample = !isEmptyExample(flow.exampleRequest)
+  const [sampleKind, setSampleKind] = useState<SampleKind>(flowId ? 'latest' : hasExample ? 'example' : 'blank')
   const [draft, setDraft] = useState<Draft>(() => blankDraft(flow))
   const [fake, setFake] = useState(true)
   const [search, setSearch] = useState('')
@@ -80,11 +89,19 @@ export function TemplateHelperDialog({ open, onOpenChange, flow, flowId, branch,
     if (!open) return
     if (sampleKind === 'latest' && latest.data) setDraft(fromHistory(latest.data))
     if (sampleKind === 'blank') setDraft(blankDraft(flow))
+    if (sampleKind === 'example' && flow.exampleRequest) {
+      // Fake data templates in the example get values, as when Test opens with it.
+      const example = flow.exampleRequest
+      const method = flow.method === 'ANY' ? 'GET' : flow.method
+      api.renderExample(example)
+        .then((rendered) => setDraft(fromTestRequest(rendered, method)))
+        .catch(() => setDraft(fromTestRequest(example, method)))
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, sampleKind, latest.data])
   useEffect(() => {
-    if (sampleKind === 'latest' && latest.isSuccess && !latest.data) setSampleKind('blank')
-  }, [sampleKind, latest.isSuccess, latest.data])
+    if (sampleKind === 'latest' && latest.isSuccess && !latest.data) setSampleKind(hasExample ? 'example' : 'blank')
+  }, [sampleKind, latest.isSuccess, latest.data, hasExample])
 
   const processorTypes = useQuery({ queryKey: ['processors'], queryFn: api.processors, enabled: open })
   const fakeField = processorTypes.data?.find((t) => t.type === 'fake-data')?.fields.find((f) => f.key === 'values')?.columns?.find((c) => c.key === 'kind')
@@ -130,19 +147,22 @@ export function TemplateHelperDialog({ open, onOpenChange, flow, flowId, branch,
   ], [check])
 
   const parsedOutput = useMemo(() => {
-    if (!check?.output || !check.isJson) return undefined
+    if (!check?.output) return undefined
+    if (check.isXml) return parseXmlExample(check.output).example ?? undefined
+    if (!check.isJson) return undefined
     try { return JSON.parse(check.output) as unknown } catch { return undefined }
   }, [check])
-  const previewLanguage = check?.isJson ? 'json' : json ? 'plaintext' : languageForContentType(contentType)
+  const previewLanguage = check?.isJson ? 'json' : xmlBody ? 'xml' : json ? 'plaintext' : languageForContentType(contentType)
   const shape = example !== undefined && parsedOutput !== undefined ? shapeProblems(example, parsedOutput) : null
 
   const insertPath = (node: TreeNode) => {
     if (!editor) return
-    editor.insert(insertionFor(node.path, editor.textBeforeCursor(), json))
+    editor.insert(insertionFor(node.path, editor.textBeforeCursor(), format))
   }
 
   const sampleLabel = sampleKind === 'latest'
     ? latest.data ? `Latest request · ${latest.data.method} ${latest.data.path}` : 'Latest request'
+    : sampleKind === 'example' ? `Example request · ${draft.method} ${draft.path}`
     : sampleKind === 'blank' ? 'Blank request (no body)' : `Edited sample · ${draft.method} ${draft.path}`
 
   return (
@@ -150,11 +170,13 @@ export function TemplateHelperDialog({ open, onOpenChange, flow, flowId, branch,
       <Dialog.Content maxWidth="1440px" size="3" style={{ height: '90vh', overflowX: 'hidden', display: 'flex', flexDirection: 'column', padding: 0 }}>
         <Flex align="center" gap="4" px="5" py="4" wrap="wrap" style={{ borderBottom: '1px solid var(--gray-a5)' }}>
           <Box flexGrow="1" style={{ minWidth: 260 }}>
-            <Dialog.Title mb="1">{view === 'editor' ? 'Template helper' : 'Start from example JSON'}</Dialog.Title>
+            <Dialog.Title mb="1">{view === 'editor' ? 'Template helper' : `Start from example ${format === 'xml' ? 'XML' : 'JSON'}`}</Dialog.Title>
             <Dialog.Description size="2" color="gray">
               {view === 'editor'
                 ? `Branch “${branch.name || 'Branch'}” · step ${index + 1} of ${branch.processors.length}. We run the steps before this one against a sample request: outside calls can be faked, and the store is never changed.`
-                : "Paste the response you want back, or a JSON Schema. We match each field to what the earlier steps give you, then write the template."}
+                : format === 'xml'
+                  ? 'Paste the XML you want back. We match each element and attribute to what the earlier steps give you, then write the template.'
+                  : 'Paste the response you want back, or a JSON Schema. We match each field to what the earlier steps give you, then write the template.'}
             </Dialog.Description>
           </Box>
           {view === 'editor' && (
@@ -169,6 +191,7 @@ export function TemplateHelperDialog({ open, onOpenChange, flow, flowId, branch,
                     <Select.Trigger style={{ minWidth: 0, width: 'min(360px, calc(100vw - 150px))' }}>{sampleLabel}</Select.Trigger>
                     <Select.Content position="popper">
                       {flowId && <Select.Item value="latest" disabled={latest.isSuccess && !latest.data}>Latest request to this flow</Select.Item>}
+                      {hasExample && <Select.Item value="example">The flow's example request</Select.Item>}
                       <Select.Item value="blank">Blank request (no body)</Select.Item>
                       <Select.Item value="custom">Edit a sample…</Select.Item>
                     </Select.Content>
@@ -192,7 +215,8 @@ export function TemplateHelperDialog({ open, onOpenChange, flow, flowId, branch,
 
         {view === 'example' ? (
           <Flex direction="column" px="5" py="4" style={{ flexGrow: 1, minHeight: 0 }}>
-            <FromExample tree={tree} initialText={exampleText || (looksLikeJson(text) ? text : '')}
+            <FromExample tree={tree} format={format === 'xml' ? 'xml' : 'json'}
+              initialText={exampleText || (format === 'xml' ? (looksLikeXmlExample(text) ? text : '') : looksLikeJson(text) ? text : '')}
               onCancel={() => setView('editor')}
               onInsert={(generated, ex, typed) => {
                 setText(generated)
@@ -237,15 +261,19 @@ export function TemplateHelperDialog({ open, onOpenChange, flow, flowId, branch,
 
             <Flex direction="column" style={{ minWidth: 0, minHeight: 0 }}>
               <Flex gap="2" px="4" py="3" wrap="wrap" align="center" style={{ borderBottom: '1px solid var(--gray-a5)' }}>
-                <SnippetBar tree={tree} editor={editor} fakeField={fakeField} loopList={loopList} onLoopListChange={setLoopList} json={json} />
+                <SnippetBar tree={tree} editor={editor} fakeField={fakeField} loopList={loopList} onLoopListChange={setLoopList} format={format} />
                 <Box flexGrow="1" />
-                {json && <Button variant="soft" onClick={() => setView('example')}><MagicWandIcon /> Start from example JSON</Button>}
+                {format !== 'text' && (
+                  <Button variant="soft" onClick={() => setView('example')}>
+                    <MagicWandIcon /> Start from example {format === 'xml' ? 'XML' : 'JSON'}
+                  </Button>
+                )}
                 <ExpandButton title="Body template" label="Open the template in a dialog">
-                  <CodeEditor value={text} onChange={setText} language={templateLanguage(contentType)} fill label="Body template" markers={markers} />
+                  <CodeEditor value={text} onChange={setText} language={templateLanguage(contentType, text)} fill label="Body template" markers={markers} />
                 </ExpandButton>
               </Flex>
               <Box p="3" className="helper-editor-box" style={{ flexGrow: 1, minHeight: 0 }}>
-                <CodeEditor value={text} onChange={setText} language={templateLanguage(contentType)} fill label="Body template" markers={markers} onReady={setEditor} />
+                <CodeEditor value={text} onChange={setText} language={templateLanguage(contentType, text)} fill label="Body template" markers={markers} onReady={setEditor} />
               </Box>
             </Flex>
 
@@ -282,6 +310,11 @@ export function TemplateHelperDialog({ open, onOpenChange, flow, flowId, branch,
   )
 }
 
+/** True when the template is plain XML with no {{ }}, so it can seed the example. */
+function looksLikeXmlExample(text: string): boolean {
+  return !text.includes('{{') && parseXml(text).document !== null
+}
+
 /** True when the template is plain JSON with no {{ }}, so it can seed the example. */
 function looksLikeJson(text: string): boolean {
   if (text.includes('{{')) return false
@@ -311,6 +344,9 @@ function Checks({ preview, shape }: { preview: TemplatePreview | null; shape: st
       {parsed && <Check ok={!check.renderError}>{check.renderError ?? 'Renders against the sample'}</Check>}
       {check.isJson !== null && (
         <Check ok={check.isJson}>{check.isJson ? 'Output is valid JSON' : `Output isn't valid JSON. ${check.jsonError ?? ''}`}</Check>
+      )}
+      {check.isXml != null && (
+        <Check ok={check.isXml}>{check.isXml ? 'Output is well-formed XML' : `Output isn't well-formed XML. ${check.xmlError ?? ''}`}</Check>
       )}
       {check.missing.length > 0 && (
         <Check ok={false} warn>

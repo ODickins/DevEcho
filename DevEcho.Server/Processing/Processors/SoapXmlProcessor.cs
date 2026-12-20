@@ -1,8 +1,8 @@
-using System.Security;
 using System.Text.Json.Nodes;
 using System.Xml;
 using System.Xml.Linq;
 using System.Xml.XPath;
+using DevEcho.Server.Processing.Xml;
 using Scriban.Runtime;
 
 namespace DevEcho.Server.Processing.Processors;
@@ -31,8 +31,8 @@ public sealed class SoapXmlSettings
 public sealed class SoapXmlProcessor(ScribanRenderer renderer) : Processor<SoapXmlSettings>
 {
     public const string TypeName = "soap-xml";
-    public const string Soap11 = "http://schemas.xmlsoap.org/soap/envelope/";
-    public const string Soap12 = "http://www.w3.org/2003/05/soap-envelope";
+    public const string Soap11 = XmlTools.Soap11;
+    public const string Soap12 = XmlTools.Soap12;
 
     public override string Type => TypeName;
     public override string Name => "SOAP / XML";
@@ -46,7 +46,7 @@ public sealed class SoapXmlProcessor(ScribanRenderer renderer) : Processor<SoapX
             "Saved as vars.<save as>.values.<name>. One match gives its text, several give a list, and functions such as count(//item) give their result.",
             Columns: [Field.Text("name", "Name", ""), Field.Text("xpath", "XPath", "")]),
         Field.Switch("ignoreNamespaces", "Ignore namespaces", true, "On: write //Body/GetOrder/id instead of //soap:Body/ns:GetOrder/ns:id."),
-        Field.SaveAs("soap", "Later steps read vars.<name>.values, .operation (first element in the Body), .action (SOAPAction), .version (1.1 or 1.2) and .body_xml."),
+        Field.SaveAs("soap", "Later steps read vars.<name>.values, .operation (first element in the Body), .namespace, .action (SOAPAction), .version (1.1 or 1.2), .body (the operation as an object), .header and .body_xml. Templates can also read request.soap directly."),
         Field.Select("onProblem", "When the XML is broken", ["fault=Answer with a SOAP fault", "continue=Carry on, save the problem in .error"]),
         Field.Switch("requireAll", "Fault when a value is missing", false, visibleWhen: "onProblem=fault"),
         Field.Switch("alwaysFault", "Always answer with a fault", false, "On: this step answers with the fault below and the branch stops. Use it in a branch with conditions."),
@@ -59,47 +59,48 @@ public sealed class SoapXmlProcessor(ScribanRenderer renderer) : Processor<SoapX
     protected override Task ExecuteAsync(ProcessorContext context, SoapXmlSettings settings, CancellationToken cancellationToken)
     {
         var request = context.Request;
-        var version = request.ContentType?.Contains("application/soap+xml", StringComparison.OrdinalIgnoreCase) == true ? "1.2" : "1.1";
-        var action = request.Headers.GetValueOrDefault("soapaction")?.Trim('"', ' ')
-            ?? ContentTypeAction(request.ContentType);
+        var version = SoapTools.VersionFromContentType(request.ContentType);
         var values = new ScriptObject();
-        var saved = new ScriptObject { ["version"] = version, ["action"] = action, ["values"] = values, ["operation"] = null, ["body_xml"] = null, ["error"] = null };
+        var saved = new ScriptObject
+        {
+            ["version"] = version, ["action"] = SoapTools.Action(request), ["values"] = values, ["operation"] = null, ["namespace"] = null,
+            ["header"] = null, ["body"] = null, ["body_xml"] = null, ["error"] = null,
+        };
         ProcessorResults.Save(context, settings.SaveAs, saved);
 
         XDocument document;
         try
         {
-            document = Parse(request.Body);
+            document = XmlTools.Parse(request.Body);
         }
         catch (Exception ex) when (ex is XmlException or InvalidOperationException)
         {
             return Problem(context, settings, saved, version, $"The request isn't valid XML: {ex.Message}");
         }
 
-        var envelope = document.Root;
-        if (envelope?.Name.NamespaceName == Soap12)
+        var soap = SoapTools.Read(document, request);
+        if (soap is not null)
         {
-            version = "1.2";
-        }
-        else if (envelope?.Name.NamespaceName == Soap11)
-        {
-            version = "1.1";
+            version = soap.Version;
+            saved["operation"] = soap.Operation;
+            saved["namespace"] = soap.Namespace;
+            saved["header"] = soap.Header is null ? null : XmlTools.ToValue(soap.Header);
+            saved["body"] = soap.OperationElement is null ? null : XmlTools.ToValue(soap.OperationElement);
         }
 
         saved["version"] = version;
-        var body = envelope?.Elements().FirstOrDefault(e => e.Name.LocalName == "Body");
-        var operation = body?.Elements().FirstOrDefault();
-        saved["operation"] = operation?.Name.LocalName;
+        var body = document.Root?.Elements().FirstOrDefault(e => e.Name.LocalName == "Body");
         saved["body_xml"] = body is null ? null : string.Concat(body.Nodes().Select(n => n.ToString()));
+        var operation = soap?.Operation;
 
-        var searched = settings.IgnoreNamespaces ? WithoutNamespaces(document) : document;
+        var searched = settings.IgnoreNamespaces ? XmlTools.WithoutNamespaces(document) : document;
         var missing = new List<string>();
         foreach (var row in settings.Values.Where(r => !string.IsNullOrWhiteSpace(r.Name) && !string.IsNullOrWhiteSpace(r.XPath)))
         {
             object? value;
             try
             {
-                value = Read(searched, row.XPath.Trim());
+                value = XmlTools.XPath(searched, row.XPath.Trim(), ignoreNamespaces: false);
             }
             catch (XPathException ex)
             {
@@ -126,7 +127,7 @@ public sealed class SoapXmlProcessor(ScribanRenderer renderer) : Processor<SoapX
             return Problem(context, settings, saved, version, $"Missing {string.Join(", ", missing)} in the request.");
         }
 
-        context.StepNote = $"SOAP {version} {operation?.Name.LocalName ?? "(no operation)"}; read {values.Count - missing.Count} of {values.Count} value(s)";
+        context.StepNote = $"SOAP {version} {operation ?? "(no operation)"}; read {values.Count - missing.Count} of {values.Count} value(s)";
         return Task.CompletedTask;
     }
 
@@ -144,118 +145,11 @@ public sealed class SoapXmlProcessor(ScribanRenderer renderer) : Processor<SoapX
         return Task.CompletedTask;
     }
 
-    /// <summary>Parses XML without DTDs or external entities.</summary>
-    public static XDocument Parse(string xml)
-    {
-        if (string.IsNullOrWhiteSpace(xml))
-        {
-            throw new XmlException("The body is empty.");
-        }
-
-        using var reader = XmlReader.Create(new StringReader(xml), new XmlReaderSettings
-        {
-            DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 10_000_000,
-        });
-        return XDocument.Load(reader);
-    }
-
-    private static XDocument WithoutNamespaces(XDocument document)
-    {
-        static XElement Strip(XElement element) => new(
-            element.Name.LocalName,
-            element.Attributes().Where(a => !a.IsNamespaceDeclaration).Select(a => new XAttribute(a.Name.LocalName, a.Value)),
-            element.Nodes().Select(n => n is XElement child ? Strip(child) : n));
-
-        return new XDocument(document.Root is null ? null : Strip(document.Root));
-    }
-
-    private static object? Read(XDocument document, string xpath)
-    {
-        var result = document.XPathEvaluate(xpath);
-        if (result is IEnumerable<object> items)
-        {
-            var texts = items.Select(i => i switch
-            {
-                XElement e => e.Value,
-                XAttribute a => a.Value,
-                XText t => t.Value,
-                _ => i.ToString(),
-            }).ToList();
-            return texts.Count switch
-            {
-                0 => null,
-                1 => texts[0],
-                _ => new ScriptArray(texts),
-            };
-        }
-
-        return result;
-    }
-
-    private static string? ContentTypeAction(string? contentType)
-    {
-        var part = contentType?.Split(';').Select(p => p.Trim()).FirstOrDefault(p => p.StartsWith("action=", StringComparison.OrdinalIgnoreCase));
-        return part?["action=".Length..].Trim('"');
-    }
-
     /// <summary>Writes a SOAP fault envelope in the request's SOAP version.</summary>
     public static void WriteFault(ProcessorContext context, string version, bool server, string message, string? detail, int status)
     {
-        var detailXml = detail is null ? null : AsXml(detail);
-        string envelope;
-        if (version == "1.2")
-        {
-            envelope = $"""
-                <?xml version="1.0" encoding="utf-8"?>
-                <env:Envelope xmlns:env="{Soap12}">
-                  <env:Body>
-                    <env:Fault>
-                      <env:Code><env:Value>env:{(server ? "Receiver" : "Sender")}</env:Value></env:Code>
-                      <env:Reason><env:Text xml:lang="en">{SecurityElement.Escape(message)}</env:Text></env:Reason>{(detailXml is null ? "" : $"\n          <env:Detail>{detailXml}</env:Detail>")}
-                    </env:Fault>
-                  </env:Body>
-                </env:Envelope>
-                """;
-            context.Response.ContentType = "application/soap+xml; charset=utf-8";
-        }
-        else
-        {
-            envelope = $"""
-                <?xml version="1.0" encoding="utf-8"?>
-                <soap:Envelope xmlns:soap="{Soap11}">
-                  <soap:Body>
-                    <soap:Fault>
-                      <faultcode>soap:{(server ? "Server" : "Client")}</faultcode>
-                      <faultstring>{SecurityElement.Escape(message)}</faultstring>{(detailXml is null ? "" : $"\n          <detail>{detailXml}</detail>")}
-                    </soap:Fault>
-                  </soap:Body>
-                </soap:Envelope>
-                """;
-            context.Response.ContentType = "text/xml; charset=utf-8";
-        }
-
+        context.Response.ContentType = SoapTools.ContentType(version);
         context.Response.StatusCode = status is >= 400 and <= 599 ? status : 500;
-        context.Response.SetBody(envelope);
-    }
-
-    /// <summary>Detail that parses as XML goes in as is; anything else is escaped text.</summary>
-    private static string AsXml(string detail)
-    {
-        try
-        {
-            using var reader = XmlReader.Create(new StringReader(detail), new XmlReaderSettings
-            {
-                ConformanceLevel = ConformanceLevel.Fragment, DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null,
-            });
-            while (reader.Read())
-            {
-            }
-
-            return detail.Trim();
-        }
-        catch (XmlException)
-        {
-            return SecurityElement.Escape(detail) ?? string.Empty;
-        }
+        context.Response.SetBody(SoapTools.Fault(message, server ? "server" : "client", detail, version));
     }
 }

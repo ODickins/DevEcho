@@ -6,6 +6,7 @@ import {
   autoMatch, candidates, choicesFor, exampleFields, exampleFromSchema, generateTemplate, itemName, unmatched,
   type Json, type Source, type TreeNode,
 } from './helperModel'
+import { generateXmlTemplate, parseXmlExample } from './xmlExample'
 
 type Mode = 'example' | 'schema'
 
@@ -28,16 +29,20 @@ const KIND_LABEL: Record<string, string> = { object: 'object', list: 'list', tex
  * Start from example JSON: paste the response you want (or a JSON Schema), check where each field comes from,
  * and get the whole template. Fields are matched to the state by name and kind first.
  */
-export function FromExample({ tree, initialText, onCancel, onInsert }: {
+export function FromExample({ tree, initialText, onCancel, onInsert, format = 'json' }: {
   tree: TreeNode[]
   initialText: string
+  /** json: example JSON or a JSON Schema. xml: example XML (a SOAP response, say), written back as XML. */
+  format?: 'json' | 'xml'
   onCancel: () => void
   /** The template written, the example it came from, and the text typed (kept for next time). */
   onInsert: (template: string, example: Json, text: string) => void
 }) {
+  const xml = format === 'xml'
   const [mode, setMode] = useState<Mode>('example')
   const [text, setText] = useState(initialText)
-  const { example, error } = useMemo(() => parse(text, mode), [text, mode])
+  const parsedXml = useMemo(() => (xml ? parseXmlExample(text) : null), [xml, text])
+  const { example, error } = useMemo(() => (parsedXml ?? parse(text, mode)), [parsedXml, text, mode])
   const fields = useMemo(() => (example === null ? [] : exampleFields(example)), [example])
   const offered = useMemo(() => candidates(tree), [tree])
   const [sources, setSources] = useState<Record<string, Source>>({})
@@ -45,7 +50,7 @@ export function FromExample({ tree, initialText, onCancel, onInsert }: {
   // A new example (or new state) starts from fresh guesses; choices already made for fields that still exist are kept.
   const guessKey = fields.map((f) => `${f.key}:${f.kind}`).join('|') + '#' + offered.length
   useEffect(() => {
-    const guessed = autoMatch(fields, offered)
+    const guessed = autoMatch(fields, offered, !xml)
     setSources((current) => {
       const next: Record<string, Source> = {}
       for (const field of fields) next[field.key] = current[field.key] ?? guessed[field.key]
@@ -59,7 +64,11 @@ export function FromExample({ tree, initialText, onCancel, onInsert }: {
     [key]: value === 'fixed' ? { kind: 'fixed' } : value === 'null' ? { kind: 'null' } : { kind: 'path', path: value.slice(5) },
   }))
 
-  const template = useMemo(() => (example === null ? '' : generateTemplate(example, fields, sources)), [example, fields, sources])
+  const template = useMemo(() => {
+    if (example === null) return ''
+    if (parsedXml?.document) return generateXmlTemplate(parsedXml.document, parsedXml.declaration, fields, sources)
+    return generateTemplate(example, fields, sources)
+  }, [example, fields, sources, parsedXml])
   const loose = unmatched(fields, sources)
   // Rows inside a list that isn't filled from a list don't apply: the example's list is written as it is.
   const visible = fields.filter((f) => f.lists.every((l) => sources[l]?.kind === 'path'))
@@ -68,18 +77,25 @@ export function FromExample({ tree, initialText, onCancel, onInsert }: {
     <Flex direction="column" style={{ flexGrow: 1, minHeight: 0 }}>
       <div className="helper-grid helper-grid-example">
         <Flex direction="column" gap="3" className="helper-pane" style={{ borderRight: '1px solid var(--gray-a5)' }}>
-          <SegmentedControl.Root value={mode} onValueChange={(v) => setMode(v as Mode)}>
-            <SegmentedControl.Item value="example">Example JSON</SegmentedControl.Item>
-            <SegmentedControl.Item value="schema">JSON Schema</SegmentedControl.Item>
-          </SegmentedControl.Root>
+          {xml ? (
+            <Heading as="h3" size="3">Example XML</Heading>
+          ) : (
+            <SegmentedControl.Root value={mode} onValueChange={(v) => setMode(v as Mode)}>
+              <SegmentedControl.Item value="example">Example JSON</SegmentedControl.Item>
+              <SegmentedControl.Item value="schema">JSON Schema</SegmentedControl.Item>
+            </SegmentedControl.Root>
+          )}
           <Box style={{ flexGrow: 1, minHeight: 0 }}>
-            <CodeEditor value={text} onChange={setText} language="json" fill label={mode === 'schema' ? 'JSON Schema' : 'Example JSON'} />
+            <CodeEditor value={text} onChange={setText} language={xml ? 'xml' : 'json'} fill
+              label={xml ? 'Example XML' : mode === 'schema' ? 'JSON Schema' : 'Example JSON'} />
           </Box>
-          {error && <Text size="1" color="red">That isn't valid JSON yet: {error}</Text>}
+          {error && <Text size="1" color="red">That isn't valid {xml ? 'XML' : 'JSON'} yet: {error}</Text>}
           <Text size="1" color="gray">
-            {mode === 'schema'
-              ? 'We use each property\'s example, default or first enum value when it has one.'
-              : 'Paste the response you want back. One item is enough for a list.'}
+            {xml
+              ? 'Paste the response you want back, a whole SOAP envelope is fine. Two of a repeated element make it a list. Namespaces and prefixes are kept as they are.'
+              : mode === 'schema'
+                ? 'We use each property\'s example, default or first enum value when it has one.'
+                : 'Paste the response you want back. One item is enough for a list.'}
           </Text>
         </Flex>
 
@@ -114,7 +130,7 @@ export function FromExample({ tree, initialText, onCancel, onInsert }: {
                               <Select.Item value="fixed">
                                 {objectWritten || field.kind === 'object' ? 'Write its fields one by one' : field.kind === 'list' ? 'The example\'s list, as it is' : 'The example\'s value'}
                               </Select.Item>
-                              <Select.Item value="null">null</Select.Item>
+                              <Select.Item value="null">{xml ? 'Leave empty' : 'null'}</Select.Item>
                               {choices.length > 0 && <Select.Separator />}
                               {choices.map((c) => (
                                 <Select.Item key={c.path} value={`path:${c.path}`}>
@@ -142,7 +158,7 @@ export function FromExample({ tree, initialText, onCancel, onInsert }: {
         <Flex direction="column" gap="3" className="helper-pane" style={{ borderLeft: '1px solid var(--gray-a5)', minWidth: 0 }}>
           <Heading as="h3" size="3">Template we'll write</Heading>
           <Box style={{ flexGrow: 1, minHeight: 0 }}>
-            <CodeEditor value={template} language="scriban" readOnly fill label="Template we'll write" />
+            <CodeEditor value={template} language={xml ? 'scriban-xml' : 'scriban'} readOnly fill label="Template we'll write" />
           </Box>
           {loose.length > 0 && (
             <Callout.Root size="1" color="amber">

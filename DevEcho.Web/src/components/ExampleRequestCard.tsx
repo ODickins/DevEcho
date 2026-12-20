@@ -115,7 +115,7 @@ function ExampleEditor({ flow, onSave }: { flow: FlowInput; onSave: (example: Te
   const fake = () => {
     const filled = fillWithFakeData(draft.body)
     if (!filled) {
-      setNote('The body needs to be JSON for this. Pick JSON on the Body tab.')
+      setNote('The body needs to be JSON or XML for this. Pick JSON or XML on the Body tab.')
       return
     }
     setDraft((d) => ({ ...d, body: filled.body }))

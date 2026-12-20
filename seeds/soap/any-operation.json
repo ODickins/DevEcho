@@ -1,0 +1,94 @@
+[
+  {
+    "name": "Any SOAP service: echo the operation",
+    "description": "A starting point for mocking your own SOAP service. Any SOAP 1.1 or 1.2 call under /soap/ is answered with <OperationResponse> in the operation's namespace, holding an <OperationResult> that echoes the fields sent, in the request's SOAP version. A body that isn't a SOAP envelope answers a Client fault with status 500. Add a branch per operation (SOAP operation condition) to give each its own answer.",
+    "method": "POST",
+    "pathTemplate": "/soap/{**service}",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Echo the operation",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "soapOperation",
+            "key": null,
+            "operator": "exists",
+            "value": null,
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": [
+                {
+                  "name": "Content-Type",
+                  "value": "{{ soap.content_type }}"
+                }
+              ]
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ capture inner ~}}\n<m:{{ request.soap.operation }}Response xmlns:m=\"{{ request.soap.namespace ?? 'urn:example' }}\">\n{{ to_xml request.soap.body (request.soap.operation + 'Result') }}\n</m:{{ request.soap.operation }}Response>\n{{~ end ~}}\n{{ soap.envelope inner }}",
+              "contentType": ""
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 500,
+              "headers": [
+                {
+                  "name": "Content-Type",
+                  "value": "{{ soap.content_type }}"
+                }
+              ]
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{ soap.fault 'The request is not a SOAP envelope.' 'client' }}",
+              "contentType": ""
+            }
+          }
+        ]
+      }
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/soap/OrderService.svc",
+      "query": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "text/xml; charset=utf-8"
+        },
+        {
+          "name": "SOAPAction",
+          "value": "\"urn:example/GetOrder\""
+        }
+      ],
+      "body": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:m=\"urn:example\">\n  <soap:Body>\n    <m:GetOrder>\n      <m:Id>42</m:Id>\n      <m:Email>{{ fake.email | xml.escape }}</m:Email>\n    </m:GetOrder>\n  </soap:Body>\n</soap:Envelope>"
+    }
+  }
+]

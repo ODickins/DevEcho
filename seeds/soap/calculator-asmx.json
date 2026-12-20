@@ -1,0 +1,131 @@
+[
+  {
+    "name": "Calculator web service (SOAP, .asmx)",
+    "description": "Mocks the classic ASP.NET calculator.asmx service often used to try SOAP clients (Add, Subtract, Multiply and Divide, each taking intA and intB in the http://tempuri.org/ namespace). Answers SOAP 1.1 (text/xml) or 1.2 (application/soap+xml) to match the request. Divide by zero answers a Server fault; anything else it can't read answers a Client fault, both with status 500 like ASMX.",
+    "method": "POST",
+    "pathTemplate": "/calculator.asmx",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Calculate",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ b = request.soap.body; (['Add', 'Subtract', 'Multiply', 'Divide'] | array.contains request.soap.operation) && ((b.intA ?? '') | string.to_int) != null && ((b.intB ?? '') | string.to_int) != null && !(request.soap.operation == 'Divide' && (b.intB | string.to_int) == 0) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": [
+                {
+                  "name": "Content-Type",
+                  "value": "{{ soap.content_type }}"
+                }
+              ]
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  b = request.soap.body\n  op = request.soap.operation\n  a = b.intA | string.to_int\n  c = b.intB | string.to_int\n  if op == 'Add'\n    result = a + c\n  else if op == 'Subtract'\n    result = a - c\n  else if op == 'Multiply'\n    result = a * c\n  else\n    result = a // c\n  end\n~}}\n{{~ capture inner ~}}\n<{{ op }}Response xmlns=\"http://tempuri.org/\">\n  <{{ op }}Result>{{ result }}</{{ op }}Result>\n</{{ op }}Response>\n{{~ end ~}}\n{{ soap.envelope inner }}",
+              "contentType": ""
+            }
+          }
+        ]
+      },
+      {
+        "name": "Divide by zero",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ b = request.soap.body; request.soap.operation == 'Divide' && ((b.intA ?? '') | string.to_int) != null && ((b.intB ?? '') | string.to_int) != null && (b.intB | string.to_int) == 0 }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 500,
+              "headers": [
+                {
+                  "name": "Content-Type",
+                  "value": "{{ soap.content_type }}"
+                }
+              ]
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{ soap.fault 'System.Web.Services.Protocols.SoapException: Server was unable to process request. ---> System.DivideByZeroException: Attempted to divide by zero.' 'server' }}",
+              "contentType": ""
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 500,
+              "headers": [
+                {
+                  "name": "Content-Type",
+                  "value": "{{ soap.content_type }}"
+                }
+              ]
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{ soap.fault 'System.Web.Services.Protocols.SoapException: Server was unable to read request. ---> There is an error in XML document.' 'client' }}",
+              "contentType": ""
+            }
+          }
+        ]
+      }
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/calculator.asmx",
+      "query": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "text/xml; charset=utf-8"
+        },
+        {
+          "name": "SOAPAction",
+          "value": "\"http://tempuri.org/Add\""
+        }
+      ],
+      "body": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\">\n  <soap:Body>\n    <Add xmlns=\"http://tempuri.org/\">\n      <intA>2</intA>\n      <intB>3</intB>\n    </Add>\n  </soap:Body>\n</soap:Envelope>"
+    }
+  }
+]
