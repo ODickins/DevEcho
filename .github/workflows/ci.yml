@@ -34,6 +34,18 @@ jobs:
     name: Build and test
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Brokers for the Publish message round-trip tests (they're skipped when these aren't there).
+    # Service Bus isn't here: its emulator needs SQL Server and a config file; run that test locally.
+    services:
+      rabbitmq:
+        image: rabbitmq:4
+        ports: ["5672:5672"]
+      kafka:
+        image: apache/kafka:4.3.1
+        ports: ["9092:9092"]
+      elasticmq:
+        image: softwaremill/elasticmq-native:latest
+        ports: ["9324:9324"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -58,6 +70,10 @@ jobs:
 
       - name: Test
         shell: pwsh
+        env:
+          DEVECHO_TEST_RABBITMQ: amqp://guest:guest@localhost:5672/
+          DEVECHO_TEST_KAFKA: localhost:9092
+          DEVECHO_TEST_SQS: http://localhost:9324
         run: dotnet test --project DevEcho.Tests -c Release --no-build
 
   chart:

@@ -14,6 +14,7 @@ using DevEcho.Server.Processing;
 using DevEcho.Server.Processing.Processors;
 using DevEcho.Server.Telemetry;
 using DevEcho.Server.Traffic;
+using DevEcho.Server.Queues;
 using DevEcho.Server.Processing.Validation;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -89,6 +90,7 @@ builder.Services.AddSingleton<IProcessor, CaptureUploadProcessor>();
 builder.Services.AddSingleton<IProcessor, ExpectationsProcessor>();
 builder.Services.AddSingleton<DevEcho.Server.Expectations.ExpectationLog>();
 builder.Services.AddMoreProcessors();
+builder.Services.AddQueuePublishing();
 builder.Services.AddSingleton<ProcessorRegistry>();
 // Save-time checks: each processor type has an IProcessorValidator next to the generic field checks (Processing/Validation).
 builder.Services.AddProcessorValidation();
