@@ -8,9 +8,9 @@ var devEcho = builder.AddDevEcho(httpPort: 5080)
     // Our own flows, exported from the Flows page (Select, Export selected) and saved next to the AppHost.
     .WithFlows("mocks/flows.json")
     // A mock Entra ID tenant: pick who to sign in as, no passwords. Shows on the Identity page.
-    .WithIdentityProvider(DevEchoIdentityTemplate.EntraId, entra => entra
-        .WithUser("alex.admin@contoso.onmicrosoft.com", "Alex Admin", user => user.InGroups("App Admins").WithRoles("Admin"))
-        .WithUser("sam.developer@contoso.onmicrosoft.com", "Sam Developer", user => user.InGroups("Developers"))
+    .WithEntraId(entra => entra
+        .WithUser("alex.admin@contoso.onmicrosoft.com", "Alex Admin", user => user.WithGroupMembership("App Admins").WithRoles("Admin"))
+        .WithUser("sam.developer@contoso.onmicrosoft.com", "Sam Developer", user => user.WithGroupMembership("Developers"))
         .WithUser("casey.blocked@contoso.onmicrosoft.com", "Casey Blocked", user => user.Disabled())
         .WithApp("Sample API", app => app.WithScopes("access_as_user")));
 

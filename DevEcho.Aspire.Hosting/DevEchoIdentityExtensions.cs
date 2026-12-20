@@ -16,9 +16,9 @@ public static class DevEchoIdentityExtensions
     /// <example>
     /// <code>
     /// var devEcho = builder.AddDevEcho()
-    ///     .WithIdentityProvider(DevEchoIdentityTemplate.EntraId, entra => entra
-    ///         .WithUser("alex@contoso.onmicrosoft.com", "Alex Admin", u => u.InGroups("App Admins").WithRoles("Admin"))
-    ///         .WithUser("sam@contoso.onmicrosoft.com", "Sam Developer", u => u.InGroups("Developers"))
+    ///     .WithEntraId(entra => entra
+    ///         .WithUser("alex@contoso.onmicrosoft.com", "Alex Admin", u => u.WithGroupMembership("App Admins").WithRoles("Admin"))
+    ///         .WithUser("sam@contoso.onmicrosoft.com", "Sam Developer", u => u.WithGroupMembership("Developers"))
     ///         .WithApp("web", app => app.WithRedirectUri(web))
     ///         .WithApp("api", app => app.WithScopes("access_as_user")));
     ///
@@ -55,6 +55,46 @@ public static class DevEchoIdentityExtensions
         identity.Providers.Add(provider);
         return builder;
     }
+
+    /// <summary>Adds a mock Microsoft Entra ID (Azure AD) provider at {admin}/idp/entra (or <paramref name="slug"/>). Shortcut for <see cref="WithIdentityProvider"/>.</summary>
+    public static IResourceBuilder<DevEchoResource> WithEntraId(
+        this IResourceBuilder<DevEchoResource> builder, Action<DevEchoIdentityProvider>? configure = null, string? slug = null) =>
+        builder.WithIdentityProvider(DevEchoIdentityTemplate.EntraId, configure, slug);
+
+    /// <summary>Adds a mock Auth0 provider at {admin}/idp/auth0 (or <paramref name="slug"/>). Shortcut for <see cref="WithIdentityProvider"/>.</summary>
+    public static IResourceBuilder<DevEchoResource> WithAuth0(
+        this IResourceBuilder<DevEchoResource> builder, Action<DevEchoIdentityProvider>? configure = null, string? slug = null) =>
+        builder.WithIdentityProvider(DevEchoIdentityTemplate.Auth0, configure, slug);
+
+    /// <summary>Adds a mock Okta provider at {admin}/idp/okta (or <paramref name="slug"/>). Shortcut for <see cref="WithIdentityProvider"/>.</summary>
+    public static IResourceBuilder<DevEchoResource> WithOkta(
+        this IResourceBuilder<DevEchoResource> builder, Action<DevEchoIdentityProvider>? configure = null, string? slug = null) =>
+        builder.WithIdentityProvider(DevEchoIdentityTemplate.Okta, configure, slug);
+
+    /// <summary>Adds a mock Keycloak provider at {admin}/idp/keycloak (or <paramref name="slug"/>). Shortcut for <see cref="WithIdentityProvider"/>.</summary>
+    public static IResourceBuilder<DevEchoResource> WithKeycloak(
+        this IResourceBuilder<DevEchoResource> builder, Action<DevEchoIdentityProvider>? configure = null, string? slug = null) =>
+        builder.WithIdentityProvider(DevEchoIdentityTemplate.Keycloak, configure, slug);
+
+    /// <summary>Adds a mock Google provider at {admin}/idp/google (or <paramref name="slug"/>). Shortcut for <see cref="WithIdentityProvider"/>.</summary>
+    public static IResourceBuilder<DevEchoResource> WithGoogle(
+        this IResourceBuilder<DevEchoResource> builder, Action<DevEchoIdentityProvider>? configure = null, string? slug = null) =>
+        builder.WithIdentityProvider(DevEchoIdentityTemplate.Google, configure, slug);
+
+    /// <summary>Adds a mock Amazon Cognito provider at {admin}/idp/cognito (or <paramref name="slug"/>). Shortcut for <see cref="WithIdentityProvider"/>.</summary>
+    public static IResourceBuilder<DevEchoResource> WithCognito(
+        this IResourceBuilder<DevEchoResource> builder, Action<DevEchoIdentityProvider>? configure = null, string? slug = null) =>
+        builder.WithIdentityProvider(DevEchoIdentityTemplate.Cognito, configure, slug);
+
+    /// <summary>Adds a mock a plain OpenID Connect provider at {admin}/idp/oidc (or <paramref name="slug"/>). Shortcut for <see cref="WithIdentityProvider"/>.</summary>
+    public static IResourceBuilder<DevEchoResource> WithOidcProvider(
+        this IResourceBuilder<DevEchoResource> builder, Action<DevEchoIdentityProvider>? configure = null, string? slug = null) =>
+        builder.WithIdentityProvider(DevEchoIdentityTemplate.GenericOidc, configure, slug);
+
+    /// <summary>Adds a mock a plain SAML 2.0 provider at {admin}/idp/saml (or <paramref name="slug"/>). Shortcut for <see cref="WithIdentityProvider"/>.</summary>
+    public static IResourceBuilder<DevEchoResource> WithSamlProvider(
+        this IResourceBuilder<DevEchoResource> builder, Action<DevEchoIdentityProvider>? configure = null, string? slug = null) =>
+        builder.WithIdentityProvider(DevEchoIdentityTemplate.GenericSaml, configure, slug);
 
     /// <summary>
     /// Points a resource that uses Microsoft.Identity.Web at a mock Entra ID provider, through its "AzureAd" section:

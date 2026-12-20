@@ -64,6 +64,9 @@ public sealed record ConnectionValue(string Label, string Value, string? Help = 
 
 public sealed record ConnectionSnippet(string Title, string Language, string Code);
 
+/// <summary>Numbered steps for wiring an app to the provider over one protocol.</summary>
+public sealed record ConnectionGuide(string Title, IReadOnlyList<string> Steps);
+
 /// <summary>Thrown for a request the provider refuses; becomes an OAuth error answer.</summary>
 public sealed class IdentityProtocolException(string error, string description, int status = 400, int? entraCode = null) : Exception(description)
 {
@@ -230,6 +233,41 @@ public abstract class IdentityTemplate
     public abstract IdentityConfig Sample();
 
     public abstract IReadOnlyList<ConnectionValue> Connection(ProviderContext provider);
+
+    /// <summary>Step-by-step wiring for each protocol the provider speaks, shown at the top of Connect your app.</summary>
+    public virtual IReadOnlyList<ConnectionGuide> Guides(ProviderContext provider)
+    {
+        var guides = new List<ConnectionGuide>();
+        if (SupportsOidc)
+        {
+            guides.Add(new ConnectionGuide("OpenID Connect / OAuth", OidcSteps(provider)));
+        }
+
+        if (SupportsSaml)
+        {
+            guides.Add(new ConnectionGuide("SAML", SamlSteps(provider)));
+        }
+
+        return guides;
+    }
+
+    protected virtual IReadOnlyList<string> OidcSteps(ProviderContext provider) =>
+    [
+        "Under Apps, add your app (or use one of ours) and copy its client ID. With Accept unknown apps on, any client ID works, so this is optional.",
+        "If you want redirects checked, add your app's callback (for example https://localhost:5001/signin-oidc) to the app's redirect URIs.",
+        $"In your app, set the authority to {Authority(provider)} and the client ID. Any client secret is accepted unless the app has one.",
+        "We answer over plain http: switch off your library's HTTPS metadata check (RequireHttpsMetadata = false in ASP.NET Core).",
+        "Run your app and sign in. You land on our sign-in page: pick a person and press Sign in. The Activity tab shows every sign-in and error.",
+    ];
+
+    protected virtual IReadOnlyList<string> SamlSteps(ProviderContext provider) =>
+    [
+        "Under Apps, add a SAML app: its entity ID is your app's (service provider) entity ID, and the reply URL (ACS) is where your app receives the SAML response.",
+        $"In your app, point the identity provider at our metadata, {provider.FrontChannel(PathOf(IdentityEndpoint.SamlMetadata, provider))}. Most libraries read our entity ID, sign-on URL and signing certificate from it.",
+        $"If your library wants them by hand: entity ID {SamlIssuer(provider)}, sign-on URL {provider.FrontChannel(PathOf(IdentityEndpoint.SamlSso, provider))}, and the signing certificate from Download (.pem) below.",
+        "Nothing to send back: we don't check signed AuthnRequests or encrypt assertions, so your app's own certificate isn't needed.",
+        "Sign in from your app, pick a person, and we post a signed response to the reply URL. Try sign-in, SAML, shows the same response and checks its signature.",
+    ];
 
     public virtual IReadOnlyList<ConnectionSnippet> Snippets(ProviderContext provider) =>
     [

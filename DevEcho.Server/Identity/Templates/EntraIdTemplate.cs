@@ -509,6 +509,15 @@ public sealed class EntraIdTemplate : IdentityTemplate
         new("SAML federation metadata", provider.FrontChannel(PathOf(IdentityEndpoint.SamlMetadata, provider))),
     ];
 
+    protected override IReadOnlyList<string> OidcSteps(ProviderContext provider) =>
+    [
+        "Under Apps, pick the app registration your code uses (Web app for sign-in, API for an API) or add one, and copy its client ID.",
+        "Paste the appsettings.json snippet below into your app. It sets the AzureAd section, including RequireHttpsMetadata = false and ValidIssuers, which Microsoft.Identity.Web needs because we answer over plain http.",
+        "Web apps (AddMicrosoftIdentityWebApp): also add the Program.cs line below that switches off the HTTPS metadata check. APIs (AddMicrosoftIdentityWebApi) need nothing more; leave Audience out.",
+        "Run your app and sign in. You land on our sign-in page: pick a person and press Sign in. Callers of an API ask for api://{client id}/.default or its scopes, as with the real Entra ID.",
+        "With .NET Aspire, WithIdentityProvider and WithDevEchoEntraId in the AppHost do steps 1 and 2 for you.",
+    ];
+
     public override IReadOnlyList<ConnectionSnippet> Snippets(ProviderContext provider)
     {
         var web = provider.Config.Apps.FirstOrDefault(a => a.IdentifierUri is null && a.SamlEntityId is null && a.AppRoles.Count == 0)?.ClientId ?? "your-client-id";

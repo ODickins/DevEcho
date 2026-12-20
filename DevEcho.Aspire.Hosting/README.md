@@ -93,9 +93,9 @@ DevEcho also runs pretend identity providers (Entra ID, Auth0, Okta, Keycloak, G
 var web = builder.AddProject<Projects.Shop_Web>("web");
 
 var devEcho = builder.AddDevEcho()
-    .WithIdentityProvider(DevEchoIdentityTemplate.EntraId, entra => entra
-        .WithUser("alex@contoso.onmicrosoft.com", "Alex Admin", u => u.InGroups("App Admins").WithRoles("Admin"))
-        .WithUser("sam@contoso.onmicrosoft.com", "Sam Developer", u => u.InGroups("Developers").WithClaim("employee_id", "42"))
+    .WithEntraId(entra => entra
+        .WithUser("alex@contoso.onmicrosoft.com", "Alex Admin", u => u.WithGroupMembership("App Admins").WithRoles("Admin"))
+        .WithUser("sam@contoso.onmicrosoft.com", "Sam Developer", u => u.WithGroupMembership("Developers").WithClaim("employee_id", "42"))
         .WithApp("web", app => app.WithRedirectUri(web))           // web's https endpoint + /signin-oidc
         .WithApp("api", app => app.WithScopes("access_as_user"))
         .WithApp("worker", app => app.WithAppRoles("Data.Read.All").WithClientSecret(builder.AddParameter("worker-secret", secret: true))));
@@ -104,8 +104,8 @@ web.WithDevEchoEntraId(devEcho, app: "web").WaitFor(devEcho);
 builder.AddProject<Projects.Shop_Api>("api").WithDevEchoEntraId(devEcho, app: "api");
 ```
 
-- `WithIdentityProvider(template, configure, slug)` adds a provider at `/admin/idp/<slug>` (default slug `entra`, `okta`, `keycloak`...). A provider with no `WithUser` calls gets the template's sample people; `WithSampleUsers()` adds them beside yours.
-- Groups named in `InGroups` are created for you; `WithGroup("App Admins", id)` sets a specific id. Users: `WithRoles`, `WithClaim`, `WithEmail`, `WithJobTitle`, `WithId`, `Disabled()`.
+- One method per template: `WithEntraId`, `WithAuth0`, `WithOkta`, `WithKeycloak`, `WithGoogle`, `WithCognito`, `WithOidcProvider`, `WithSamlProvider`. Each is a shortcut for `WithIdentityProvider(template, configure, slug)`, which adds a provider at `/admin/idp/<slug>` (default slug `entra`, `okta`, `keycloak`...). A provider with no `WithUser` calls gets the template's sample people; `WithSampleUsers()` adds them beside yours.
+- Groups named in `WithGroupMembership` (or `InGroups`) are created for you; `WithGroup("App Admins", id)` sets a specific id. Users: `WithRoles`, `WithClaim`, `WithEmail`, `WithJobTitle`, `WithId`, `Disabled()`.
 - Apps: `WithClientId`, `WithClientSecret` (text or a secret parameter), `WithRedirectUri` (text or another resource's endpoint), `WithIdentifierUri`, `WithScopes`, `WithAppRoles`, `WithAccessTokenVersion(1)`, `WithSaml(entityId, acs)`.
 - Provider settings: `WithTenant`, `WithDomain`, `WithTokenLifetime`, `WithGroupClaim("names")`, `WithStrictApps()` (unknown client ids and redirect URIs fail as they would for real), `WithRealIssuer()`, `WithPublicBaseUrl`.
 - Tenant ids and client ids are made from the resource and app names, so they're the same on every run. The token issuer is DevEcho's address as the browser sees it, even for apps in containers.

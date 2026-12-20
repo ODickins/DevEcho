@@ -56,7 +56,7 @@ public sealed class IdentityTests
         var devEcho = builder.AddDevEcho()
             .WithIdentityProvider(DevEchoIdentityTemplate.EntraId, entra => entra
                 .WithUser("alex@contoso.onmicrosoft.com", "Alex Admin", u => u.InGroups("App Admins").WithRoles("Admin"))
-                .WithUser("sam.developer@contoso.onmicrosoft.com", configure: u => u.InGroups("Developers").WithClaim("employee_id", "42"))
+                .WithUser("sam.developer@contoso.onmicrosoft.com", configure: u => u.WithGroupMembership("Developers").WithClaim("employee_id", "42"))
                 .WithApp("web", app => app.WithRedirectUri(web).WithClientSecret("dev-only-secret"))
                 .WithApp("api", app => app.WithScopes("access_as_user")));
         return (builder, devEcho, web);
@@ -142,9 +142,9 @@ public sealed class IdentityTests
     {
         var builder = CreateBuilder();
         var devEcho = builder.AddDevEcho()
-            .WithIdentityProvider(DevEchoIdentityTemplate.Keycloak, k => k.WithApp("Web App"))
-            .WithIdentityProvider(DevEchoIdentityTemplate.Auth0, a => a.WithApp("spa"))
-            .WithIdentityProvider(DevEchoIdentityTemplate.GenericSaml, s => s.WithApp("portal", app => app.WithSaml("urn:portal")));
+            .WithKeycloak(k => k.WithApp("Web App"))
+            .WithAuth0(a => a.WithApp("spa"))
+            .WithSamlProvider(s => s.WithApp("portal", app => app.WithSaml("urn:portal")));
         var keycloak = builder.AddExecutable("k", "dotnet", ".").WithDevEchoIdentity(devEcho, "keycloak", "Web App");
         var auth0 = builder.AddExecutable("a", "dotnet", ".").WithDevEchoIdentity(devEcho, "auth0", "spa", section: "Auth0");
         var saml = builder.AddExecutable("s", "dotnet", ".").WithDevEchoIdentity(devEcho, "saml", "portal", section: "Saml2");

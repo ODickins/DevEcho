@@ -84,6 +84,12 @@ export interface ProviderSummary {
 }
 
 export interface ConnectionValue { label: string; value: string; help: string | null }
+export interface ConnectionGuide {
+  title: string
+  steps: string[]
+}
+
+export interface ConnectionGuide { title: string; steps: string[] }
 export interface ConnectionSnippet { title: string; language: string; code: string }
 
 export interface Provider {
@@ -103,6 +109,7 @@ export interface Provider {
   authority: string
   config: IdentityConfig
   connection: ConnectionValue[]
+  guides: ConnectionGuide[]
   snippets: ConnectionSnippet[]
   endpoints: {
     authorize: string | null

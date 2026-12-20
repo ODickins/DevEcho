@@ -228,6 +228,19 @@ function TrySignIn({ provider, dirty }: { provider: Provider; dirty: boolean }) 
 function ConnectTab({ provider }: { provider: Provider }) {
   return (
     <Flex direction="column" gap="5">
+      <Grid columns={{ initial: '1', md: provider.guides.length > 1 ? '2' : '1' }} gap="4">
+        {provider.guides.map((g) => (
+          <Card key={g.title} size="2">
+            <Flex direction="column" gap="3">
+              <Heading as="h3" size="3">{g.title}: step by step</Heading>
+              <ol className="connect-steps">
+                {g.steps.map((step, i) => <li key={i}><Text size="2">{step}</Text></li>)}
+              </ol>
+            </Flex>
+          </Card>
+        ))}
+      </Grid>
+
       <Card size="2">
         <Flex direction="column" gap="1">
           {provider.connection.filter((c) => c.value).map((c) => (
@@ -270,12 +283,12 @@ function ConnectTab({ provider }: { provider: Provider }) {
         </Flex>
       </Card>
 
-      <Callout.Root color="gray" size="1">
+      {provider.oidc && <Callout.Root color="gray" size="1">
         <Callout.Text>
           We answer over plain http, so switch off your library's HTTPS check for this authority in development
           (RequireHttpsMetadata = false in ASP.NET Core). The Identity guide has examples for other stacks.
         </Callout.Text>
-      </Callout.Root>
+      </Callout.Root>}
     </Flex>
   )
 }

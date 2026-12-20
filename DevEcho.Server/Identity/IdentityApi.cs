@@ -20,7 +20,7 @@ public sealed record IdentityCertificateDto(string Subject, string Thumbprint, D
 public sealed record IdentityProviderDto(
     Guid Id, string Name, string Slug, string Template, string TemplateName, bool Enabled, DateTime CreatedAt, DateTime UpdatedAt,
     bool Oidc, bool Saml, string? TenantLabel, string Tenant, string BaseUrl, string Authority, IdentityConfig Config,
-    IReadOnlyList<ConnectionValue> Connection, IReadOnlyList<ConnectionSnippet> Snippets, IdentityEndpointsDto Endpoints, IdentityCertificateDto Certificate);
+    IReadOnlyList<ConnectionValue> Connection, IReadOnlyList<ConnectionGuide> Guides, IReadOnlyList<ConnectionSnippet> Snippets, IdentityEndpointsDto Endpoints, IdentityCertificateDto Certificate);
 
 public sealed record IdentityProviderInput(string? Name, string? Slug, bool Enabled, IdentityConfig? Config);
 
@@ -422,7 +422,7 @@ public static partial class IdentityApi
             t.SupportsSaml ? Path(IdentityEndpoint.SamlSso) : null);
         var cert = p.Keys.Certificate;
         return new IdentityProviderDto(entity.Id, entity.Name, entity.Slug, entity.Template, t.Name, entity.Enabled, entity.CreatedAt, entity.UpdatedAt,
-            t.SupportsOidc, t.SupportsSaml, t.TenantLabel, p.Tenant, p.PublicBase, t.SupportsOidc ? t.Authority(p) : t.SamlIssuer(p), config, t.Connection(p), t.Snippets(p), endpoints,
+            t.SupportsOidc, t.SupportsSaml, t.TenantLabel, p.Tenant, p.PublicBase, t.SupportsOidc ? t.Authority(p) : t.SamlIssuer(p), config, t.Connection(p), t.Guides(p), t.Snippets(p), endpoints,
             new IdentityCertificateDto(cert.Subject, cert.Thumbprint, cert.NotAfter.ToUniversalTime(), p.Keys.Pem));
     }
 

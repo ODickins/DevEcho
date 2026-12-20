@@ -117,3 +117,7 @@
   .claims-scroll .rt-TableRootTable { table-layout: fixed; width: 100%; }
   .claims-scroll .claim-name { width: 40%; white-space: normal; overflow-wrap: anywhere; }
 }
+
+.connect-steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 10px; }
+.connect-steps li::marker { color: var(--accent-11); font-weight: 600; }
+.connect-steps .rt-Text { overflow-wrap: anywhere; }

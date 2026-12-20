@@ -107,9 +107,9 @@ The `DevEcho.Aspire.Hosting` package sets up providers in code and points your a
 var web = builder.AddProject<Projects.Shop_Web>("web");
 
 var devEcho = builder.AddDevEcho()
-    .WithIdentityProvider(DevEchoIdentityTemplate.EntraId, entra => entra
-        .WithUser("alex@contoso.onmicrosoft.com", "Alex Admin", u => u.InGroups("App Admins").WithRoles("Admin"))
-        .WithUser("sam@contoso.onmicrosoft.com", "Sam Developer", u => u.InGroups("Developers"))
+    .WithEntraId(entra => entra
+        .WithUser("alex@contoso.onmicrosoft.com", "Alex Admin", u => u.WithGroupMembership("App Admins").WithRoles("Admin"))
+        .WithUser("sam@contoso.onmicrosoft.com", "Sam Developer", u => u.WithGroupMembership("Developers"))
         .WithApp("web", app => app.WithRedirectUri(web))           // https endpoint + /signin-oidc
         .WithApp("api", app => app.WithScopes("access_as_user")));
 

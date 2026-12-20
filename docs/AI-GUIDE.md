@@ -385,8 +385,8 @@ From an AppHost:
 
 ```csharp
 var devEcho = builder.AddDevEcho()
-    .WithIdentityProvider(DevEchoIdentityTemplate.EntraId, entra => entra
-        .WithUser("alex@contoso.onmicrosoft.com", "Alex Admin", u => u.InGroups("App Admins").WithRoles("Admin"))
+    .WithEntraId(entra => entra
+        .WithUser("alex@contoso.onmicrosoft.com", "Alex Admin", u => u.WithGroupMembership("App Admins").WithRoles("Admin"))
         .WithApp("web", app => app.WithRedirectUri(web))
         .WithApp("api", app => app.WithScopes("access_as_user")));
 

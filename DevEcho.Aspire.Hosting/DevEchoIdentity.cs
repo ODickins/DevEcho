@@ -393,6 +393,9 @@ public sealed class DevEchoIdentityUser
         return this;
     }
 
+    /// <summary>Same as <see cref="InGroups"/>: puts the person in groups, by name (added to the provider if new) or id.</summary>
+    public DevEchoIdentityUser WithGroupMembership(params string[] groups) => InGroups(groups);
+
     /// <summary>Gives the person app roles (the roles claim), e.g. "Admin".</summary>
     public DevEchoIdentityUser WithRoles(params string[] roles)
     {
