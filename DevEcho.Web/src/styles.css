@@ -68,6 +68,19 @@ html, body, #root {
 .nav-menu {
   display: none;
 }
+.theme-switch-box {
+  flex-shrink: 0;
+}
+.theme-switch .rt-SegmentedControlItem {
+  min-width: 32px;
+}
+.theme-switch-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
 
 /* Page container: centred, with responsive side padding. */
 .radix-themes {
@@ -93,12 +106,19 @@ html, body, #root {
   .radix-themes { --page-pad-x: 28px; }
   .page-body { padding-top: 24px; }
 }
+/* iPad portrait: tighten the tab row so the theme switch still fits. */
+@media (max-width: 900px) {
+  .top-bar-inner { column-gap: 12px !important; }
+  .top-nav { gap: 0; }
+  .top-nav-link { padding: 0 8px !important; gap: 6px !important; }
+}
 /* Phones: one menu button instead of the tab row. */
 @media (max-width: 720px) {
   .radix-themes { --page-pad-x: 16px; }
   .top-bar { height: 56px; }
   .top-nav { display: none; }
   .nav-menu { display: block; }
+  .theme-switch-box { display: none; }
   .page-body { padding-top: 20px; padding-bottom: 40px; }
 }
 
