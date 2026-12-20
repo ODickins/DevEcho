@@ -1,0 +1,206 @@
+# DevEcho Helm chart values. Everything here has a working default: `helm install devecho charts/devecho`
+# gives you a one-replica StatefulSet with a 1Gi data volume, reachable inside the cluster on
+# devecho:5080 (mocks and UI), devecho:2525 (SMTP inbox) and devecho:8888 (HTTP proxy).
+
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  repository: ghcr.io/odickins/devecho
+  # Empty: the chart's appVersion. Use "initial-development", "main" or "sha-abc1234" for a branch build.
+  tag: ""
+  # Wins over tag when set, e.g. sha256:...
+  digest: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+# How the one DevEcho pod is run. DevEcho keeps its state in SQLite, so there is only ever one pod.
+#   StatefulSet: built in. replicas is fixed at 1; the data volume comes from a volumeClaimTemplate.
+#   Singleton:   needs the Singleton Operator (https://github.com/ODickins/SingletonOperator) in the cluster.
+#                Never two pods at once, even during a restart or an upgrade, and the claim is
+#                ReadWriteOncePod by default, so nothing else can open the database.
+workload:
+  kind: StatefulSet
+  # Singleton only.
+  singleton:
+    # Opt in to the operator moving the pod off a lost node (accepting that two copies may briefly run).
+    # See https://github.com/ODickins/SingletonOperator#recovering-from-a-lost-node-opt-in
+    nodeLossRecovery:
+      enabled: false
+      timeoutSeconds: 60
+    # true stops the pod and keeps the Singleton, its claim and data.
+    suspend: false
+
+# The /data folder: the SQLite database, encryption keys, the development CA and fixtures.
+persistence:
+  enabled: true
+  size: 1Gi
+  # Empty: the cluster's default storage class.
+  storageClassName: ""
+  # Empty: ReadWriteOnce for a StatefulSet, ReadWriteOncePod for a Singleton.
+  accessModes: []
+  # Singleton only: keep the claim (and the data) when the Singleton is deleted.
+  retainOnDelete: true
+  # StatefulSet only (Kubernetes 1.32+): what happens to the claim when the StatefulSet is deleted or scaled.
+  # Retain keeps your data after helm uninstall; Delete removes it.
+  whenDeleted: Retain
+  labels: {}
+  annotations: {}
+
+# DevEcho settings. Anything not covered here can be set with extraEnv (DevEcho__<Setting>, see the README).
+config:
+  adminPath: /admin
+  # Send "/" to the admin UI. Set to false to mock "/" with a flow.
+  redirectRootToAdmin: true
+  # Host names you open the admin UI by, besides localhost and IP addresses (DNS rebinding protection).
+  # The ingress hosts below are added for you. "*" turns the check off.
+  adminHosts: []
+  historyRetention: "7.00:00:00"
+  historyCleanupInterval: "01:00:00"
+  # A JSON file of flows (the format Export on the Flows page makes), loaded at every start.
+  # Set seed.flows (inline) or seed.existingConfigMap and the chart mounts it and points SeedFile at it.
+  # Set seedFile yourself only for a file you mount another way (extraVolumes).
+  seedFile: ""
+  # add: flows whose method and path already exist are left alone (UI edits survive restarts).
+  # replace: the file's version wins on every start.
+  seedMode: add
+  smtp:
+    enabled: true
+    # Host name or IP apps use to reach the SMTP inbox (a LoadBalancer IP, a DNS name). Shown in the UI and
+    # put on our certificate. Empty: the loadBalancer.publicHost below, if set.
+    publicHost: ""
+    # Port apps connect to, when it differs from 2525. Empty: the loadBalancer's SMTP port when it differs.
+    publicPort: ""
+  httpProxy:
+    enabled: true
+    # Host name or IP apps use to reach the HTTP proxy. Shown on the Traffic page.
+    publicHost: ""
+    publicPort: ""
+    # Who may use the proxy. Empty: our default (this machine and private networks).
+    allowedClients: []
+
+# Flows to seed, mounted at /seed/flows.json.
+seed:
+  # Inline: a list of flows exactly as Export writes them. Example:
+  #   flows:
+  #     - name: Hello
+  #       method: GET
+  #       path: /hello
+  #       ...
+  flows: []
+  # Or a ConfigMap you manage yourself, with the file under key.
+  existingConfigMap: ""
+  key: flows.json
+
+extraEnv: []
+#  - name: DevEcho__DiagnosticHeaders
+#    value: "false"
+extraEnvFrom: []
+extraVolumes: []
+extraVolumeMounts: []
+#  - name: fixtures
+#    mountPath: /data/fixtures
+#    readOnly: true
+
+# The main Service, used by apps inside the cluster and by the ingress.
+service:
+  type: ClusterIP
+  annotations: {}
+  labels: {}
+  ports:
+    http: 5080
+    smtp: 2525
+    proxy: 8888
+
+# An extra Service of type LoadBalancer, for apps outside the cluster (SMTP and the proxy can't go through
+# an HTTP ingress). Its address is used as the SMTP and proxy publicHost unless config sets one.
+loadBalancer:
+  enabled: false
+  annotations: {}
+  labels: {}
+  # The address apps use, when you know it ahead of time (a reserved IP or a DNS name pointing at it).
+  publicHost: ""
+  loadBalancerIP: ""
+  loadBalancerClass: ""
+  loadBalancerSourceRanges: []
+  externalTrafficPolicy: ""
+  # Which ports it exposes; 0 or empty leaves one out. smtp: 25 maps the standard port onto our 2525.
+  ports:
+    http: 5080
+    smtp: 2525
+    proxy: 8888
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  # Each host is added to config.adminHosts.
+  hosts:
+    - host: devecho.local
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+  #  - secretName: devecho-tls
+  #    hosts: [devecho.local]
+
+# Paths are under config.adminPath.
+probes:
+  startup:
+    enabled: true
+    path: /health/startup
+    periodSeconds: 2
+    timeoutSeconds: 3
+    failureThreshold: 60
+  readiness:
+    enabled: true
+    path: /health/ready
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 3
+  liveness:
+    enabled: true
+    path: /health/live
+    periodSeconds: 20
+    timeoutSeconds: 3
+    failureThreshold: 3
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 192Mi
+  limits:
+    memory: 1Gi
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+  automountServiceAccountToken: false
+
+podAnnotations: {}
+podLabels: {}
+
+# The image runs as the .NET "app" user (1654). fsGroup makes the data volume writable for it.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1654
+  runAsGroup: 1654
+  fsGroup: 1654
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: [ALL]
+
+# Give SQLite time to finish writing on shutdown.
+terminationGracePeriodSeconds: 30
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+priorityClassName: ""

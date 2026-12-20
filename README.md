@@ -1,6 +1,54 @@
-# DevEcho
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/devecho-logo-dark.svg">
+    <img alt="DevEcho" src="docs/brand/devecho-logo.svg" width="320">
+  </picture>
+</p>
 
-A mock HTTP server for development environments. It answers any request on any path, using **flows** you define in the web UI.
+<p align="center">
+  A mock HTTP server, SMTP inbox and debugging proxy for development environments, with a web UI.
+</p>
+
+<p align="center">
+  <a href="https://github.com/ODickins/DevEcho/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ODickins/DevEcho/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-3e63dd"></a>
+</p>
+
+> [!NOTE]
+> DevEcho is an experiment. I wanted to try out Claude's project mode, so I used it to build a tool I'd actually use: something to test things against quickly, with a nice UI. It works well for me, but treat it as a development tool, not production software.
+
+## Try it in one line
+
+```powershell
+docker run --rm -p 127.0.0.1:5080:8080 -p 127.0.0.1:2525:2525 -p 127.0.0.1:8888:8888 -v devecho-data:/data ghcr.io/odickins/devecho:latest
+```
+
+Then open http://localhost:5080/admin/, add a flow, and call it on http://localhost:5080/your/path. Mail sent to `localhost:2525` shows up on the Inbox page, and calls made through the proxy at `http://localhost:8888` show up on the Traffic page. The same line works in PowerShell, bash and cmd. The `devecho-data` volume keeps your flows, history and mail between runs; `docker volume rm devecho-data` starts afresh.
+
+The ports are published on `127.0.0.1` only, because the admin UI has no sign-in and the proxy forwards anything. To reach DevEcho from other machines, drop the `127.0.0.1:` parts and add the host name you'll use with `-e DevEcho__AdminHosts__0=devecho.example.test` (the admin UI only answers host names it knows; see [Running](docs/guides/02-running.md)). `docker-compose.yml` publishes the same way.
+
+Images are built for `linux/amd64` and `linux/arm64` and published to `ghcr.io/odickins/devecho`:
+
+| Tag | What it is |
+| --- | --- |
+| `latest` | The newest build of `main` |
+| `1.2.3`, `1.2`, `1` | Releases (git tags `v1.2.3`) |
+| `<branch>`, e.g. `initial-development` | The newest build of a branch |
+| `sha-<commit>` | One exact commit |
+
+## Screenshots
+
+| | |
+| --- | --- |
+| ![Dashboard](docs/screenshots/dashboard.png) | ![Flows](docs/screenshots/flows.png) |
+| **Dashboard**: requests, response times, mail and proxy traffic | **Flows**: every mock, by method and path |
+| ![Flow editor](docs/screenshots/flow-editor.png) | ![History](docs/screenshots/history.png) |
+| **Flow editor**: branches with conditions, processors as steps | **History**: every request we answered, and which branch answered it |
+| ![Inbox](docs/screenshots/inbox.png) | ![Traffic](docs/screenshots/traffic.png) |
+| **Inbox**: mail caught by the SMTP listener | **Traffic**: calls made through the debugging proxy |
+
+## What's in the repository
+
 
 - `DevEcho.Server`: ASP.NET Core (.NET 11). Serves the mocks on every path. Everything DevEcho serves for itself lives under the admin path (default `/admin`): the web UI at `/admin/`, its assets, and the admin API at `/admin/api`. Stores flows and history in SQLite via EF Core.
 - `DevEcho.Web`: management UI (React, TypeScript, Vite, Radix Themes). `npm run build` writes it to `DevEcho.Server/wwwroot`, which the server serves under the admin path.
@@ -8,9 +56,9 @@ A mock HTTP server for development environments. It answers any request on any p
 No flow can use a path under the admin path. With `RedirectRootToAdmin` on, `/` redirects to the admin UI and no flow can use `/` either.
 - `DevEcho.Tests`: xUnit integration tests against the real server in memory.
 
-## Run it
+## Run it from source
 
-With Docker:
+With Docker (builds the image from this repository):
 
 ```powershell
 docker compose up --build
@@ -144,3 +192,26 @@ dotnet ef migrations add <Name> --project DevEcho.Server --output-dir Data/Migra
 ```
 
 Migrations are applied on start-up.
+
+## Kubernetes (Helm)
+
+The chart in [`charts/devecho`](charts/devecho) runs DevEcho as one pod, in one of two ways:
+
+- `workload.kind: StatefulSet` (default): a StatefulSet with one replica and a volume for `/data`.
+- `workload.kind: Singleton`: a [Singleton](https://github.com/ODickins/SingletonOperator), which never runs two pods at once, even while it replaces one, and mounts its claim `ReadWriteOncePod`. Install the Singleton Operator in the cluster first.
+
+```powershell
+helm install devecho oci://ghcr.io/odickins/charts/devecho --namespace devecho --create-namespace
+# or from a clone:
+helm install devecho ./charts/devecho --namespace devecho --create-namespace --set workload.kind=Singleton
+```
+
+The Service exposes `5080` (mocks and admin UI), `2525` (SMTP) and `8888` (proxy) inside the cluster. [`values.yaml`](charts/devecho/values.yaml) covers an ingress (its hosts are added to `AdminHosts`), an extra `LoadBalancer` Service for SMTP and the proxy (its address becomes their `PublicHost`), `config.adminHosts`, seed flows (inline or from a ConfigMap), the startup, readiness and liveness probes, and storage. `./build/lint-chart.ps1` lints and validates the chart, as CI does.
+
+## CI
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) builds the web UI, builds the solution with warnings as errors, runs the tests, lints the Helm chart, then builds the image for amd64 and arm64 and pushes it to GHCR (pull requests build it but push nothing). Tags `v*` also publish the chart to `oci://ghcr.io/odickins/charts/devecho`.
+
+## Licence
+
+[MIT](LICENSE).
