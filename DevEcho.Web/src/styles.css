@@ -366,6 +366,11 @@ html, body, #root {
   min-width: 100%;
   padding-bottom: var(--space-2);
 }
+/* Radix scroll bars sit on top of the content; keep a gutter so long values never run under them. */
+.helper-tree-scroll > .rt-ScrollAreaViewport {
+  width: calc(100% - 12px) !important;
+  height: calc(100% - 12px) !important;
+}
 .helper-tree-row {
   justify-content: flex-start;
   gap: var(--space-2);
