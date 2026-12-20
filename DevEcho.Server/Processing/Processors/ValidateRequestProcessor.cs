@@ -101,7 +101,7 @@ public sealed class ValidateRequestProcessor(ScribanRenderer renderer) : Process
             ?? (int.TryParse(settings.OnFailure, out var legacy) ? legacy : StatusCodes.Status400BadRequest);
         if (settings.Mode == "xmlSchema" && settings.FailureFormat == "soapFault")
         {
-            var detail = "<errors>" + string.Concat(errors.Select(e => $"<error>{XmlTools.Escape(e)}</error>")) + "</errors>";
+            var detail = "<errors>" + string.Concat(errors.Select(e => $"<error>{XmlTools.EscapeText(e)}</error>")) + "</errors>";
             var version = context.RequestSoap?.Version ?? SoapTools.VersionFromContentType(context.Request.ContentType);
             SoapXmlProcessor.WriteFault(context, version, server: false, "Invalid request", detail, status);
             context.Stop($"Validation failed: {string.Join("; ", errors.Take(3))}{(errors.Count > 3 ? "; …" : "")}");
