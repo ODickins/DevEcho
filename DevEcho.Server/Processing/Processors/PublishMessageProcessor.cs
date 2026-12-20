@@ -1,0 +1,298 @@
+using System.Text;
+using DevEcho.Server.Calls;
+using DevEcho.Server.Queues;
+using Scriban.Runtime;
+
+namespace DevEcho.Server.Processing.Processors;
+
+public sealed class PublishMessageSettings
+{
+    public string Broker { get; set; } = QueueBrokers.RabbitMq;
+
+    // RabbitMQ
+    public string? AmqpUri { get; set; }
+    public string? Exchange { get; set; } = string.Empty;
+    public string? RoutingKey { get; set; } = string.Empty;
+    public bool Persistent { get; set; } = true;
+
+    // Kafka
+    public string? BootstrapServers { get; set; } = "localhost:9092";
+    public string? Topic { get; set; } = string.Empty;
+    public string? Key { get; set; }
+    public string KafkaSecurity { get; set; } = "plaintext";
+    public string? SaslUsername { get; set; }
+    public string? SaslPassword { get; set; }
+
+    // Azure Service Bus
+    public string? ConnectionString { get; set; }
+    public string? Entity { get; set; } = string.Empty;
+    public string? Subject { get; set; }
+    public string? SessionId { get; set; }
+
+    // Amazon SQS
+    public string? QueueUrl { get; set; } = string.Empty;
+    public string Region { get; set; } = "us-east-1";
+    public string? ServiceUrl { get; set; }
+    public string? AccessKeyId { get; set; }
+    public string? SecretAccessKey { get; set; }
+    public string? MessageGroupId { get; set; }
+    public string? DeduplicationId { get; set; }
+
+    // Every broker
+    public string Body { get; set; } = "{{ request.body }}";
+    public string? ContentType { get; set; } = "application/json";
+    public string? MessageId { get; set; }
+    public List<HeaderSetting> Properties { get; set; } = [];
+    public string? SaveAs { get; set; } = "message";
+    public int TimeoutMs { get; set; } = 10_000;
+    public string OnFailure { get; set; } = "continue";
+    public bool WaitUntilSent { get; set; } = true;
+}
+
+/// <summary>Publishes a message to RabbitMQ, Kafka, Azure Service Bus or Amazon SQS while the request is handled.</summary>
+public sealed class PublishMessageProcessor(
+    ScribanRenderer renderer,
+    SecretProtector secrets,
+    RabbitMqPublisher rabbitMq,
+    KafkaPublisher kafka,
+    ServiceBusPublisher serviceBus,
+    SqsPublisher sqs,
+    ILogger<PublishMessageProcessor> logger)
+    : Processor<PublishMessageSettings>
+{
+    public const string TypeName = "publish-message";
+
+    private const string SecretHelp = "Stored encrypted and never shown again. You can also write {{ env.NAME }} to read it from an environment variable.";
+
+    public override string Type => TypeName;
+    public override string Name => "Publish message";
+    public override string Category => ProcessorCategories.Calls;
+    public override string Description => "Publishes a message to a queue or topic: RabbitMQ, Kafka, Azure Service Bus or Amazon SQS.";
+
+    public override IReadOnlyList<ProcessorField> Fields { get; } =
+    [
+        Field.Select("broker", "Broker",
+            [$"{QueueBrokers.RabbitMq}=RabbitMQ", $"{QueueBrokers.Kafka}=Kafka", $"{QueueBrokers.ServiceBus}=Azure Service Bus", $"{QueueBrokers.Sqs}=Amazon SQS"],
+            "Kafka also covers Redpanda, Confluent Cloud and Event Hubs' Kafka endpoint. Service Bus works with the local emulator; SQS with LocalStack and ElasticMQ."),
+
+        new("amqpUri", "AMQP URI", ProcessorFieldKinds.Password, null,
+            "amqp://user:password@host:5672/vhost, or amqps:// for TLS. " + SecretHelp, VisibleWhen: "broker=rabbitmq", Required: true),
+        Field.Text("exchange", "Exchange", "", "Leave empty for the default exchange, where the routing key is the queue name.", "broker=rabbitmq"),
+        Field.Text("routingKey", "Routing key", "", "The queue name on the default exchange. Scriban allowed.", "broker=rabbitmq") with { Required = true },
+        Field.Switch("persistent", "Persistent", true, "Kept on disk by the broker, so it survives a broker restart.", "broker=rabbitmq"),
+
+        Field.Text("bootstrapServers", "Bootstrap servers", "localhost:9092", "host:port, separated by commas.", "broker=kafka") with { Required = true },
+        Field.Text("topic", "Topic", "", "Scriban allowed.", "broker=kafka") with { Required = true },
+        Field.Text("key", "Key (optional)", "", "Messages with the same key go to the same partition, in order. Scriban allowed, such as {{ request.json.orderId }}.", "broker=kafka"),
+        Field.Select("kafkaSecurity", "Security",
+            ["plaintext=None (plaintext)", "ssl=TLS", "saslPlain=TLS + SASL PLAIN", "saslScram256=TLS + SASL SCRAM-SHA-256", "saslScram512=TLS + SASL SCRAM-SHA-512"],
+            "SASL PLAIN for Confluent Cloud (API key and secret) and Event Hubs (username $ConnectionString, password the connection string).",
+            "broker=kafka"),
+        Field.Text("saslUsername", "Username", "", visibleWhen: "broker=kafka&kafkaSecurity=saslPlain|saslScram256|saslScram512") with { Required = true },
+        new("saslPassword", "Password", ProcessorFieldKinds.Password, null, SecretHelp,
+            VisibleWhen: "broker=kafka&kafkaSecurity=saslPlain|saslScram256|saslScram512", Required: true),
+
+        new("connectionString", "Connection string", ProcessorFieldKinds.Password, null,
+            "From the namespace's Shared access policies, or the emulator's (UseDevelopmentEmulator=true). " + SecretHelp,
+            VisibleWhen: "broker=serviceBus", Required: true),
+        Field.Text("entity", "Queue or topic", "", "Scriban allowed.", "broker=serviceBus") with { Required = true },
+        Field.Text("subject", "Subject (optional)", "", "Also called the label. Subscriptions often filter on it.", "broker=serviceBus"),
+        Field.Text("sessionId", "Session ID (optional)", "", "Needed when the queue or subscription has sessions turned on.", "broker=serviceBus"),
+
+        Field.Text("queueUrl", "Queue URL", "", "Such as https://sqs.eu-west-2.amazonaws.com/123456789012/orders. Scriban allowed.", "broker=sqs") with { Required = true },
+        Field.Text("region", "Region", "us-east-1", visibleWhen: "broker=sqs") with { Required = true },
+        Field.Text("serviceUrl", "Service URL (optional)", "", "For LocalStack (http://localhost:4566) or ElasticMQ (http://localhost:9324). Empty sends to AWS.", "broker=sqs"),
+        Field.Text("accessKeyId", "Access key ID (optional)", "", "Empty uses the default AWS sign-in (environment, profile or role). LocalStack takes any key.", "broker=sqs"),
+        new("secretAccessKey", "Secret access key", ProcessorFieldKinds.Password, null, SecretHelp, VisibleWhen: "broker=sqs"),
+        Field.Text("messageGroupId", "Message group ID (FIFO queues)", "", "Required by FIFO queues (names ending .fifo). Scriban allowed.", "broker=sqs"),
+        Field.Text("deduplicationId", "Deduplication ID (FIFO, optional)", "", "Leave empty when the queue has content-based deduplication.", "broker=sqs"),
+
+        Field.Template("body", "Body", "{{ request.body }}", "The message. Scriban, so you can reshape the request, such as { \"orderId\": {{ request.json.id }} }."),
+        Field.Text("contentType", "Content type", "application/json", visibleWhen: "broker=rabbitmq|serviceBus"),
+        Field.Text("messageId", "Message ID (optional)", "", "Empty makes a new UUID. Scriban allowed.", "broker=rabbitmq|serviceBus"),
+        Field.Headers("properties", "Headers and properties",
+            "Kafka and RabbitMQ headers, Service Bus application properties, SQS message attributes (at most 10). Values are templates."),
+        Field.SaveAs("message", "Later steps read the result as vars.<name>: published, broker, destination, message_id, error, and partition and offset (Kafka) or sequence_number (SQS FIFO)."),
+        Field.Number("timeoutMs", "Timeout (ms)", 10_000, 1, 600000),
+        Field.OnFailure(),
+        Field.Switch("waitUntilSent", "Wait until sent", true, "Turn off to publish in the background without holding up the response."),
+    ];
+
+    protected override async Task ExecuteAsync(ProcessorContext context, PublishMessageSettings settings, CancellationToken cancellationToken)
+    {
+        var broker = settings.Broker;
+        var label = QueueBrokers.Label(broker);
+        var timeout = TimeSpan.FromMilliseconds(Math.Clamp(settings.TimeoutMs, 1000, 300_000));
+
+        OutgoingMessage message;
+        Func<CancellationToken, Task<PublishOutcome>> publish;
+        string destination;
+        try
+        {
+            message = new OutgoingMessage(
+                Encoding.UTF8.GetBytes(renderer.Render(settings.Body, context)),
+                Render(settings.ContentType, context),
+                Render(settings.MessageId, context),
+                settings.Properties
+                    .Where(p => !string.IsNullOrWhiteSpace(p.Name))
+                    .Select(p => new KeyValuePair<string, string>(p.Name.Trim(), renderer.Render(p.Value, context)))
+                    .ToList());
+            (destination, publish) = Prepare(settings, message, timeout, context);
+        }
+        catch (ProcessorException ex)
+        {
+            Fail(context, settings, label, null, ex.Message);
+            return;
+        }
+
+        if (context.FakeOutsideCalls)
+        {
+            ProcessorResults.Save(context, settings.SaveAs, Result(true, broker, destination, message.MessageId, null, faked: true));
+            context.StepNote = $"Faked publishing to {label} {destination} (nothing sent)";
+            return;
+        }
+
+        if (!settings.WaitUntilSent)
+        {
+            _ = Task.Run(async () =>
+            {
+                using var cts = new CancellationTokenSource(timeout);
+                try
+                {
+                    await publish(cts.Token);
+                }
+                catch (Exception ex)
+                {
+                    logger.LogInformation("Background publish to {Broker} {Destination} failed: {Error}", label, destination, ex.Message);
+                }
+            }, CancellationToken.None);
+            ProcessorResults.Save(context, settings.SaveAs, Result(true, broker, destination, message.MessageId, null));
+            context.StepNote = $"Publishing to {label} {destination} in the background";
+            return;
+        }
+
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(timeout);
+            var outcome = await publish(cts.Token);
+            var result = Result(true, broker, outcome.Destination, outcome.MessageId, null);
+            foreach (var (key, value) in outcome.Extra)
+            {
+                result[key] = value;
+            }
+
+            ProcessorResults.Save(context, settings.SaveAs, result);
+            context.StepNote = $"Published to {label} {outcome.Destination}"
+                + (outcome.Extra.TryGetValue("partition", out var partition) ? $" (partition {partition}, offset {outcome.Extra["offset"]})" : "");
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            Fail(context, settings, label, destination, $"{label} didn't answer within {timeout.TotalMilliseconds:0} ms.");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            var error = ex is ProcessorException or BlockedDestinationException ? ex.Message : $"{ex.GetType().Name}: {ex.Message}";
+            Fail(context, settings, label, destination, error);
+        }
+    }
+
+    /// <summary>Renders the broker's own settings and returns where the message goes and how to send it.</summary>
+    private (string Destination, Func<CancellationToken, Task<PublishOutcome>> Publish) Prepare(
+        PublishMessageSettings s, OutgoingMessage message, TimeSpan timeout, ProcessorContext context)
+    {
+        switch (s.Broker)
+        {
+            case QueueBrokers.RabbitMq:
+            {
+                var target = new RabbitMqTarget(
+                    Secret(s.AmqpUri, "the AMQP URI"),
+                    Render(s.Exchange, context) ?? string.Empty,
+                    Render(s.RoutingKey, context) ?? string.Empty,
+                    s.Persistent);
+                RabbitMqPublisher.ParseUri(target.AmqpUri);
+                return (target.Exchange.Length == 0 ? target.RoutingKey : target.Exchange, ct => rabbitMq.PublishAsync(target, message, timeout, ct));
+            }
+
+            case QueueBrokers.Kafka:
+            {
+                var sasl = s.KafkaSecurity.StartsWith("sasl", StringComparison.Ordinal);
+                var target = new KafkaTarget(
+                    Required(Render(s.BootstrapServers, context), "Bootstrap servers"),
+                    Required(Render(s.Topic, context), "Topic"),
+                    Render(s.Key, context),
+                    s.KafkaSecurity,
+                    sasl ? Render(s.SaslUsername, context) : null,
+                    sasl ? Secret(s.SaslPassword, "the Kafka password") : null);
+                return (target.Topic, ct => kafka.PublishAsync(target, message, timeout, ct));
+            }
+
+            case QueueBrokers.ServiceBus:
+            {
+                var target = new ServiceBusTarget(
+                    Secret(s.ConnectionString, "the Service Bus connection string"),
+                    Required(Render(s.Entity, context), "Queue or topic"),
+                    Render(s.Subject, context),
+                    Render(s.SessionId, context));
+                ServiceBusPublisher.ParseConnectionString(target.ConnectionString);
+                return (target.Entity, ct => serviceBus.PublishAsync(target, message, timeout, ct));
+            }
+
+            case QueueBrokers.Sqs:
+            {
+                var target = new SqsTarget(
+                    Required(Render(s.QueueUrl, context), "Queue URL"),
+                    Required(Render(s.Region, context), "Region"),
+                    Render(s.ServiceUrl, context),
+                    Render(s.AccessKeyId, context),
+                    string.IsNullOrWhiteSpace(s.SecretAccessKey) ? null : secrets.Unprotect(s.SecretAccessKey),
+                    Render(s.MessageGroupId, context),
+                    Render(s.DeduplicationId, context));
+                return (target.QueueUrl, ct => sqs.PublishAsync(target, message, timeout, ct));
+            }
+
+            default:
+                throw new ProcessorException($"Unknown broker '{s.Broker}'. Pick RabbitMQ, Kafka, Azure Service Bus or Amazon SQS.");
+        }
+    }
+
+    private string? Render(string? template, ProcessorContext context)
+    {
+        if (string.IsNullOrWhiteSpace(template))
+        {
+            return null;
+        }
+
+        var text = renderer.Render(template, context).Trim();
+        return text.Length == 0 ? null : text;
+    }
+
+    /// <summary>A password setting, decrypted (or read from {{ env.NAME }}); never rendered as a template.</summary>
+    private string Secret(string? value, string what) =>
+        secrets.Unprotect(value) is { Length: > 0 } plain ? plain : throw new ProcessorException($"Enter {what}.");
+
+    private static string Required(string? value, string label) =>
+        string.IsNullOrWhiteSpace(value) ? throw new ProcessorException($"{label} came out empty.") : value;
+
+    private void Fail(ProcessorContext context, PublishMessageSettings settings, string label, string? destination, string error)
+    {
+        if (settings.OnFailure == "stop")
+        {
+            ProcessorResults.StopWith502(context, Name, error);
+            return;
+        }
+
+        ProcessorResults.Save(context, settings.SaveAs, Result(false, settings.Broker, destination, null, error));
+        context.StepNote = $"Publishing to {label} failed: {error}";
+    }
+
+    private static ScriptObject Result(bool published, string broker, string? destination, string? messageId, string? error, bool faked = false) => new()
+    {
+        ["published"] = published,
+        ["broker"] = broker,
+        ["destination"] = destination,
+        ["message_id"] = messageId,
+        ["error"] = error,
+        ["faked"] = faked,
+    };
+}

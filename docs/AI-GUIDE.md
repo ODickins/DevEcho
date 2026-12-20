@@ -167,7 +167,7 @@ Numbers can be JSON numbers or strings (`200` or `"200"`). Rows (headers, action
 
 ### Secrets
 
-Never put real secrets in a seed file. Any password or secret setting (Send email password, Auth check / Issue token / Verify signature secrets) can be written as `{{ env.NAME }}`, and DevEcho reads that environment variable when the step runs. Set the variable on the DevEcho container, for example from an Aspire secret parameter. Export writes secrets this way as `{{ env.DEVECHO_<FLOW>_<FIELD> }}`.
+Never put real secrets in a seed file. Any password or secret setting (Send email password, Publish message connection strings, Auth check / Issue token / Verify signature secrets) can be written as `{{ env.NAME }}`, and DevEcho reads that environment variable when the step runs. Set the variable on the DevEcho container, for example from an Aspire secret parameter. Export writes secrets this way as `{{ env.DEVECHO_<FLOW>_<FIELD> }}`.
 
 ## Rules every flow must follow
 
@@ -239,6 +239,7 @@ The ones you will use most when mocking an upstream:
 | `fault-injection` | Random or every-Nth failures, hangs, dropped connections. | `when` `random`/`nth`/`always`, `chance`, `everyN`, `fault` `error`/`hang`/`drop`/`truncate`, `status`, `body` |
 | `rate-limit` | 429 after N calls per window. | `key`, `limit`, `windowSeconds` |
 | `webhook` | Calls out (now). | `method`, `url`, `headers`, `body`, `saveAs`, `waitForResponse` |
+| `publish-message` | Publishes to a queue or topic. | `broker` `rabbitmq`/`kafka`/`serviceBus`/`sqs`; RabbitMQ `amqpUri`, `exchange`, `routingKey`; Kafka `bootstrapServers`, `topic`, `key`; Service Bus `connectionString`, `entity`, `subject`; SQS `queueUrl`, `region`, `serviceUrl`, `accessKeyId`, `secretAccessKey`, `messageGroupId`; all: `body`, `properties`, `saveAs` (default `message`) |
 | `callback-later` | Calls out after a delay (async callbacks). | `url`, `body`, `delayMs`, `retries` |
 | `send-email` | Sends mail to the DevEcho Inbox or a real SMTP server. | `deliverTo` `inbox`/`smtp`, `from`, `to`, `cc`, `subject`, `bodyFormat` `text`/`html`, `body` |
 | `proxy` | Forwards to the real upstream. | `baseUrl`, `recordReplies` (turns real replies into draft branches) |

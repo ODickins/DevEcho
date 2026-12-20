@@ -195,6 +195,27 @@ public sealed class NetworkRules
         throw new BlockedDestinationException(refusal ?? $"We couldn't find an address for {host}.");
     }
 
+    /// <summary>
+    /// Checks a host before a client library that opens its own connections (Kafka, RabbitMQ, Service Bus) connects to it.
+    /// Throws <see cref="BlockedDestinationException"/> when no address of the host is allowed.
+    /// </summary>
+    public async Task EnsureAllowedAsync(string host, int port, CancellationToken cancellationToken)
+    {
+        var addresses = await ResolveAsync(host, cancellationToken);
+        string? refusal = null;
+        foreach (var address in addresses)
+        {
+            if (Refuse(address, port) is not { } reason)
+            {
+                return;
+            }
+
+            refusal ??= reason;
+        }
+
+        throw new BlockedDestinationException(refusal ?? $"We couldn't find an address for {host}.");
+    }
+
     /// <summary>For SocketsHttpHandler: connects only to allowed addresses.</summary>
     public async ValueTask<Stream> ConnectCallback(SocketsHttpConnectionContext context, CancellationToken cancellationToken)
     {
