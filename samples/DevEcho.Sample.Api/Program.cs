@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Net.Mail;
 using System.Text;
+using Microsoft.Identity.Web;
 
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
@@ -10,7 +11,15 @@ builder.Services.AddHttpClient("twilio", client => client.BaseAddress = new Uri(
 builder.Services.AddHttpClient("loyalty", client => client.BaseAddress = new Uri((config["Loyalty:BaseUrl"] ?? "https://loyalty.example.com").TrimEnd('/') + "/"));
 builder.Services.AddHttpClient("web");
 
+// Tokens from DevEcho's mock Entra ID. The AppHost fills the AzureAd section (WithDevEchoEntraId), including
+// RequireHttpsMetadata=false because DevEcho runs on plain HTTP; in production it'd be the real tenant.
+builder.Services.AddAuthentication().AddMicrosoftIdentityWebApi(config.GetSection("AzureAd"));
+builder.Services.AddAuthorization();
+
 var app = builder.Build();
+
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapGet("/", () => "POST /notify with { \"phone\": \"+447700900123\", \"email\": \"someone@example.com\", \"customerId\": \"42\" }");
 
@@ -50,6 +59,16 @@ app.MapGet("/outbound", async (IHttpClientFactory http, CancellationToken cancel
     using var response = await http.CreateClient("web").GetAsync("http://example.com/", cancellationToken);
     return Results.Ok(new { status = (int)response.StatusCode });
 });
+
+// Who called: needs an access token for the API from DevEcho's mock Entra ID. On DevEcho's Identity page, open
+// the provider, Try sign-in as "Sample API", and send the access token as a Bearer header.
+app.MapGet("/me", (System.Security.Claims.ClaimsPrincipal user) => Results.Ok(new
+{
+    name = user.FindFirst("name")?.Value,
+    objectId = user.GetObjectId(),
+    roles = user.FindAll(System.Security.Claims.ClaimTypes.Role).Select(c => c.Value),
+    groups = user.FindAll("groups").Select(c => c.Value),
+})).RequireAuthorization();
 
 app.Run();
 

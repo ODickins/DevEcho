@@ -15,8 +15,8 @@
         <PackageId>DevEcho.Aspire.Hosting</PackageId>
         <Version Condition="'$(Version)' == ''">0.0.0-dev</Version>
         <Authors>ODickins</Authors>
-        <Description>.NET Aspire hosting integration for DevEcho, a mock HTTP server with an SMTP inbox and a debugging HTTP proxy for development. Adds the DevEcho container with builder.AddDevEcho(), loads ready-made service mocks (Stripe, Twilio, SendGrid and more) or your own exported flows, and exposes the mock, SMTP and proxy endpoints for your other resources.</Description>
-        <PackageTags>aspire;hosting;mock;mock-server;smtp;proxy;testing;devecho</PackageTags>
+        <Description>.NET Aspire hosting integration for DevEcho, a mock HTTP server with an SMTP inbox and a debugging HTTP proxy for development. Adds the DevEcho container with builder.AddDevEcho(), loads ready-made service mocks (Stripe, Twilio, SendGrid and more) or your own exported flows, sets up mock identity providers (Entra ID, Auth0, Okta, Keycloak, Google, Cognito, OIDC, SAML) with people to pick at sign-in, and exposes the mock, SMTP, proxy and sign-in endpoints for your other resources.</Description>
+        <PackageTags>aspire;hosting;mock;mock-server;smtp;proxy;testing;oidc;saml;entra-id;devecho</PackageTags>
         <PackageLicenseExpression>MIT</PackageLicenseExpression>
         <PackageProjectUrl>https://github.com/ODickins/DevEcho</PackageProjectUrl>
         <RepositoryUrl>https://github.com/ODickins/DevEcho</RepositoryUrl>

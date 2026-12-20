@@ -84,10 +84,10 @@ public static class IdentitySeeder
             return (null, new Dictionary<string, string[]> { ["template"] = [$"Unknown template '{item.Template}'. Use one of: {string.Join(", ", IdentityTemplates.All.Select(t => t.Id))}."] });
         }
 
-        var config = Complete(template, item.Config);
         var name = string.IsNullOrWhiteSpace(item.Name) ? template.Name : item.Name.Trim();
         var wanted = string.IsNullOrWhiteSpace(item.Slug) ? template.DefaultSlug : item.Slug.Trim().ToLowerInvariant();
         var slug = keepSlug ? wanted : await IdentityApi.UniqueSlugAsync(db, wanted, null, ct);
+        var config = Complete(template, item.Config, item.SampleUsers, slug);
         IdentityApi.FillIds(config);
         var problems = IdentityApi.Validate(name, slug, config);
         if (problems.Count > 0)
@@ -101,10 +101,14 @@ public static class IdentitySeeder
         return (entity, null);
     }
 
-    /// <summary>Settings left out of a seed get the template's sample values (tenant id, group claim kind).</summary>
-    private static IdentityConfig Complete(IdentityTemplate template, IdentityConfig? config)
+    /// <summary>
+    /// Settings left out of a seed get the template's sample values (tenant id, group claim kind). Ids the seed leaves
+    /// out are made from the slug and names, so a seed loaded again on every start gives people the same object ids,
+    /// groups the same ids and the tenant the same id, and tokens from before a restart still describe the same people.
+    /// </summary>
+    private static IdentityConfig Complete(IdentityTemplate template, IdentityConfig? config, bool sampleUsers, string slug)
     {
-        var sample = template.Sample();
+        var sample = Stable(template.Sample(), slug);
         if (config is null)
         {
             return sample;
@@ -124,7 +128,87 @@ public static class IdentitySeeder
         config.Users ??= [];
         config.Groups ??= [];
         config.Apps ??= [];
+        foreach (var group in config.Groups.Where(g => string.IsNullOrWhiteSpace(g.Id) && !string.IsNullOrWhiteSpace(g.Name)))
+        {
+            group.Id = IdentityTemplate.StableGuid($"{slug}/group/{group.Name.Trim().ToLowerInvariant()}");
+        }
+
+        foreach (var user in config.Users.Where(u => string.IsNullOrWhiteSpace(u.Id) && !string.IsNullOrWhiteSpace(u.Username)))
+        {
+            user.Id = IdentityTemplate.StableGuid($"{slug}/user/{user.Username.Trim().ToLowerInvariant()}");
+        }
+
+        if (sampleUsers)
+        {
+            // The seed's own people and groups win over sample ones with the same name.
+            foreach (var group in sample.Groups)
+            {
+                var same = config.Groups.FirstOrDefault(x => string.Equals(x.Name, group.Name, StringComparison.OrdinalIgnoreCase));
+                if (same is null)
+                {
+                    config.Groups.Add(group);
+                    continue;
+                }
+
+                foreach (var user in sample.Users)
+                {
+                    user.Groups = user.Groups.Select(g => g == group.Id ? same.Id : g).ToList();
+                }
+            }
+
+            config.Users.AddRange(sample.Users.Where(u => !config.Users.Any(x => string.Equals(x.Username, u.Username, StringComparison.OrdinalIgnoreCase))));
+        }
+
         return config;
+    }
+
+    /// <summary>Swaps the random ids a template's sample makes for ones made from the slug and names.</summary>
+    private static IdentityConfig Stable(IdentityConfig sample, string slug)
+    {
+        var ids = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        string Swap(string old, string key)
+        {
+            if (!Guid.TryParse(old, out _))
+            {
+                return old;
+            }
+
+            if (!ids.TryGetValue(old, out var stable))
+            {
+                stable = IdentityTemplate.StableGuid($"{slug}/{key}");
+                ids[old] = stable;
+            }
+
+            return stable;
+        }
+
+        if (sample.Settings.Tenant is { } tenant)
+        {
+            sample.Settings.Tenant = Swap(tenant, "tenant");
+        }
+
+        foreach (var group in sample.Groups)
+        {
+            group.Id = Swap(group.Id, "group/" + group.Name.ToLowerInvariant());
+        }
+
+        foreach (var user in sample.Users)
+        {
+            user.Id = Swap(user.Id, "user/" + user.Username.ToLowerInvariant());
+            user.Groups = user.Groups.Select(g => ids.GetValueOrDefault(g, g)).ToList();
+        }
+
+        foreach (var app in sample.Apps)
+        {
+            var old = app.ClientId;
+            app.ClientId = Swap(old, "app/" + app.Name.ToLowerInvariant());
+            if (app.IdentifierUri is not null)
+            {
+                app.IdentifierUri = app.IdentifierUri.Replace(old, app.ClientId, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        return sample;
     }
 
     public static async Task SeedAsync(IServiceProvider services, CancellationToken ct)

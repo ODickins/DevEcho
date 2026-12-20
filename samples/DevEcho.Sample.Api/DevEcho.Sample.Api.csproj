@@ -8,4 +8,11 @@
         <IsPackable>false</IsPackable>
     </PropertyGroup>
 
+    <ItemGroup>
+        <!-- Validates tokens from DevEcho's mock Entra ID (AzureAd__* from WithDevEchoEntraId). -->
+        <PackageReference Include="Microsoft.Identity.Web" Version="4.19.0" />
+        <!-- Pinned above the version Microsoft.IdentityModel brings in (10.0.2, GHSA-jhxf-6qff-p2jg), as in DevEcho.Server. -->
+        <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
+    </ItemGroup>
+
 </Project>

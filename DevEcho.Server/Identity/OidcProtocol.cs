@@ -46,6 +46,9 @@ public sealed class OidcProtocol(IdentityRuntime runtime, IdentityTokens tokens)
 
     public const string RememberCookiePrefix = "devecho_idp_";
 
+    /// <summary>Client id the admin UI's "Try sign-in" uses when the provider has no apps.</summary>
+    public const string TestClientId = "devecho-try";
+
     // ---------- authorize ----------
 
     public async Task<IResult> AuthorizeAsync(ProviderContext p, EndpointMatch match, HttpContext http)
@@ -60,7 +63,9 @@ public sealed class OidcProtocol(IdentityRuntime runtime, IdentityTokens tokens)
         }
 
         var app = p.FindApp(clientId);
-        if (app is null && !p.Settings.AcceptUnknownApps)
+        var rawRedirect = Get("redirect_uri");
+        var isTest = rawRedirect is not null && IsTestRedirect(p, rawRedirect);
+        if (app is null && !p.Settings.AcceptUnknownApps && !isTest)
         {
             return ErrorPage(p, $"We don't know an app with client ID '{clientId}'. Add it under Apps, or switch on \"Accept unknown apps\".", 700016,
                 $"AADSTS700016: Application with identifier '{clientId}' was not found in the directory '{p.Tenant}'.");
@@ -77,7 +82,7 @@ public sealed class OidcProtocol(IdentityRuntime runtime, IdentityTokens tokens)
             return ErrorPage(p, "The request has no usable redirect_uri.", 900144, "AADSTS900144: The request body must contain the following parameter: 'redirect_uri'.");
         }
 
-        if (app is { RedirectUris.Count: > 0 } && !app.RedirectUris.Any(u => string.Equals(u.Trim(), redirectUri, StringComparison.OrdinalIgnoreCase)))
+        if (!isTest && app is { RedirectUris.Count: > 0 } && !app.RedirectUris.Any(u => string.Equals(u.Trim(), redirectUri, StringComparison.OrdinalIgnoreCase)))
         {
             return ErrorPage(p, $"The redirect URI '{redirectUri}' isn't one of the app's redirect URIs. Add it to the app, or clear the app's list to allow any address.", 50011,
                 $"AADSTS50011: The redirect URI '{redirectUri}' specified in the request does not match the redirect URIs configured for the application '{clientId}'.");
@@ -122,7 +127,7 @@ public sealed class OidcProtocol(IdentityRuntime runtime, IdentityTokens tokens)
             Resource = Get("resource") ?? Get("audience"),
             TenantSegment = match.Tenant,
             LoginHint = Get("login_hint"),
-            IsTest = IsTestRedirect(p, redirectUri),
+            IsTest = isTest,
         });
 
         var prompt = Get("prompt");
@@ -309,7 +314,7 @@ public sealed class OidcProtocol(IdentityRuntime runtime, IdentityTokens tokens)
         }
 
         var app = p.FindApp(clientId);
-        if (app is null && !p.Settings.AcceptUnknownApps)
+        if (app is null && !p.Settings.AcceptUnknownApps && clientId != TestClientId)
         {
             return TokenError(p, "unauthorized_client", $"Application with identifier '{clientId}' was not found in the directory '{p.Tenant}'.", 700016, 400);
         }

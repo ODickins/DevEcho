@@ -19,7 +19,7 @@ public sealed record IdentityCertificateDto(string Subject, string Thumbprint, D
 
 public sealed record IdentityProviderDto(
     Guid Id, string Name, string Slug, string Template, string TemplateName, bool Enabled, DateTime CreatedAt, DateTime UpdatedAt,
-    bool Oidc, bool Saml, string? TenantLabel, string Tenant, string BaseUrl, IdentityConfig Config,
+    bool Oidc, bool Saml, string? TenantLabel, string Tenant, string BaseUrl, string Authority, IdentityConfig Config,
     IReadOnlyList<ConnectionValue> Connection, IReadOnlyList<ConnectionSnippet> Snippets, IdentityEndpointsDto Endpoints, IdentityCertificateDto Certificate);
 
 public sealed record IdentityProviderInput(string? Name, string? Slug, bool Enabled, IdentityConfig? Config);
@@ -28,7 +28,9 @@ public sealed record IdentityProviderInput(string? Name, string? Slug, bool Enab
 public sealed record CreateIdentityProviderInput(string? Template, string? Name, string? Slug, bool Empty);
 
 /// <summary>Export and seed format: one provider, without ids or keys.</summary>
-public sealed record IdentityProviderExport(string Name, string? Slug, string Template, bool Enabled, IdentityConfig? Config);
+/// <param name="SampleUsers">Seeds only: add the template's sample people and groups to the ones in Config.</param>
+public sealed record IdentityProviderExport(
+    string Name, string? Slug, string Template, bool Enabled = true, IdentityConfig? Config = null, bool SampleUsers = false);
 
 public sealed record SignInUserDto(
     string Id, string DisplayName, string Username, string? Email, string? JobTitle, bool Disabled, IReadOnlyList<string> Groups, IReadOnlyList<string> Roles);
@@ -420,7 +422,7 @@ public static partial class IdentityApi
             t.SupportsSaml ? Path(IdentityEndpoint.SamlSso) : null);
         var cert = p.Keys.Certificate;
         return new IdentityProviderDto(entity.Id, entity.Name, entity.Slug, entity.Template, t.Name, entity.Enabled, entity.CreatedAt, entity.UpdatedAt,
-            t.SupportsOidc, t.SupportsSaml, t.TenantLabel, p.Tenant, p.PublicBase, config, t.Connection(p), t.Snippets(p), endpoints,
+            t.SupportsOidc, t.SupportsSaml, t.TenantLabel, p.Tenant, p.PublicBase, t.SupportsOidc ? t.Authority(p) : t.SamlIssuer(p), config, t.Connection(p), t.Snippets(p), endpoints,
             new IdentityCertificateDto(cert.Subject, cert.Thumbprint, cert.NotAfter.ToUniversalTime(), p.Keys.Pem));
     }
 

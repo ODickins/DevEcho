@@ -523,7 +523,11 @@ public sealed class EntraIdTemplate : IdentityTemplate
                     "TenantId": "{{provider.Tenant}}",
                     "Domain": "{{provider.Settings.Domain}}",
                     "ClientId": "{{web}}",
-                    "CallbackPath": "/signin-oidc"
+                    "CallbackPath": "/signin-oidc",
+                    "RequireHttpsMetadata": false,
+                    "TokenValidationParameters": {
+                      "ValidIssuers": [ "{{Issuer(provider)}}", "{{Issuer(provider, v1: true)}}" ]
+                    }
                   }
                 }
                 """),
@@ -532,7 +536,8 @@ public sealed class EntraIdTemplate : IdentityTemplate
                 builder.Services.AddAuthentication(OpenIdConnectDefaults.AuthenticationScheme)
                     .AddMicrosoftIdentityWebApp(builder.Configuration.GetSection("AzureAd"));
 
-                // We answer over plain http in development.
+                // We answer over plain http in development. ValidIssuers (appsettings.json) lets our issuer past
+                // Microsoft.Identity.Web's own issuer check, which only reads metadata over https.
                 builder.Services.Configure<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme,
                     options => options.RequireHttpsMetadata = false);
                 """),

@@ -85,6 +85,42 @@ builder.AddDotnetProject("api", "../Shop.Api/Shop.Api.csproj")
 - `WithDevEchoProxy` sends the app's outgoing HTTP and HTTPS through DevEcho, so the calls show on the Traffic page. Calls to `localhost` skip it by default; pass `noProxy: ""` to capture everything. HTTPS passes through untouched unless you switch on decryption on the Traffic page.
 - `WithReference(devEcho)` gives Aspire service discovery variables (`services__devecho__http__0`, and the same for `smtp` and `proxy`).
 
+## Mock sign-in
+
+DevEcho also runs pretend identity providers (Entra ID, Auth0, Okta, Keycloak, Google, Cognito, OpenID Connect and SAML). Set up people, groups and app registrations in the AppHost; when an app signs in, DevEcho's sign-in page lets you pick who to be, with no passwords.
+
+```csharp
+var web = builder.AddProject<Projects.Shop_Web>("web");
+
+var devEcho = builder.AddDevEcho()
+    .WithIdentityProvider(DevEchoIdentityTemplate.EntraId, entra => entra
+        .WithUser("alex@contoso.onmicrosoft.com", "Alex Admin", u => u.InGroups("App Admins").WithRoles("Admin"))
+        .WithUser("sam@contoso.onmicrosoft.com", "Sam Developer", u => u.InGroups("Developers").WithClaim("employee_id", "42"))
+        .WithApp("web", app => app.WithRedirectUri(web))           // web's https endpoint + /signin-oidc
+        .WithApp("api", app => app.WithScopes("access_as_user"))
+        .WithApp("worker", app => app.WithAppRoles("Data.Read.All").WithClientSecret(builder.AddParameter("worker-secret", secret: true))));
+
+web.WithDevEchoEntraId(devEcho, app: "web").WaitFor(devEcho);
+builder.AddProject<Projects.Shop_Api>("api").WithDevEchoEntraId(devEcho, app: "api");
+```
+
+- `WithIdentityProvider(template, configure, slug)` adds a provider at `/admin/idp/<slug>` (default slug `entra`, `okta`, `keycloak`...). A provider with no `WithUser` calls gets the template's sample people; `WithSampleUsers()` adds them beside yours.
+- Groups named in `InGroups` are created for you; `WithGroup("App Admins", id)` sets a specific id. Users: `WithRoles`, `WithClaim`, `WithEmail`, `WithJobTitle`, `WithId`, `Disabled()`.
+- Apps: `WithClientId`, `WithClientSecret` (text or a secret parameter), `WithRedirectUri` (text or another resource's endpoint), `WithIdentifierUri`, `WithScopes`, `WithAppRoles`, `WithAccessTokenVersion(1)`, `WithSaml(entityId, acs)`.
+- Provider settings: `WithTenant`, `WithDomain`, `WithTokenLifetime`, `WithGroupClaim("names")`, `WithStrictApps()` (unknown client ids and redirect URIs fail as they would for real), `WithRealIssuer()`, `WithPublicBaseUrl`.
+- Tenant ids and client ids are made from the resource and app names, so they're the same on every run. The token issuer is DevEcho's address as the browser sees it, even for apps in containers.
+
+`WithDevEchoEntraId(devEcho, app, provider: "entra", section: "AzureAd")` fills the section Microsoft.Identity.Web reads: `Instance`, `TenantId`, `Domain`, `ClientId`, `ClientSecret`, `RequireHttpsMetadata=false` and `TokenValidationParameters:ValidIssuers` (its own issuer check only reads metadata over HTTPS). APIs need nothing else. Web apps (`AddMicrosoftIdentityWebApp`) also need, in code:
+
+```csharp
+builder.Services.Configure<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme,
+    options => options.RequireHttpsMetadata = false);
+```
+
+`WithDevEchoIdentity(devEcho, "keycloak", "web", section: "Authentication")` does the same for any template: `Authority`, `MetadataAddress`, `ClientId`, `ClientSecret`, `Audience` and `RequireHttpsMetadata=false` (for SAML: `MetadataAddress`, `SingleSignOnUrl`, `EntityId`).
+
+Providers can be changed on the Identity page while the AppHost runs; the AppHost's version comes back on the next start, unless `WithSeedMode(DevEchoSeedMode.Add)` and a data volume keep yours.
+
 ## Options
 
 ```csharp

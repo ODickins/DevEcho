@@ -103,6 +103,10 @@ builder.Build().Run();
 
 `DevEchoTemplates` is generated from `seeds/` when the package builds, so every flow template is a typed property. The mock, SMTP and proxy endpoints are on `devEcho.Resource`. See the [package readme](DevEcho.Aspire.Hosting/README.md) and the "Seed flows and use with Aspire" guide (docs/guides/02-seed-and-aspire.md).
 
+## Mock sign-in (Identity page)
+
+The **Identity** page runs pretend identity providers for development: Microsoft Entra ID, Auth0, Okta, Keycloak, Google, Amazon Cognito, plain OpenID Connect and plain SAML 2.0. Set up people, groups and app registrations; when your app signs in, our sign-in page lets you pick who to be (no passwords), shows the groups, roles and claims we'll return, and signs you in. Entra ID is modelled closely: v1 and v2 endpoints, tenant aliases, `oid`/`tid`/pairwise `sub`, group ids, app roles, client credentials, on-behalf-of, Graph-shaped tokens and AADSTS errors. Providers answer at `/admin/idp/<slug>`, sign tokens and SAML responses with their own keys, and can be loaded at startup from `DevEcho__IdentitySeedFile` or set up from Aspire with `WithIdentityProvider(...)` and `WithDevEchoEntraId(...)`. Like the flow templates, they follow the public docs and aren't checked against the real services. The guide `03-identity.md` has the app settings (Microsoft.Identity.Web needs `RequireHttpsMetadata: false` and `TokenValidationParameters:ValidIssuers` over plain HTTP). Providers have their own `IdentityDbContext` (same SQLite file, migrations in `DevEcho.Server/Identity/Migrations`, history table `__IdentityMigrationsHistory`).
+
 ## Configuration
 
 Set in `appsettings.json` under `DevEcho`, or as environment variables such as `DevEcho__AdminPath`.
