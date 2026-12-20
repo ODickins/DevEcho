@@ -68,11 +68,13 @@ Templates use [Scriban](https://github.com/scriban/scriban). Available values:
 | `request.method`, `request.path`, `request.query.x`, `request.route.x` | Request line |
 | `request.headers["x-apikey"]` | Headers (lower-case names) |
 | `request.body`, `request.json.x`, `request.form.x` | Body as text, parsed JSON, form fields |
+| `request.xml.Root.x`, `request.soap.body.x`, `request.soap.operation` | Body parsed as XML (namespaces dropped), and the SOAP operation when it's an envelope |
 | `response.status_code`, `response.headers`, `response.body` | The response so far |
 | `previous.body`, `previous.json.x`, `previous.status_code`, `previous.type` | Output of the processor before this one, so templates can chain |
 | `steps[i]` | Outputs of all earlier processors |
 | `flow.name`, `branch.name`, `vars.x` | Context, and values shared between processors |
 | `guid`, `to_json x`, `parse_json s` | Helpers, plus all Scriban built-ins (`date.now`, `string.upcase`, ...) |
+| `x \| xml.escape`, `to_xml x "Root"`, `parse_xml s`, `xml.xpath s "//a"`, `soap.envelope s`, `soap.fault "msg"` | XML and SOAP helpers. See the "XML and SOAP" guide (docs/guides/18-xml-and-soap.md) |
 
 ## Flow templates
 

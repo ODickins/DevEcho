@@ -12,7 +12,7 @@ Point the flow at `POST /graphql` and add rows: an operation name (or `*` for an
 
 ## SOAP / XML
 
-Reads values from a SOAP or plain XML request with XPath into `vars.<name>.values`, plus `.operation` (the first element in the Body), `.action` (SOAPAction), `.version` (1.1 or 1.2) and `.body`. Switch on **Ignore namespaces** to write `//GetUser/id` instead of prefixed paths. Broken XML, or a missing value when you ask for all of them, answers a SOAP fault in the right version's shape (or carries on and saves `.error`). **Always answer with a fault** mocks an upstream that's failing. We never load DTDs or external entities.
+Reads values from a SOAP or plain XML request with XPath into `vars.<name>.values`, plus `.operation` (the first element in the Body), `.namespace`, `.action` (SOAPAction), `.version` (1.1 or 1.2), `.body` (the operation as an object), `.header` and `.body_xml`. Switch on **Ignore namespaces** to write `//GetUser/id` instead of prefixed paths. Broken XML, or a missing value when you ask for all of them, answers a SOAP fault in the right version's shape (or carries on and saves `.error`). **Always answer with a fault** mocks an upstream that's failing. We never load DTDs or external entities. Templates can also read the request straight from `request.soap` and `request.xml` without this step; see [XML and SOAP](/guides/xml-and-soap).
 
 ## WebSocket
 

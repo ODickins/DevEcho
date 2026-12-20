@@ -193,7 +193,9 @@ public sealed partial class FlowTemplateTests(FlowTemplateTests.Host host) : ICl
 
                 using var response = await host.Client.SendAsync(request, TestContext.Current.CancellationToken);
                 var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-                Assert.True((int)response.StatusCode < 500,
+                // SOAP answers faults with 500 on purpose; that's the service's error, not a failure.
+                var soapFault = body.Contains("Fault>", StringComparison.Ordinal) && id.StartsWith("soap/", StringComparison.Ordinal);
+                Assert.True((int)response.StatusCode < 500 || soapFault,
                     $"{id} answered {(int)response.StatusCode} to {content?.Headers.ContentType?.MediaType ?? "no body"} ({(withHeaders ? "with" : "without")} headers): {body}");
             }
         }

@@ -2102,5 +2102,139 @@
         "subject": "Empty"
       }
     }
+  },
+  {
+    "template": "soap/eu-vies-check-vat",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/taxation_customs/vies/services/checkVatService",
+    "status": 200,
+    "contains": "<ns2:valid>true</ns2:valid>",
+    "headers": {},
+    "body": "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:urn=\"urn:ec.europa.eu:taxud:vies:services:checkVat:types\"><soap:Body><urn:checkVat><urn:countryCode>DE</urn:countryCode><urn:vatNumber>123456789</urn:vatNumber></urn:checkVat></soap:Body></soap:Envelope>",
+    "contentType": "text/xml; charset=utf-8"
+  },
+  {
+    "template": "soap/eu-vies-check-vat",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/taxation_customs/vies/services/checkVatService",
+    "status": 200,
+    "contains": "<ns2:name>---</ns2:name>",
+    "headers": {},
+    "body": "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:urn=\"urn:ec.europa.eu:taxud:vies:services:checkVat:types\"><soap:Body><urn:checkVat><urn:countryCode>fr</urn:countryCode><urn:vatNumber>000111222</urn:vatNumber></urn:checkVat></soap:Body></soap:Envelope>",
+    "contentType": "text/xml; charset=utf-8"
+  },
+  {
+    "template": "soap/eu-vies-check-vat",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/taxation_customs/vies/services/checkVatService",
+    "status": 500,
+    "contains": "<faultstring>INVALID_INPUT</faultstring>",
+    "headers": {},
+    "body": "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:urn=\"urn:ec.europa.eu:taxud:vies:services:checkVat:types\"><soap:Body><urn:checkVat><urn:countryCode></urn:countryCode><urn:vatNumber>123</urn:vatNumber></urn:checkVat></soap:Body></soap:Envelope>",
+    "contentType": "text/xml; charset=utf-8"
+  },
+  {
+    "template": "soap/eu-vies-check-vat",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/taxation_customs/vies/services/checkVatService",
+    "status": 500,
+    "contains": "INVALID_INPUT",
+    "headers": {},
+    "body": "<not-soap/>",
+    "contentType": "text/xml; charset=utf-8"
+  },
+  {
+    "template": "soap/calculator-asmx",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/calculator.asmx",
+    "status": 200,
+    "contains": "<AddResult>5</AddResult>",
+    "headers": {
+      "SOAPAction": "\"http://tempuri.org/Add\""
+    },
+    "body": "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\"><soap:Body><Add xmlns=\"http://tempuri.org/\"><intA>2</intA><intB>3</intB></Add></soap:Body></soap:Envelope>",
+    "contentType": "text/xml; charset=utf-8"
+  },
+  {
+    "template": "soap/calculator-asmx",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/calculator.asmx",
+    "status": 200,
+    "contains": "<DivideResult>3</DivideResult>",
+    "headers": {},
+    "body": "<env:Envelope xmlns:env=\"http://www.w3.org/2003/05/soap-envelope\"><env:Body><Divide xmlns=\"http://tempuri.org/\"><intA>7</intA><intB>2</intB></Divide></env:Body></env:Envelope>",
+    "contentType": "application/soap+xml; charset=utf-8"
+  },
+  {
+    "template": "soap/calculator-asmx",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/calculator.asmx",
+    "status": 200,
+    "contains": "<MultiplyResult>-12</MultiplyResult>",
+    "headers": {},
+    "body": "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\"><soap:Body><Multiply xmlns=\"http://tempuri.org/\"><intA>-3</intA><intB>4</intB></Multiply></soap:Body></soap:Envelope>",
+    "contentType": "text/xml; charset=utf-8"
+  },
+  {
+    "template": "soap/calculator-asmx",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/calculator.asmx",
+    "status": 500,
+    "contains": "DivideByZeroException",
+    "headers": {},
+    "body": "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\"><soap:Body><Divide xmlns=\"http://tempuri.org/\"><intA>1</intA><intB>0</intB></Divide></soap:Body></soap:Envelope>",
+    "contentType": "text/xml; charset=utf-8"
+  },
+  {
+    "template": "soap/calculator-asmx",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/calculator.asmx",
+    "status": 500,
+    "contains": "<env:Value>env:Sender</env:Value>",
+    "headers": {},
+    "body": "<env:Envelope xmlns:env=\"http://www.w3.org/2003/05/soap-envelope\"><env:Body><Add xmlns=\"http://tempuri.org/\"><intA>x</intA><intB>1</intB></Add></env:Body></env:Envelope>",
+    "contentType": "application/soap+xml; charset=utf-8"
+  },
+  {
+    "template": "soap/any-operation",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/soap/OrderService.svc",
+    "status": 200,
+    "contains": "<GetOrderResult>",
+    "headers": {},
+    "body": "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:m=\"urn:orders\"><soap:Body><m:GetOrder><m:Id>42</m:Id></m:GetOrder></soap:Body></soap:Envelope>",
+    "contentType": "text/xml; charset=utf-8"
+  },
+  {
+    "template": "soap/any-operation",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/soap/v2/Orders",
+    "status": 200,
+    "contains": "xmlns:m=\"urn:orders\"",
+    "headers": {},
+    "body": "<env:Envelope xmlns:env=\"http://www.w3.org/2003/05/soap-envelope\"><env:Body><m:GetOrder xmlns:m=\"urn:orders\"><m:Id>42</m:Id></m:GetOrder></env:Body></env:Envelope>",
+    "contentType": "application/soap+xml"
+  },
+  {
+    "template": "soap/any-operation",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/soap/OrderService.svc",
+    "status": 500,
+    "contains": "not a SOAP envelope",
+    "headers": {},
+    "body": "{\"id\": 1}",
+    "contentType": "application/json"
   }
 ]
