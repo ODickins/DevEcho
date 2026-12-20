@@ -1,0 +1,135 @@
+[
+  {
+    "name": "Adyen: make a payment",
+    "description": "Mocks Adyen's Checkout API /payments (https://docs.adyen.com/api-explorer/Checkout/latest/post/payments), any version (/v71/payments). Point the client's checkout endpoint (checkout-test.adyen.com/vXX) at DevEcho. Needs an X-API-Key header. Checks amount, reference, paymentMethod, merchantAccount and returnUrl, answering 422 with Adyen's { status, errorCode, message, errorType } body. A good request gets 200 with resultCode Authorised; a card holder name of \"REFUSED\" gets resultCode Refused.",
+    "method": "POST",
+    "pathTemplate": "/v{version}/payments",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Make a payment",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(((request.headers[\"x-api-key\"]) == null || (request.headers[\"x-api-key\"]) == '')) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; !((j.amount == null) || (((j.amount.currency) == null || (j.amount.currency) == '')) || (j.amount.value == null) || (((j.merchantAccount) == null || (j.merchantAccount) == '')) || (((j.reference) == null || (j.reference) == '')) || (j.paymentMethod == null) || (((j.returnUrl) == null || (j.returnUrl) == ''))) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": [
+                {
+                  "name": "pspReference",
+                  "value": "{{ guid | string.replace '-' '' | string.slice 0 16 | string.upcase }}"
+                }
+              ]
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ refused = request.json.paymentMethod.holderName == \"REFUSED\" ~}}\n{\n  \"additionalData\": { \"cardSummary\": \"1111\", \"paymentMethod\": \"visa\" },\n  \"pspReference\": \"{{ response.headers.pspReference }}\",\n  \"resultCode\": \"{{ if refused }}Refused{{ else }}Authorised{{ end }}\",\n  {{~ if refused ~}}\n  \"refusalReason\": \"Refused\",\n  \"refusalReasonCode\": \"2\",\n  {{~ else ~}}\n  \"authCode\": \"{{ fake.between 100000 999999 }}\",\n  {{~ end ~}}\n  \"amount\": {{ request.json.amount | to_json }},\n  \"merchantReference\": {{ request.json.reference | to_json }},\n  \"paymentMethod\": { \"brand\": \"visa\", \"type\": \"scheme\" }\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Invalid request",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; (j.amount == null) || (((j.amount.currency) == null || (j.amount.currency) == '')) || (j.amount.value == null) || (((j.merchantAccount) == null || (j.merchantAccount) == '')) || (((j.reference) == null || (j.reference) == '')) || (j.paymentMethod == null) || (((j.returnUrl) == null || (j.returnUrl) == '')) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(((request.headers[\"x-api-key\"]) == null || (request.headers[\"x-api-key\"]) == '')) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 422,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if j.amount == null\n    errs = errs | array.add ({ status: 422, errorCode: \"100\", message: \"Required field 'amount' is not provided.\", errorType: 'validation', pspReference: (guid | string.replace '-' '' | string.slice 0 16 | string.upcase) })\n  end\n  if ((j.amount.currency) == null || (j.amount.currency) == '')\n    errs = errs | array.add ({ status: 422, errorCode: \"100\", message: \"Required field 'currency' is not provided.\", errorType: 'validation', pspReference: (guid | string.replace '-' '' | string.slice 0 16 | string.upcase) })\n  end\n  if j.amount.value == null\n    errs = errs | array.add ({ status: 422, errorCode: \"100\", message: \"Required field 'value' is not provided.\", errorType: 'validation', pspReference: (guid | string.replace '-' '' | string.slice 0 16 | string.upcase) })\n  end\n  if ((j.merchantAccount) == null || (j.merchantAccount) == '')\n    errs = errs | array.add ({ status: 422, errorCode: \"901\", message: \"Invalid Merchant Account\", errorType: 'validation', pspReference: (guid | string.replace '-' '' | string.slice 0 16 | string.upcase) })\n  end\n  if ((j.reference) == null || (j.reference) == '')\n    errs = errs | array.add ({ status: 422, errorCode: \"130\", message: \"Required field 'reference' is not provided.\", errorType: 'validation', pspReference: (guid | string.replace '-' '' | string.slice 0 16 | string.upcase) })\n  end\n  if j.paymentMethod == null\n    errs = errs | array.add ({ status: 422, errorCode: \"100\", message: \"Required field 'paymentMethod' is not provided.\", errorType: 'validation', pspReference: (guid | string.replace '-' '' | string.slice 0 16 | string.upcase) })\n  end\n  if ((j.returnUrl) == null || (j.returnUrl) == '')\n    errs = errs | array.add ({ status: 422, errorCode: \"14_0436\", message: \"Required field 'returnUrl' is not provided.\", errorType: 'validation', pspReference: (guid | string.replace '-' '' | string.slice 0 16 | string.upcase) })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"status\": 401, \"errorCode\": \"000\", \"message\": \"HTTP Status Response - Unauthorized\", \"errorType\": \"security\" }"
+            }
+          }
+        ]
+      }
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/v71/payments",
+      "query": [],
+      "headers": [
+        {
+          "name": "X-API-Key",
+          "value": "AQE-test"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"amount\": {\n    \"currency\": \"EUR\",\n    \"value\": 1000\n  },\n  \"reference\": \"order-1\",\n  \"paymentMethod\": {\n    \"type\": \"scheme\",\n    \"number\": \"4111111111111111\",\n    \"expiryMonth\": \"03\",\n    \"expiryYear\": \"2030\",\n    \"cvc\": \"737\",\n    \"holderName\": \"J Smith\"\n  },\n  \"merchantAccount\": \"AcmeECOM\",\n  \"returnUrl\": \"https://example.test/return\"\n}"
+    }
+  }
+]

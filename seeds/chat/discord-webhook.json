@@ -1,0 +1,118 @@
+[
+  {
+    "name": "Discord: execute a webhook",
+    "description": "Mocks Discord's execute webhook API (https://discord.com/developers/docs/resources/webhook#execute-webhook). Swap discord.com for DevEcho in the webhook URL. Checks there's content, embeds, components, a poll or a file, and that content is at most 2000 characters, answering 400 with Discord's { message, code } bodies (50006, 50035). A good request gets 204, or 200 with the message when ?wait=true.",
+    "method": "POST",
+    "pathTemplate": "/api/webhooks/{webhookId}/{token}",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Execute a webhook",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; !((j == null || (((j.content) == null || (j.content) == '') && ((j.embeds) == null || (j.embeds).size == 0) && ((j.components) == null || (j.components).size == 0) && j.poll == null && ((j.attachments) == null || (j.attachments).size == 0))) || (j.content != null && j.content.size > 2000) || (j.embeds != null && j.embeds.size > 10)) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "query",
+            "key": "wait",
+            "operator": "notEquals",
+            "value": "true",
+            "ignoreCase": true
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 204,
+              "headers": []
+            }
+          }
+        ]
+      },
+      {
+        "name": "Wait for the message",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "query",
+            "key": "wait",
+            "operator": "equals",
+            "value": "true",
+            "ignoreCase": true
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; !((j == null || (((j.content) == null || (j.content) == '') && ((j.embeds) == null || (j.embeds).size == 0) && ((j.components) == null || (j.components).size == 0) && j.poll == null && ((j.attachments) == null || (j.attachments).size == 0))) || (j.content != null && j.content.size > 2000) || (j.embeds != null && j.embeds.size > 10)) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ id = (date.now | date.to_string '%s') + (fake.between 100000000 999999999 | object.format '0') ~}}\n{\n  \"id\": \"{{ id }}\",\n  \"type\": 0,\n  \"content\": {{ request.json.content ?? \"\" | to_json }},\n  \"channel_id\": \"1100000000000000000\",\n  \"author\": { \"bot\": true, \"id\": \"{{ request.route.webhookId }}\", \"username\": {{ request.json.username ?? \"Webhook\" | to_json }}, \"avatar\": null, \"discriminator\": \"0000\" },\n  \"attachments\": [],\n  \"embeds\": {{ request.json.embeds ?? [] | to_json }},\n  \"mentions\": [],\n  \"mention_roles\": [],\n  \"pinned\": false,\n  \"mention_everyone\": false,\n  \"tts\": {{ request.json.tts ?? false }},\n  \"timestamp\": \"{{ date.now | date.to_string '%FT%T.000000+00:00' }}\",\n  \"edited_timestamp\": null,\n  \"flags\": 0,\n  \"components\": [],\n  \"webhook_id\": \"{{ request.route.webhookId }}\"\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if j == null || (((j.content) == null || (j.content) == '') && ((j.embeds) == null || (j.embeds).size == 0) && ((j.components) == null || (j.components).size == 0) && j.poll == null && ((j.attachments) == null || (j.attachments).size == 0))\n    errs = errs | array.add ({ message: 'Cannot send an empty message', code: 50006 })\n  end\n  if j.content != null && j.content.size > 2000\n    errs = errs | array.add ({ code: 50035, errors: { content: { _errors: [{ code: 'BASE_TYPE_MAX_LENGTH', message: 'Must be 2000 or fewer in length.' }] } }, message: 'Invalid Form Body' })\n  end\n  if j.embeds != null && j.embeds.size > 10\n    errs = errs | array.add ({ code: 50035, errors: { embeds: { _errors: [{ code: 'BASE_TYPE_MAX_LENGTH', message: 'Must be 10 or fewer in length.' }] } }, message: 'Invalid Form Body' })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      }
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/api/webhooks/1234567890/abcdefTOKEN",
+      "query": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"content\": \"Deploy finished\"\n}"
+    }
+  }
+]

@@ -1,0 +1,153 @@
+[
+  {
+    "name": "Jira Cloud: create an issue",
+    "description": "Mocks Jira Cloud's create issue API (https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-post). Point the site URL (your-domain.atlassian.net) at DevEcho. Needs HTTP Basic auth (email and API token) or a Bearer token. Checks fields.project, fields.summary and fields.issuetype, answering 400 with Jira's { errorMessages, errors } body listing every missing field. Issue keys count up per project (PROJ-1, PROJ-2...).",
+    "method": "POST",
+    "pathTemplate": "/rest/api/3/issue",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Create an issue",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(!(request.headers.authorization | string.starts_with \"Basic \") && !(request.headers.authorization | string.starts_with \"Bearer \")) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ f = request.json.fields; !(request.json == null || f == null || (f.project.key == null && f.project.id == null) || ((f.summary) == null || (f.summary) == '') || (f.issuetype.name == null && f.issuetype.id == null) || (f.summary ?? '').size > 255) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 201,
+              "headers": []
+            }
+          },
+          {
+            "type": "store",
+            "enabled": true,
+            "settings": {
+              "storeName": "jira_issue_numbers",
+              "scope": "all",
+              "key": "{{ request.json.fields.project.key ?? request.json.fields.project.id }}",
+              "forgetAfter": "7.00:00:00",
+              "actions": [
+                {
+                  "action": "increment",
+                  "field": "next",
+                  "value": "1"
+                }
+              ]
+            },
+            "name": "Next issue number"
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ project = request.json.fields.project.key ?? (\"P\" + request.json.fields.project.id)\n    n = store.jira_issue_numbers[request.json.fields.project.key ?? request.json.fields.project.id].next\n    id = 10000 + n ~}}\n{\n  \"id\": \"{{ id }}\",\n  \"key\": \"{{ project | string.upcase }}-{{ n }}\",\n  \"self\": \"https://your-domain.atlassian.net/rest/api/3/issue/{{ id }}\"\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Invalid fields",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ f = request.json.fields; request.json == null || f == null || (f.project.key == null && f.project.id == null) || ((f.summary) == null || (f.summary) == '') || (f.issuetype.name == null && f.issuetype.id == null) || (f.summary ?? '').size > 255 }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(!(request.headers.authorization | string.starts_with \"Basic \") && !(request.headers.authorization | string.starts_with \"Bearer \")) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ f = request.json.fields\n    errors = {}\n    if f.project.key == null && f.project.id == null; errors.project = \"Specify a valid project ID or key\"; end\n    if f.summary == null || f.summary == \"\"; errors.summary = \"You must specify a summary of the issue.\"; else if f.summary.size > 255; errors.summary = \"Summary must be less than 255 characters.\"; end\n    if f.issuetype.name == null && f.issuetype.id == null; errors.issuetype = \"Specify an issue type\"; end ~}}\n{{ { errorMessages: [], errors: errors } | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": [
+                {
+                  "name": "WWW-Authenticate",
+                  "value": "OAuth realm=\"https%3A%2F%2Fyour-domain.atlassian.net\""
+                }
+              ]
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"errorMessages\": [\"You are not authenticated. Authentication required to perform this operation.\"], \"errors\": {} }"
+            }
+          }
+        ]
+      }
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/rest/api/3/issue",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Basic {{ 'dev@example.test:api-token' | string.base64_encode }}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"fields\": {\n    \"project\": {\n      \"key\": \"PROJ\"\n    },\n    \"summary\": \"{{ fake.sentence }}\",\n    \"issuetype\": {\n      \"name\": \"Bug\"\n    }\n  }\n}"
+    }
+  }
+]

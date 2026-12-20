@@ -1,0 +1,183 @@
+[
+  {
+    "name": "OneSignal: send a push notification",
+    "description": "Mocks OneSignal's create message API (https://documentation.onesignal.com/reference/push-notification). Point the SDK's base path (api.onesignal.com) at DevEcho. Needs \"Authorization: Key <app API key>\" (or the older Basic key). Checks app_id, contents.en and a target (include_aliases, include_subscription_ids, included_segments or filters), answering 400 with OneSignal's { errors: [...] } body. The alias external_id \"unsubscribed\" gets OneSignal's \"no recipients\" answer (200 with an empty id). A good request gets 200 with the notification id.",
+    "method": "POST",
+    "pathTemplate": "/notifications",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Send a push notification",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(!(request.headers.authorization | string.starts_with \"Key \") && !(request.headers.authorization | string.starts_with \"Basic \")) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; !((((j.app_id) == null || (j.app_id) == '')) || ((regex.match (j.app_id ?? '') `^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`).size == 0) || (j.template_id == null && j.content_available != true && ((j.contents.en) == null || (j.contents.en) == '')) || (j.include_aliases == null && ((j.include_subscription_ids) == null || (j.include_subscription_ids).size == 0) && ((j.included_segments) == null || (j.included_segments).size == 0) && ((j.filters) == null || (j.filters).size == 0))) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "json",
+            "key": "include_aliases.external_id[0]",
+            "operator": "notEquals",
+            "value": "unsubscribed",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{ \"id\": \"{{ guid }}\", \"external_id\": {{ request.json.external_id | to_json }} }",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "No subscribed recipients",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "json",
+            "key": "include_aliases.external_id[0]",
+            "operator": "equals",
+            "value": "unsubscribed",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(!(request.headers.authorization | string.starts_with \"Key \") && !(request.headers.authorization | string.starts_with \"Basic \")) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; !((((j.app_id) == null || (j.app_id) == '')) || ((regex.match (j.app_id ?? '') `^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`).size == 0) || (j.template_id == null && j.content_available != true && ((j.contents.en) == null || (j.contents.en) == '')) || (j.include_aliases == null && ((j.include_subscription_ids) == null || (j.include_subscription_ids).size == 0) && ((j.included_segments) == null || (j.included_segments).size == 0) && ((j.filters) == null || (j.filters).size == 0))) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"id\": \"\", \"errors\": [\"All included players are not subscribed\"] }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Invalid notification",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; (((j.app_id) == null || (j.app_id) == '')) || ((regex.match (j.app_id ?? '') `^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`).size == 0) || (j.template_id == null && j.content_available != true && ((j.contents.en) == null || (j.contents.en) == '')) || (j.include_aliases == null && ((j.include_subscription_ids) == null || (j.include_subscription_ids).size == 0) && ((j.included_segments) == null || (j.included_segments).size == 0) && ((j.filters) == null || (j.filters).size == 0)) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(!(request.headers.authorization | string.starts_with \"Key \") && !(request.headers.authorization | string.starts_with \"Basic \")) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if ((j.app_id) == null || (j.app_id) == '')\n    errs = errs | array.add ({ errors: [\"app_id not found. You may be missing a Content-Type: application/json header.\"] })\n  end\n  if (regex.match (j.app_id ?? '') `^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`).size == 0\n    errs = errs | array.add ({ errors: [\"app_id not found. You may be missing a Content-Type: application/json header.\"] })\n  end\n  if j.template_id == null && j.content_available != true && ((j.contents.en) == null || (j.contents.en) == '')\n    errs = errs | array.add ({ errors: [\"Message Notifications must have English language content\"] })\n  end\n  if j.include_aliases == null && ((j.include_subscription_ids) == null || (j.include_subscription_ids).size == 0) && ((j.included_segments) == null || (j.included_segments).size == 0) && ((j.filters) == null || (j.filters).size == 0)\n    errs = errs | array.add ({ errors: [\"You must include which players, segments, or tags you wish to send this notification to.\"] })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 403,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{\n  \"errors\": [\n    \"Access denied.  Please include an 'Authorization: Key <API-KEY>' header with a valid API key (https://documentation.onesignal.com/docs/keys-and-ids).\"\n  ]\n}"
+            }
+          }
+        ]
+      }
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/notifications",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Key os_v2_app_test"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"app_id\": \"5eb5a37e-b458-11e3-ac11-000c2940e62c\",\n  \"contents\": {\n    \"en\": \"Hello\"\n  },\n  \"include_aliases\": {\n    \"external_id\": [\n      \"user-1\"\n    ]\n  },\n  \"target_channel\": \"push\"\n}"
+    }
+  }
+]

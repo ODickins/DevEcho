@@ -20,6 +20,13 @@ public sealed class Flow
     public int Priority { get; set; }
 
     public bool Enabled { get; set; } = true;
+
+    /// <summary>
+    /// JSON of an <see cref="DevEcho.Server.Admin.TestRequestDto"/>: a request that works against this flow, for the Test and
+    /// Debug dialogs and Copy as cURL. Its values can use templates, such as {{ fake.email }}.
+    /// </summary>
+    public string? ExampleRequest { get; set; }
+
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
     public List<FlowBranch> Branches { get; set; } = [];

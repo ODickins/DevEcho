@@ -1,0 +1,80 @@
+[
+  {
+    "name": "Auth0: get user info",
+    "description": "Mocks Auth0's /userinfo endpoint (https://auth0.com/docs/api/authentication/user-profile/get-user-info). Needs \"Authorization: Bearer <JWT>\", such as a token from the Auth0 token template (the signature isn't checked). Answers 401 \"Unauthorized\" otherwise, and the user's profile built from the token's sub and email claims.",
+    "method": "GET",
+    "pathTemplate": "/userinfo",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Get user info",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !((regex.match (request.headers.authorization ?? \"\") `^Bearer [A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*$`).size == 0) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ part = (request.headers.authorization | string.slice 7 | string.split \".\")[1] | string.replace \"-\" \"+\" | string.replace \"_\" \"/\"; part = part + (\"===\" | string.slice 0 ((4 - part.size % 4) % 4)); claims = part | string.base64_decode | parse_json\n    email = claims.email ?? (claims.sub | string.contains \"@\" ? claims.sub : (claims.sub + \"@example.test\")) ~}}\n{\n  \"sub\": {{ claims.sub | to_json }},\n  \"nickname\": {{ email | string.split \"@\" | array.first | to_json }},\n  \"name\": {{ claims.name ?? email | to_json }},\n  \"picture\": \"https://s.gravatar.com/avatar/{{ email | string.md5 }}?s=480&r=pg&d=https%3A%2F%2Fcdn.auth0.com%2Favatars%2F{{ email | string.slice 0 2 }}.png\",\n  \"updated_at\": \"{{ date.now | date.to_string '%FT%T.000Z' }}\",\n  \"email\": {{ email | to_json }},\n  \"email_verified\": true\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "text/plain",
+              "body": "Unauthorized"
+            }
+          }
+        ]
+      }
+    ],
+    "exampleRequest": {
+      "method": "GET",
+      "path": "/userinfo",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiAidXNlci0xMjMiLCAiZW1haWwiOiAiamFuZUBleGFtcGxlLnRlc3QiLCAibmFtZSI6ICJKYW5lIERvZSJ9.sig"
+        }
+      ],
+      "body": null
+    }
+  }
+]

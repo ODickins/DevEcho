@@ -4,13 +4,13 @@ import {
   TextField, Tooltip,
 } from '@radix-ui/themes'
 import {
-  CheckCircledIcon, CrossCircledIcon, ExclamationTriangleIcon, LockClosedIcon, Pencil1Icon, PlayIcon, ReloadIcon,
+  CheckCircledIcon, CrossCircledIcon, ExclamationTriangleIcon, LockClosedIcon, MagicWandIcon, Pencil1Icon, PlayIcon, ReloadIcon,
   ResumeIcon, TargetIcon, TrackNextIcon,
 } from '@radix-ui/react-icons'
 import { api, type DebugSession, type FlowInput, type JsonObject } from '../api'
 import { CodeEditor } from './code/CodeEditor'
 import { statusColor } from '../format'
-import { blankDraft, RequestEditor, toRequest, type Draft } from './TestDialog'
+import { blankDraft, RequestEditor, toRequest, useExample, type Draft } from './TestDialog'
 
 type StateTab = 'vars' | 'response' | 'request' | 'steps' | 'store'
 const TABS: StateTab[] = ['vars', 'response', 'request', 'steps', 'store']
@@ -34,6 +34,7 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
   const [tab, setTab] = useState<StateTab>('vars')
   const [editing, setEditing] = useState<string | null>(null)
   const sessionId = useRef<string | null>(null)
+  const example = useExample(flow, setDraft)
 
   const end = () => {
     if (sessionId.current) api.debugEnd(sessionId.current).catch(() => {})
@@ -49,6 +50,7 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
   const onOpenChange = (next: boolean) => {
     if (next) {
       setDraft(blankDraft(flow))
+      example.load()
       setSession(null)
       setSnapshots([])
       setError(null)
@@ -172,6 +174,11 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
               style={{ fontFamily: 'var(--code-font-family)' }}
               onChange={(e) => setDraft((d) => ({ ...d, path: e.target.value }))} />
           </Box>
+          {!session && example.has && (
+            <Tooltip content="Fill the request from the flow's example, with new fake data">
+              <Button size="3" variant="soft" color="gray" loading={example.loading} onClick={example.load}><MagicWandIcon /> Example</Button>
+            </Tooltip>
+          )}
           {session ? (
             <>
               <Button size="3" variant="soft" color="gray" disabled={busy} onClick={() => { end(); setSession(null); setSnapshots([]) }}>
@@ -184,10 +191,10 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
           )}
         </Flex>
 
-        {error && (
+        {(error ?? example.error) && (
           <Callout.Root color="red" mb="3" size="1">
             <Callout.Icon><ExclamationTriangleIcon /></Callout.Icon>
-            <Callout.Text>{error}</Callout.Text>
+            <Callout.Text>{error ?? example.error}</Callout.Text>
           </Callout.Root>
         )}
 

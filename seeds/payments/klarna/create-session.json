@@ -1,0 +1,130 @@
+[
+  {
+    "name": "Klarna: create a payment session",
+    "description": "Mocks Klarna Payments' create session API (https://docs.klarna.com/api/payments/#operation/createCreditSession). Point the client's base URL (api.playground.klarna.com) at DevEcho. Needs HTTP Basic auth (any user name and password). Checks purchase_country, purchase_currency, locale, order_amount and order_lines, including that order_amount equals the sum of the lines' total_amount, answering 400 BAD_VALUE like Klarna. A good request gets 200 with a session_id, client_token and payment method categories.",
+    "method": "POST",
+    "pathTemplate": "/payments/v1/sessions",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Create a payment session",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ request.headers.authorization | string.starts_with \"Basic \" }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; total = 0; for l in (j.order_lines ?? []); total = total + (l.total_amount ?? 0); end; !((((j.purchase_country) == null || (j.purchase_country) == '')) || (((j.purchase_currency) == null || (j.purchase_currency) == '')) || (((j.locale) == null || (j.locale) == '')) || (j.order_amount == null) || (((j.order_lines) == null || (j.order_lines).size == 0)) || (total != j.order_amount)) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{\n  \"session_id\": \"{{ guid }}\",\n  \"client_token\": \"{{ '{\"alg\":\"RS256\",\"kid\":\"mock\"}' | string.base64_encode | string.replace '=' '' }}.{{ { session_id: guid, base_url: 'https://js.playground.klarna.com/eu/kp/legacy/payments', design: 'klarna', language: 'en', purchase_country: request.json.purchase_country, environment: 'playground' } | to_json | string.base64_encode | string.replace '=' '' }}.mock-signature\",\n  \"payment_method_categories\": [\n    {\n      \"identifier\": \"klarna\",\n      \"name\": \"Pay with Klarna\",\n      \"asset_urls\": {\n        \"descriptive\": \"https://x.klarnacdn.net/payment-method/assets/badges/generic/klarna.svg\",\n        \"standard\": \"https://x.klarnacdn.net/payment-method/assets/badges/generic/klarna.svg\"\n      }\n    }\n  ]\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Invalid session",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; total = 0; for l in (j.order_lines ?? []); total = total + (l.total_amount ?? 0); end; (((j.purchase_country) == null || (j.purchase_country) == '')) || (((j.purchase_currency) == null || (j.purchase_currency) == '')) || (((j.locale) == null || (j.locale) == '')) || (j.order_amount == null) || (((j.order_lines) == null || (j.order_lines).size == 0)) || (total != j.order_amount) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ request.headers.authorization | string.starts_with \"Basic \" }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  total = 0; for l in (j.order_lines ?? []); total = total + (l.total_amount ?? 0); end\n  if ((j.purchase_country) == null || (j.purchase_country) == '')\n    errs = errs | array.add ({ error_code: 'BAD_VALUE', error_messages: [\"Bad value: purchase_country\"], correlation_id: guid })\n  end\n  if ((j.purchase_currency) == null || (j.purchase_currency) == '')\n    errs = errs | array.add ({ error_code: 'BAD_VALUE', error_messages: [\"Bad value: purchase_currency\"], correlation_id: guid })\n  end\n  if ((j.locale) == null || (j.locale) == '')\n    errs = errs | array.add ({ error_code: 'BAD_VALUE', error_messages: [\"Bad value: locale\"], correlation_id: guid })\n  end\n  if j.order_amount == null\n    errs = errs | array.add ({ error_code: 'BAD_VALUE', error_messages: [\"Bad value: order_amount\"], correlation_id: guid })\n  end\n  if ((j.order_lines) == null || (j.order_lines).size == 0)\n    errs = errs | array.add ({ error_code: 'BAD_VALUE', error_messages: [\"Bad value: order_lines\"], correlation_id: guid })\n  end\n  if total != j.order_amount\n    errs = errs | array.add ({ error_code: 'BAD_VALUE', error_messages: [\"Bad value: order_amount\"], correlation_id: guid })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{ \"error_code\": \"UNAUTHORIZED\", \"error_messages\": [\"Unable to authenticate\"], \"correlation_id\": \"{{ guid }}\" }",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      }
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/payments/v1/sessions",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Basic {{ 'PK_test:secret' | string.base64_encode }}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"purchase_country\": \"GB\",\n  \"purchase_currency\": \"GBP\",\n  \"locale\": \"en-GB\",\n  \"order_amount\": 2500,\n  \"order_tax_amount\": 0,\n  \"order_lines\": [\n    {\n      \"name\": \"T-shirt\",\n      \"quantity\": 1,\n      \"unit_price\": 1500,\n      \"total_amount\": 1500\n    },\n    {\n      \"name\": \"Socks\",\n      \"quantity\": 2,\n      \"unit_price\": 500,\n      \"total_amount\": 1000\n    }\n  ]\n}"
+    }
+  }
+]

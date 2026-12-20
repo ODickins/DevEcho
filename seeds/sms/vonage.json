@@ -1,0 +1,126 @@
+[
+  {
+    "name": "Vonage: send an SMS",
+    "description": "Mocks Vonage's (Nexmo) SMS API (https://developer.vonage.com/en/api/sms). Takes api_key, api_secret, from, to and text as form fields or JSON. Like the real API it always answers 200 and puts the outcome in messages[0].status: \"0\" is sent, \"2\" a missing parameter, \"3\" an invalid one and \"4\" bad credentials, with error-text.",
+    "method": "POST",
+    "pathTemplate": "/sms/json",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Send an SMS",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ x = request.form ?? request.json; !(((x.api_key) == null || (x.api_key) == '') || ((x.api_secret) == null || (x.api_secret) == '')) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ x = request.form ?? request.json; !(((x.from) == null || (x.from) == '') || ((x.to) == null || (x.to) == '') || ((x.text) == null || (x.text) == '') && x.type != 'binary' || (regex.match (x.to ?? '') `^[0-9]{7,15}$`).size == 0) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ x = request.form ?? request.json ~}}\n{\n  \"message-count\": \"1\",\n  \"messages\": [\n    {\n      \"to\": {{ x.to | to_json }},\n      \"message-id\": \"{{ guid | string.replace '-' '' | string.slice 0 16 | string.upcase }}\",\n      \"status\": \"0\",\n      \"remaining-balance\": \"{{ fake.between 10 99 }}.{{ fake.between 10000000 99999999 }}\",\n      \"message-price\": \"0.03330000\",\n      \"network\": \"23410\"\n    }\n  ]\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Invalid message",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ x = request.form ?? request.json; ((x.from) == null || (x.from) == '') || ((x.to) == null || (x.to) == '') || ((x.text) == null || (x.text) == '') && x.type != 'binary' || (regex.match (x.to ?? '') `^[0-9]{7,15}$`).size == 0 }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ x = request.form ?? request.json; !(((x.api_key) == null || (x.api_key) == '') || ((x.api_secret) == null || (x.api_secret) == '')) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ x = request.form ?? request.json\n    err = null\n    if !x.from || x.from == \"\"; err = [\"2\", \"Missing from param\"]\n    else if !x.to || x.to == \"\"; err = [\"2\", \"Missing to param\"]\n    else if (!x.text || x.text == \"\") && x.type != \"binary\"; err = [\"2\", \"Missing text param\"]\n    else; err = [\"3\", \"Invalid to param\"]; end ~}}\n{\n  \"message-count\": \"1\",\n  \"messages\": [\n    {\n      \"status\": \"{{ err[0] }}\",\n      \"error-text\": \"{{ err[1] }}\"\n    }\n  ]\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{\n  \"message-count\": \"1\",\n  \"messages\": [\n    {\n      \"status\": \"4\",\n      \"error-text\": \"Bad Credentials\"\n    }\n  ]\n}"
+            }
+          }
+        ]
+      }
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/sms/json",
+      "query": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/x-www-form-urlencoded"
+        }
+      ],
+      "body": "api_key=abcd1234&api_secret=secret&from=Acme&to=447700900123&text=Hello"
+    }
+  }
+]

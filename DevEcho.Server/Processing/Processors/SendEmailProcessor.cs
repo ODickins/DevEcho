@@ -24,9 +24,13 @@ public sealed class SendEmailSettings
     public string From { get; set; } = "DevEcho <devecho@localhost>";
     public string To { get; set; } = string.Empty;
     public string? Cc { get; set; }
+    public string? Bcc { get; set; }
+    public string? ReplyTo { get; set; }
     public string Subject { get; set; } = string.Empty;
     public string BodyFormat { get; set; } = "text";
     public string Body { get; set; } = string.Empty;
+    /// <summary>Scriban that renders a JSON array of attachments: filename, content (base64), type, disposition, content_id.</summary>
+    public string? Attachments { get; set; }
     public string? SaveAs { get; set; } = "email";
     public string OnFailure { get; set; } = "continue";
     public bool WaitUntilSent { get; set; } = true;
@@ -62,9 +66,15 @@ public sealed class SendEmailProcessor(ScribanRenderer renderer, SecretProtector
         Field.Text("from", "From", "DevEcho <devecho@localhost>", "Every message field can use Scriban.") with { Required = true },
         Field.Text("to", "To", "dev-team@localhost", "Separate several addresses with commas.") with { Required = true },
         Field.Text("cc", "Cc (optional)", ""),
+        Field.Text("bcc", "Bcc (optional)", ""),
+        Field.Text("replyTo", "Reply-to (optional)", ""),
         Field.Text("subject", "Subject", "Request to {{ request.path }}"),
         Field.Select("bodyFormat", "Body format", ["text=Text", "html=HTML"]),
         Field.Template("body", "Body", "{{ request.method }} {{ request.path }}\n\n{{ request.body }}"),
+        Field.Template("attachments", "Attachments (optional)", "",
+            "Scriban that renders a JSON array of files, such as {{ request.json.attachments | to_json }}. Each item needs a file name "
+            + "(filename or name) and base64 content (content), and can have a type, disposition (attachment or inline) and content_id. "
+            + "Names are matched without caring about case or underscores, so SendGrid, Postmark, Resend and Brevo lists work as they are."),
         Field.SaveAs("email", "Later steps read the result as vars.<name>: sent, message_id, to, error."),
         Field.OnFailure(),
         Field.Switch("waitUntilSent", "Wait until sent", true, "Turn off to send in the background without holding up the response."),
@@ -88,10 +98,59 @@ public sealed class SendEmailProcessor(ScribanRenderer renderer, SecretProtector
             }
         }
 
+        AddOptional(message.Bcc, settings.Bcc, "Bcc", context);
+        AddOptional(message.ReplyTo, settings.ReplyTo, "Reply-to", context);
+
         message.Subject = renderer.Render(settings.Subject, context).Trim();
         var body = renderer.Render(settings.Body, context);
-        message.Body = new TextPart(settings.BodyFormat == "html" ? "html" : "plain") { Text = body };
+        var attachments = string.IsNullOrWhiteSpace(settings.Attachments)
+            ? []
+            : EmailAttachments.Parse(renderer.Render(settings.Attachments, context));
+        if (attachments.Count == 0)
+        {
+            message.Body = new TextPart(settings.BodyFormat == "html" ? "html" : "plain") { Text = body };
+        }
+        else
+        {
+            var builder = new BodyBuilder();
+            if (settings.BodyFormat == "html")
+            {
+                builder.HtmlBody = body;
+            }
+            else
+            {
+                builder.TextBody = body;
+            }
+
+            foreach (var file in attachments)
+            {
+                var part = file.Inline
+                    ? builder.LinkedResources.Add(file.FileName, file.Content, file.ContentType)
+                    : builder.Attachments.Add(file.FileName, file.Content, file.ContentType);
+                if (file.ContentId is { } contentId)
+                {
+                    part.ContentId = contentId;
+                }
+            }
+
+            message.Body = builder.ToMessageBody();
+        }
+
         return new Message(message, to.Select(a => a.ToString()).ToList());
+    }
+
+    private void AddOptional(InternetAddressList list, string? template, string field, ProcessorContext context)
+    {
+        if (string.IsNullOrWhiteSpace(template))
+        {
+            return;
+        }
+
+        var text = renderer.Render(template, context);
+        if (!string.IsNullOrWhiteSpace(text))
+        {
+            list.AddRange(ParseAddresses(text, field));
+        }
     }
 
     /// <summary>True when the step delivers to our own Inbox rather than an SMTP server.</summary>

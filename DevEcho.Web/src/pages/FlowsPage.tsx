@@ -7,6 +7,7 @@ import { api, flowToInput, type Flow } from '../api'
 import { DeleteFlowsDialog, ExportedCallout, ImportFlowsDialog, saveFile, SelectionBar } from '../components/FlowTransfer'
 import { methodColor } from '../format'
 import { FlowEditor } from '../components/FlowEditor'
+import { TemplatePicker } from '../components/TemplatePicker'
 import { BranchChips } from '../components/BranchChips'
 import { EmptyState, ErrorCallout, LoadingState, PageBody, PageHeader } from '../components/Page'
 
@@ -128,6 +129,7 @@ function FlowList() {
         onClick={() => (selecting ? exitSelect() : (setSelecting(true), setExported(null)))}>
         {selecting ? 'Done' : 'Select'}
       </Button>
+      {!selecting && <TemplatePicker />}
       {!selecting && newFlow}
     </Flex>
   ) : <ImportFlowsDialog />
@@ -146,7 +148,7 @@ function FlowList() {
         <LoadingState label="Loading flows…" />
       ) : !hasFlows ? (
         <Card size="3">
-          <EmptyState icon={<Share1Icon />} title="No flows yet" action={newFlow}>
+          <EmptyState icon={<Share1Icon />} title="No flows yet" action={<Flex gap="3" wrap="wrap" justify="center"><TemplatePicker />{newFlow}</Flex>}>
             A flow answers one method and path, such as <Code>{'GET /api/orders/{id}'}</Code>. Create one and point your app at it.
           </EmptyState>
         </Card>

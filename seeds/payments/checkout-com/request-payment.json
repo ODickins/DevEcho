@@ -1,0 +1,130 @@
+[
+  {
+    "name": "Checkout.com: request a payment",
+    "description": "Mocks Checkout.com's request a payment API (https://api-reference.checkout.com/#operation/requestAPaymentOrPayout). Checkout.com answers on /payments, which the GoCardless template also uses, so this one lives under /checkout-com: set the SDK's base URL to http://<devecho>/checkout-com. Needs \"Authorization: Bearer sk_...\" (any secret key). Checks source, amount and currency, answering 422 request_invalid with Checkout.com's error_codes. An amount ending in 05 is declined (20005 Declined - Do not honour), as in Checkout.com's sandbox. A good request gets 201 with an Authorized payment.",
+    "method": "POST",
+    "pathTemplate": "/checkout-com/payments",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Request a payment",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(((request.headers[\"authorization\"]) == null || (request.headers[\"authorization\"]) == '')) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; !((j == null) || (j.source == null && j.payment_method == null) || (j.source != null && j.source.type == 'card' && ((j.source.number) == null || (j.source.number) == '')) || (j.amount != null && ((j.amount | object.typeof) != 'number' || j.amount < 0)) || (((j.currency) == null || (j.currency) == ''))) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 201,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ j = request.json\n    id = \"pay_\" + (guid | string.replace \"-\" \"\" | string.slice 0 26)\n    declined = ((j.amount ?? 0) % 100) == 5 ~}}\n{\n  \"id\": \"{{ id }}\",\n  \"action_id\": \"act_{{ guid | string.replace '-' '' | string.slice 0 26 }}\",\n  \"amount\": {{ j.amount ?? 0 }},\n  \"currency\": \"{{ j.currency }}\",\n  \"approved\": {{ !declined }},\n  \"status\": \"{{ if declined }}Declined{{ else }}Authorized{{ end }}\",\n  \"auth_code\": \"{{ fake.between 100000 999999 }}\",\n  \"response_code\": \"{{ if declined }}20005{{ else }}10000{{ end }}\",\n  \"response_summary\": \"{{ if declined }}Declined - Do Not Honour{{ else }}Approved{{ end }}\",\n  \"risk\": { \"flagged\": false },\n  \"source\": {\n    \"type\": \"card\",\n    \"expiry_month\": {{ j.source.expiry_month ?? 12 }},\n    \"expiry_year\": {{ j.source.expiry_year ?? 2030 }},\n    \"scheme\": \"Visa\",\n    \"last4\": \"{{ num = j.source.number ?? '4242424242424242'; num | string.slice (num.size - 4) }}\",\n    \"bin\": \"{{ (j.source.number ?? '4242424242424242') | string.slice 0 6 }}\",\n    \"card_type\": \"CREDIT\"\n  },\n  \"reference\": {{ j.reference | to_json }},\n  \"processed_on\": \"{{ date.now | date.to_string '%FT%TZ' }}\",\n  \"_links\": {\n    \"self\": { \"href\": \"https://api.sandbox.checkout.com/payments/{{ id }}\" },\n    \"action\": { \"href\": \"https://api.sandbox.checkout.com/payments/{{ id }}/actions\" },\n    \"capture\": { \"href\": \"https://api.sandbox.checkout.com/payments/{{ id }}/captures\" },\n    \"void\": { \"href\": \"https://api.sandbox.checkout.com/payments/{{ id }}/voids\" }\n  }\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Invalid request",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; (j == null) || (j.source == null && j.payment_method == null) || (j.source != null && j.source.type == 'card' && ((j.source.number) == null || (j.source.number) == '')) || (j.amount != null && ((j.amount | object.typeof) != 'number' || j.amount < 0)) || (((j.currency) == null || (j.currency) == '')) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(((request.headers[\"authorization\"]) == null || (request.headers[\"authorization\"]) == '')) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 422,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if j == null\n    errs = errs | array.add ({ request_id: guid, error_type: 'request_invalid', error_codes: ['request_body_malformed'] })\n  end\n  if j.source == null && j.payment_method == null\n    errs = errs | array.add ({ request_id: guid, error_type: 'request_invalid', error_codes: ['source_required'] })\n  end\n  if j.source != null && j.source.type == 'card' && ((j.source.number) == null || (j.source.number) == '')\n    errs = errs | array.add ({ request_id: guid, error_type: 'request_invalid', error_codes: ['card_number_required'] })\n  end\n  if j.amount != null && ((j.amount | object.typeof) != 'number' || j.amount < 0)\n    errs = errs | array.add ({ request_id: guid, error_type: 'request_invalid', error_codes: ['amount_invalid'] })\n  end\n  if ((j.currency) == null || (j.currency) == '')\n    errs = errs | array.add ({ request_id: guid, error_type: 'request_invalid', error_codes: ['currency_required'] })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "text/plain",
+              "body": ""
+            }
+          }
+        ]
+      }
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/checkout-com/payments",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer sk_sbox_test"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"source\": {\n    \"type\": \"card\",\n    \"number\": \"4242424242424242\",\n    \"expiry_month\": 6,\n    \"expiry_year\": 2030,\n    \"cvv\": \"100\"\n  },\n  \"amount\": 6540,\n  \"currency\": \"GBP\",\n  \"reference\": \"ORD-5023-4E89\"\n}"
+    }
+  }
+]

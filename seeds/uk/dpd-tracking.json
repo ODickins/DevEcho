@@ -1,0 +1,144 @@
+[
+  {
+    "name": "DPD UK: parcel tracking",
+    "description": "A DPD UK parcel tracking mock. DPD UK doesn't publish a public tracking API reference, so this shape is our best guess from DPD's tracking pages and may differ from what your integration gets. No key needed. Parcel codes are 14 digits (optionally with a *postcode suffix); codes starting \"0000\" get 404. Others get a parcel out for delivery today with a repeatable driver and time window.",
+    "method": "GET",
+    "pathTemplate": "/parcels/{parcelCode}",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Parcel tracking",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !((regex.match request.route.parcelCode `^[0-9]{14}(\\*[0-9]{5})?$`).size == 0) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(((request.route[`parcelCode`] ?? '') | string.starts_with `0000`)) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "fake-data",
+            "enabled": true,
+            "settings": {
+              "locale": "en_GB",
+              "seed": "{{ request.route.parcelCode }}",
+              "saveAs": "fake",
+              "shape": "one",
+              "countMode": "fixed",
+              "count": 1,
+              "values": [
+                {
+                  "name": "driver",
+                  "kind": "person.firstName"
+                },
+                {
+                  "name": "r",
+                  "kind": "random.double"
+                }
+              ]
+            },
+            "name": "Make the data"
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ start = 9 + (vars.fake.r * 7 | math.floor) ~}}\n{\n  \"error\": null,\n  \"data\": {\n    \"parcelCode\": \"{{ request.route.parcelCode | string.split '*' | array.first }}\",\n    \"parcelStatus\": \"Out for delivery\",\n    \"parcelStatusType\": \"OUT_FOR_DELIVERY\",\n    \"estimatedDeliveryDate\": \"{{ date.now | date.to_string '%F' }}\",\n    \"deliveryWindow\": { \"from\": \"{{ start | math.format '00' }}:00\", \"to\": \"{{ start + 1 | math.format '00' }}:00\" },\n    \"driver\": { \"firstName\": {{ vars.fake.driver | to_json }} },\n    \"service\": \"DPD Next Day\",\n    \"events\": [\n      { \"date\": \"{{ date.now | date.to_string '%FT07:12:00' }}\", \"description\": \"We're on our way. Your driver is {{ vars.fake.driver }}.\", \"location\": \"Local depot\" },\n      { \"date\": \"{{ date.now | date.add_days (-1) | date.to_string '%FT22:41:00' }}\", \"description\": \"We've got it\", \"location\": \"Hinckley Hub\" },\n      { \"date\": \"{{ date.now | date.add_days (-1) | date.to_string '%FT16:05:00' }}\", \"description\": \"The sender has given us your parcel\", \"location\": \"Collection depot\" }\n    ]\n  }\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Parcel not found",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "route",
+            "key": "parcelCode",
+            "operator": "startsWith",
+            "value": "0000",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !((regex.match request.route.parcelCode `^[0-9]{14}(\\*[0-9]{5})?$`).size == 0) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 404,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"error\": { \"errorCode\": \"1002\", \"errorType\": \"NotFound\", \"errorMessage\": \"Parcel not found\", \"errorObj\": \"parcelCode\" }, \"data\": null }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"error\": { \"errorCode\": \"1001\", \"errorType\": \"Validation\", \"errorMessage\": \"Invalid parcel code\", \"errorObj\": \"parcelCode\" }, \"data\": null }"
+            }
+          }
+        ]
+      }
+    ],
+    "exampleRequest": {
+      "method": "GET",
+      "path": "/parcels/15501234567890",
+      "query": [],
+      "headers": [],
+      "body": null
+    }
+  }
+]

@@ -1,0 +1,117 @@
+[
+  {
+    "name": "Postmark: send a single email",
+    "description": "Mocks Postmark's single email API (https://postmarkapp.com/developer/api/email-api). Needs an X-Postmark-Server-Token header (any value). Checks From, To, Subject and TextBody or HtmlBody and answers 422 with Postmark's { ErrorCode, Message } body (error code 300, \"Invalid email request\" family). A good request gets 200 with a MessageID and the email lands in our Inbox. Attachments, Cc, Bcc and ReplyTo are passed on to the Inbox message.",
+    "method": "POST",
+    "pathTemplate": "/email",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Send a single email",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(((request.headers[\"x-postmark-server-token\"]) == null || (request.headers[\"x-postmark-server-token\"]) == '')) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "validate-request",
+            "enabled": true,
+            "settings": {
+              "mode": "jsonSchema",
+              "requiredHeaders": "",
+              "schema": "{\n  \"type\": \"object\",\n  \"required\": [\n    \"From\",\n    \"To\"\n  ],\n  \"properties\": {\n    \"From\": {\n      \"type\": \"string\",\n      \"minLength\": 3\n    },\n    \"To\": {\n      \"type\": \"string\",\n      \"minLength\": 3\n    },\n    \"Subject\": {\n      \"type\": \"string\"\n    }\n  },\n  \"anyOf\": [\n    {\n      \"required\": [\n        \"TextBody\"\n      ]\n    },\n    {\n      \"required\": [\n        \"HtmlBody\"\n      ]\n    },\n    {\n      \"required\": [\n        \"TemplateId\"\n      ]\n    },\n    {\n      \"required\": [\n        \"TemplateAlias\"\n      ]\n    }\n  ]\n}",
+              "onFailure": "stop",
+              "failureStatus": 422,
+              "failureBody": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if j == null\n    errs = errs | array.add ({ ErrorCode: 402, Message: \"Received invalid JSON input.\" })\n  end\n  if ((j.From) == null || (j.From) == '')\n    errs = errs | array.add ({ ErrorCode: 300, Message: \"Invalid 'From' address: ''.\" })\n  end\n  if ((j.To) == null || (j.To) == '')\n    errs = errs | array.add ({ ErrorCode: 300, Message: \"Zero recipients specified\" })\n  end\n  if ((j.TextBody) == null || (j.TextBody) == '') && ((j.HtmlBody) == null || (j.HtmlBody) == '')\n    errs = errs | array.add ({ ErrorCode: 300, Message: \"Provide either email TextBody or HtmlBody or both.\" })\n  end\n  if errs.size == 0 && validation != null\n    for e in validation.errors\n      errs = errs | array.add ({ ErrorCode: 300, Message: \"Invalid email request\" })\n    end\n  end\n~}}\n{{ errs[0] | to_json }}"
+            },
+            "name": "Check the body"
+          },
+          {
+            "type": "send-email",
+            "enabled": true,
+            "settings": {
+              "deliverTo": "inbox",
+              "from": "{{ request.json.From }}",
+              "to": "{{ request.json.To }}",
+              "cc": "{{ request.json.Cc }}",
+              "subject": "{{ request.json.Subject }}",
+              "bodyFormat": "html",
+              "body": "{{ if request.json.HtmlBody }}{{ request.json.HtmlBody }}{{ else }}<pre>{{ request.json.TextBody | string.replace '&' '&amp;' | string.replace '<' '&lt;' }}</pre>{{ end }}",
+              "saveAs": "email",
+              "onFailure": "continue",
+              "waitUntilSent": true,
+              "bcc": "{{ request.json.Bcc }}",
+              "replyTo": "{{ request.json.ReplyTo }}",
+              "attachments": "{{ request.json.Attachments | to_json }}"
+            },
+            "name": "Deliver to our Inbox"
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{\n  \"To\": {{ request.json.To | to_json }},\n  \"SubmittedAt\": \"{{ date.now | date.to_string '%FT%T' }}Z\",\n  \"MessageID\": \"{{ guid }}\",\n  \"ErrorCode\": 0,\n  \"Message\": \"OK\"\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{\n  \"ErrorCode\": 10,\n  \"Message\": \"No Account or Server API tokens were supplied in the HTTP headers. Please add a header for either X-Postmark-Server-Token or X-Postmark-Account-Token.\"\n}"
+            }
+          }
+        ]
+      }
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/email",
+      "query": [],
+      "headers": [
+        {
+          "name": "X-Postmark-Server-Token",
+          "value": "server-token"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"From\": \"app@example.test\",\n  \"To\": \"dev@example.test\",\n  \"Subject\": \"{{ fake.sentence }}\",\n  \"TextBody\": \"{{ fake.sentence }}\"\n}"
+    }
+  }
+]

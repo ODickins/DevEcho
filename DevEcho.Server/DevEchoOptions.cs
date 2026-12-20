@@ -86,6 +86,13 @@ public sealed class DevEchoOptions
     /// </summary>
     public string SeedMode { get; set; } = "add";
 
+    /// <summary>
+    /// Folder of ready-made flow templates (one flow per JSON file, grouped in folders), offered by "New from template"
+    /// on the Flows page. The image ships them in /app/seeds. Relative paths are resolved against the content root,
+    /// then the app's own folder.
+    /// </summary>
+    public string TemplatesPath { get; set; } = "seeds";
+
     public string NormalizedAdminPath => NormalizeAdminPath(AdminPath);
 
     public static string NormalizeAdminPath(string? path)
@@ -102,6 +109,19 @@ public sealed class DevEchoOptions
     public string ResolveDatabasePath(string contentRoot) => Path.GetFullPath(DatabasePath, contentRoot);
 
     public string ResolveUiPath(string contentRoot) => Path.GetFullPath(UiPath, contentRoot);
+
+    public string ResolveTemplatesPath(string contentRoot)
+    {
+        var path = Path.GetFullPath(TemplatesPath, contentRoot);
+        if (Directory.Exists(path) || Path.IsPathRooted(TemplatesPath))
+        {
+            return path;
+        }
+
+        // `dotnet run` and tests use the project folder as content root; the build copies seeds/ next to the app.
+        var beside = Path.GetFullPath(TemplatesPath, AppContext.BaseDirectory);
+        return Directory.Exists(beside) ? beside : path;
+    }
 
     public string ResolveFixturesPath(string contentRoot) => Path.GetFullPath(FixturesPath, contentRoot);
 }

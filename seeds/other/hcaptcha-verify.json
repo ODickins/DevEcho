@@ -1,0 +1,80 @@
+[
+  {
+    "name": "hCaptcha: verify a token",
+    "description": "Mocks hCaptcha's siteverify API (https://docs.hcaptcha.com/#verify-the-user-response-server-side). Takes form fields secret, response and optionally sitekey. Always answers 200: success false with error-codes missing-input-secret, missing-input-response, or invalid-input-response for the response \"fail\"; otherwise success true (hCaptcha's test response 10000000-aaaa-bbbb-cccc-000000000001 works too).",
+    "method": "POST",
+    "pathTemplate": "/siteverify",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Verify a token",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; !((((f.secret) == null || (f.secret) == '')) || (((f.response) == null || (f.response) == '')) || (f.response == 'fail')) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{\n  \"success\": true,\n  \"challenge_ts\": \"{{ date.now | date.to_string '%FT%T.000000Z' }}\",\n  \"hostname\": \"localhost\",\n  \"credit\": false\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if ((f.secret) == null || (f.secret) == '')\n    errs = errs | array.add ({ success: false, 'error-codes': ['missing-input-secret'] })\n  end\n  if ((f.response) == null || (f.response) == '')\n    errs = errs | array.add ({ success: false, 'error-codes': ['missing-input-response'] })\n  end\n  if f.response == 'fail'\n    errs = errs | array.add ({ success: false, 'error-codes': ['invalid-input-response'] })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      }
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/siteverify",
+      "query": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/x-www-form-urlencoded"
+        }
+      ],
+      "body": "secret=0x0000000000000000000000000000000000000000&response=10000000-aaaa-bbbb-cccc-000000000001"
+    }
+  }
+]

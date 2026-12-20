@@ -1,0 +1,80 @@
+[
+  {
+    "name": "Microsoft Entra ID: get user info",
+    "description": "Mocks Microsoft Graph's OpenID Connect UserInfo endpoint (https://learn.microsoft.com/entra/identity-platform/userinfo). Needs \"Authorization: Bearer <JWT>\" (the signature isn't checked), answering Graph's InvalidAuthenticationToken error otherwise, and the profile built from the token's sub, name and email claims.",
+    "method": "GET",
+    "pathTemplate": "/oidc/userinfo",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Get user info",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !((regex.match (request.headers.authorization ?? \"\") `^Bearer [A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*$`).size == 0) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ part = (request.headers.authorization | string.slice 7 | string.split \".\")[1] | string.replace \"-\" \"+\" | string.replace \"_\" \"/\"; part = part + (\"===\" | string.slice 0 ((4 - part.size % 4) % 4)); claims = part | string.base64_decode | parse_json\n    name = claims.name ?? \"Jane Doe\" ~}}\n{\n  \"sub\": {{ claims.sub | to_json }},\n  \"name\": {{ name | to_json }},\n  \"family_name\": {{ name | string.split \" \" | array.last | to_json }},\n  \"given_name\": {{ name | string.split \" \" | array.first | to_json }},\n  \"picture\": \"https://graph.microsoft.com/v1.0/me/photo/$value\",\n  \"email\": {{ claims.email ?? claims.preferred_username ?? claims.upn | to_json }}\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{\n  \"error\": {\n    \"code\": \"InvalidAuthenticationToken\",\n    \"message\": \"IDX14100: JWT is not well formed, there are no dots (.).\\nThe token needs to be in JWS or JWE Compact Serialization Format.\",\n    \"innerError\": {\n      \"date\": \"2026-01-01T00:00:00\",\n      \"request-id\": \"00000000-0000-0000-0000-000000000000\",\n      \"client-request-id\": \"00000000-0000-0000-0000-000000000000\"\n    }\n  }\n}"
+            }
+          }
+        ]
+      }
+    ],
+    "exampleRequest": {
+      "method": "GET",
+      "path": "/oidc/userinfo",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiAidXNlci0xMjMiLCAiZW1haWwiOiAiamFuZUBleGFtcGxlLnRlc3QiLCAibmFtZSI6ICJKYW5lIERvZSJ9.sig"
+        }
+      ],
+      "body": null
+    }
+  }
+]
