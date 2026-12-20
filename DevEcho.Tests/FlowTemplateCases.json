@@ -883,5 +883,495 @@
       "amount": 6540,
       "reference": "ORD-5023-4E89"
     }
+  },
+  {
+    "template": "push/fcm",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v1/projects/demo-app/messages:send",
+    "status": 200,
+    "contains": "projects/demo-app/messages/",
+    "headers": {
+      "Authorization": "Bearer ya29.test"
+    },
+    "json": {
+      "message": {
+        "token": "device-token-1",
+        "notification": {
+          "title": "Hi",
+          "body": "Hello"
+        },
+        "data": {
+          "orderId": "42"
+        }
+      }
+    }
+  },
+  {
+    "template": "push/fcm",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v1/projects/demo-app/messages:send",
+    "status": 400,
+    "contains": "Recipient of the message is not set.",
+    "headers": {
+      "Authorization": "Bearer ya29.test"
+    },
+    "json": {
+      "message": {
+        "notification": {
+          "title": "Hi",
+          "body": "Hello"
+        }
+      }
+    }
+  },
+  {
+    "template": "push/onesignal",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/notifications",
+    "status": 200,
+    "contains": "\"id\": \"",
+    "headers": {
+      "Authorization": "Key os_v2_app_test"
+    },
+    "json": {
+      "app_id": "5eb5a37e-b458-11e3-ac11-000c2940e62c",
+      "contents": {
+        "en": "Hello"
+      },
+      "include_aliases": {
+        "external_id": [
+          "user-1"
+        ]
+      },
+      "target_channel": "push"
+    }
+  },
+  {
+    "template": "push/onesignal",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/notifications",
+    "status": 400,
+    "contains": "You must include which players, segments, or tags",
+    "headers": {
+      "Authorization": "Key os_v2_app_test"
+    },
+    "json": {
+      "app_id": "5eb5a37e-b458-11e3-ac11-000c2940e62c",
+      "contents": {
+        "en": "Hello"
+      }
+    }
+  },
+  {
+    "template": "chat/slack-webhook",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/services/T00000000/B00000000/XXXXXXXXXXXXXXXXXXXXXXXX",
+    "status": 200,
+    "contains": "ok",
+    "headers": {},
+    "json": {
+      "text": "Deploy finished"
+    }
+  },
+  {
+    "template": "chat/slack-webhook",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/services/T00000000/B00000000/XXXXXXXXXXXXXXXXXXXXXXXX",
+    "status": 400,
+    "contains": "no_text",
+    "headers": {},
+    "json": {
+      "username": "bot"
+    }
+  },
+  {
+    "template": "chat/teams-webhook",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/workflows/0a1b2c3d4e5f/triggers/manual/paths/invoke?api-version=2016-06-01&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=test-signature",
+    "status": 202,
+    "contains": "",
+    "headers": {},
+    "json": {
+      "type": "message",
+      "attachments": [
+        {
+          "contentType": "application/vnd.microsoft.card.adaptive",
+          "contentUrl": null,
+          "content": {
+            "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+            "type": "AdaptiveCard",
+            "version": "1.4",
+            "body": [
+              {
+                "type": "TextBlock",
+                "text": "Deploy finished"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "template": "chat/teams-webhook",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/workflows/0a1b2c3d4e5f/triggers/manual/paths/invoke?api-version=2016-06-01",
+    "status": 401,
+    "contains": "DirectApiAuthorizationRequired",
+    "headers": {},
+    "json": {
+      "type": "message",
+      "attachments": [
+        {
+          "contentType": "application/vnd.microsoft.card.adaptive",
+          "contentUrl": null,
+          "content": {
+            "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+            "type": "AdaptiveCard",
+            "version": "1.4",
+            "body": [
+              {
+                "type": "TextBlock",
+                "text": "Deploy finished"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "template": "chat/discord-webhook",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/api/webhooks/1234567890/abcdefTOKEN?wait=true",
+    "status": 200,
+    "contains": "\"content\": \"Deploy finished\"",
+    "headers": {},
+    "json": {
+      "content": "Deploy finished"
+    }
+  },
+  {
+    "template": "chat/discord-webhook",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/api/webhooks/1234567890/abcdefTOKEN",
+    "status": 400,
+    "contains": "Cannot send an empty message",
+    "headers": {},
+    "json": {
+      "username": "bot"
+    }
+  },
+  {
+    "template": "identity/auth0/token",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/oauth/token",
+    "status": 200,
+    "contains": "\"token_type\": \"Bearer\"",
+    "headers": {},
+    "json": {
+      "grant_type": "client_credentials",
+      "client_id": "abc",
+      "client_secret": "secret",
+      "audience": "https://api.example.test"
+    }
+  },
+  {
+    "template": "identity/auth0/token",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/oauth/token",
+    "status": 403,
+    "contains": "Wrong email or password.",
+    "headers": {},
+    "form": {
+      "grant_type": "password",
+      "client_id": "abc",
+      "username": "jane@example.test",
+      "password": "wrong"
+    }
+  },
+  {
+    "template": "identity/auth0/userinfo",
+    "kind": "happy",
+    "method": "GET",
+    "path": "/userinfo",
+    "status": 200,
+    "contains": "\"sub\": \"user-123\"",
+    "headers": {
+      "Authorization": "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiAidXNlci0xMjMiLCAiZW1haWwiOiAiamFuZUBleGFtcGxlLnRlc3QiLCAibmFtZSI6ICJKYW5lIERvZSJ9.sig"
+    }
+  },
+  {
+    "template": "identity/auth0/userinfo",
+    "kind": "failure",
+    "method": "GET",
+    "path": "/userinfo",
+    "status": 401,
+    "contains": "",
+    "headers": {
+      "Authorization": "Bearer opaque-token"
+    }
+  },
+  {
+    "template": "identity/entra-id/token",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/contoso.onmicrosoft.com/oauth2/v2.0/token",
+    "status": 200,
+    "contains": "\"token_type\": \"Bearer\"",
+    "headers": {},
+    "form": {
+      "client_id": "00000000-0000-0000-0000-000000000001",
+      "client_secret": "s3cret",
+      "scope": "api://my-api/.default",
+      "grant_type": "client_credentials"
+    }
+  },
+  {
+    "template": "identity/entra-id/token",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/contoso.onmicrosoft.com/oauth2/v2.0/token",
+    "status": 400,
+    "contains": "AADSTS1002012",
+    "headers": {},
+    "form": {
+      "client_id": "00000000-0000-0000-0000-000000000001",
+      "client_secret": "s3cret",
+      "scope": "openid profile",
+      "grant_type": "client_credentials"
+    }
+  },
+  {
+    "template": "identity/entra-id/userinfo",
+    "kind": "happy",
+    "method": "GET",
+    "path": "/oidc/userinfo",
+    "status": 200,
+    "contains": "\"sub\": \"user-123\"",
+    "headers": {
+      "Authorization": "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiAidXNlci0xMjMiLCAiZW1haWwiOiAiamFuZUBleGFtcGxlLnRlc3QiLCAibmFtZSI6ICJKYW5lIERvZSJ9.sig"
+    }
+  },
+  {
+    "template": "identity/entra-id/userinfo",
+    "kind": "failure",
+    "method": "GET",
+    "path": "/oidc/userinfo",
+    "status": 401,
+    "contains": "",
+    "headers": {
+      "Authorization": "Bearer opaque-token"
+    }
+  },
+  {
+    "template": "identity/okta/token",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/oauth2/default/v1/token",
+    "status": 200,
+    "contains": "\"token_type\": \"Bearer\"",
+    "headers": {
+      "Authorization": "Basic MG9hMWNsaWVudDpzZWNyZXQ="
+    },
+    "form": {
+      "grant_type": "client_credentials",
+      "scope": "orders:read"
+    }
+  },
+  {
+    "template": "identity/okta/token",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/oauth2/default/v1/token",
+    "status": 400,
+    "contains": "invalid_scope",
+    "headers": {
+      "Authorization": "Basic MG9hMWNsaWVudDpzZWNyZXQ="
+    },
+    "form": {
+      "grant_type": "client_credentials"
+    }
+  },
+  {
+    "template": "identity/okta/userinfo",
+    "kind": "happy",
+    "method": "GET",
+    "path": "/oauth2/default/v1/userinfo",
+    "status": 200,
+    "contains": "\"sub\": \"user-123\"",
+    "headers": {
+      "Authorization": "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiAidXNlci0xMjMiLCAiZW1haWwiOiAiamFuZUBleGFtcGxlLnRlc3QiLCAibmFtZSI6ICJKYW5lIERvZSJ9.sig"
+    }
+  },
+  {
+    "template": "identity/okta/userinfo",
+    "kind": "failure",
+    "method": "GET",
+    "path": "/oauth2/default/v1/userinfo",
+    "status": 401,
+    "contains": "",
+    "headers": {
+      "Authorization": "Bearer opaque-token"
+    }
+  },
+  {
+    "template": "ai/openai-chat-completions",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "status": 200,
+    "contains": "You said: Hello there",
+    "headers": {
+      "Authorization": "Bearer sk-test-1234567890"
+    },
+    "json": {
+      "model": "gpt-4.1-mini",
+      "messages": [
+        {
+          "role": "system",
+          "content": "Be brief."
+        },
+        {
+          "role": "user",
+          "content": "Hello there"
+        }
+      ]
+    }
+  },
+  {
+    "template": "ai/openai-chat-completions",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "status": 400,
+    "contains": "Missing required parameter: 'messages'.",
+    "headers": {
+      "Authorization": "Bearer sk-test-1234567890"
+    },
+    "json": {
+      "model": "gpt-4.1-mini"
+    }
+  },
+  {
+    "template": "ai/openai-embeddings",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v1/embeddings",
+    "status": 200,
+    "contains": "\"object\": \"embedding\"",
+    "headers": {
+      "Authorization": "Bearer sk-test-1234567890"
+    },
+    "json": {
+      "model": "text-embedding-3-small",
+      "input": [
+        "hello",
+        "world"
+      ],
+      "dimensions": 8
+    }
+  },
+  {
+    "template": "ai/openai-embeddings",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v1/embeddings",
+    "status": 400,
+    "contains": "Missing required parameter: 'input'.",
+    "headers": {
+      "Authorization": "Bearer sk-test-1234567890"
+    },
+    "json": {
+      "model": "text-embedding-3-small"
+    }
+  },
+  {
+    "template": "ai/anthropic-messages",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v1/messages",
+    "status": 200,
+    "contains": "You said: Hello, Claude",
+    "headers": {
+      "x-api-key": "sk-ant-test",
+      "anthropic-version": "2023-06-01"
+    },
+    "json": {
+      "model": "claude-opus-5-5",
+      "max_tokens": 1024,
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hello, Claude"
+        }
+      ]
+    }
+  },
+  {
+    "template": "ai/anthropic-messages",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v1/messages",
+    "status": 400,
+    "contains": "max_tokens: Field required",
+    "headers": {
+      "x-api-key": "sk-ant-test",
+      "anthropic-version": "2023-06-01"
+    },
+    "json": {
+      "model": "claude-opus-5-5",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hello, Claude"
+        }
+      ]
+    }
+  },
+  {
+    "template": "ai/azure-openai-chat-completions",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/openai/deployments/gpt-4o/chat/completions?api-version=2024-10-21",
+    "status": 200,
+    "contains": "content_filter_results",
+    "headers": {
+      "api-key": "0123456789abcdef"
+    },
+    "json": {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hello"
+        }
+      ]
+    }
+  },
+  {
+    "template": "ai/azure-openai-chat-completions",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/openai/deployments/gpt-4o/chat/completions?api-version=2024-10-21",
+    "status": 400,
+    "contains": "empty array",
+    "headers": {
+      "api-key": "0123456789abcdef"
+    },
+    "json": {
+      "messages": []
+    }
   }
 ]

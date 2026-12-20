@@ -1,0 +1,105 @@
+[
+  {
+    "name": "OpenAI: embeddings",
+    "description": "Mocks OpenAI's Embeddings API (https://platform.openai.com/docs/api-reference/embeddings/create). Needs \"Authorization: Bearer sk-...\". Takes model and input (a string or a list of strings) and the optional dimensions, answering OpenAI's error body when they're missing. Each input gets a vector of random numbers between -0.1 and 0.1 with 1536 values (3072 for text-embedding-3-large, or the dimensions you ask for).",
+    "method": "POST",
+    "pathTemplate": "/v1/embeddings",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Missing API key",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(request.headers[\"authorization\"] | string.starts_with \"Bearer \") }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"error\": { \"message\": \"You didn't provide an API key. You need to provide your API key in an Authorization header using Bearer auth (i.e. Authorization: Bearer YOUR_KEY).\", \"type\": \"invalid_request_error\", \"param\": null, \"code\": null } }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Invalid request",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; (j == null || ((j.model) == null || (j.model) == '')) || (j.input == null) || (j.input == '' || ((j.input | object.typeof) == 'array' && j.input.size == 0)) || (j.dimensions != null && ((j.dimensions | object.typeof) != 'number' || j.dimensions < 1 || j.dimensions > 3072)) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if j == null || ((j.model) == null || (j.model) == '')\n    errs = errs | array.add ({ error: { message: \"you must provide a model parameter\", type: 'invalid_request_error', param: null, code: null } })\n  end\n  if j.input == null\n    errs = errs | array.add ({ error: { message: \"Missing required parameter: 'input'.\", type: 'invalid_request_error', param: 'input', code: 'missing_required_parameter' } })\n  end\n  if j.input == '' || ((j.input | object.typeof) == 'array' && j.input.size == 0)\n    errs = errs | array.add ({ error: { message: \"'$.input' is invalid. Please check the API reference: https://platform.openai.com/docs/api-reference.\", type: 'invalid_request_error', param: null, code: null } })\n  end\n  if j.dimensions != null && ((j.dimensions | object.typeof) != 'number' || j.dimensions < 1 || j.dimensions > 3072)\n    errs = errs | array.add ({ error: { message: \"Invalid value for 'dimensions' = \" + j.dimensions + \". Must be between 1 and 3072.\", type: 'invalid_request_error', param: null, code: null } })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": [
+                {
+                  "name": "openai-processing-ms",
+                  "value": "{{ fake.between 20 90 }}"
+                }
+              ]
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ j = request.json\n    inputs = (j.input | object.typeof) == \"array\" ? j.input : [j.input]\n    size = j.dimensions ?? ((j.model | string.contains \"large\") ? 3072 : 1536)\n    tokens = 0 ~}}\n{\n  \"object\": \"list\",\n  \"data\": [\n    {{~ for text in inputs\n         tokens = tokens + (((text | to_json).size) / 4 | math.floor) + 1 ~}}\n    {\n      \"object\": \"embedding\",\n      \"index\": {{ for.index }},\n      \"embedding\": [{{ for n in 1..(size | object.format \"0\" | string.to_int) }}{{ if !for.first }},{{ end }}{{ ((fake.between 0 200000) - 100000) / 1000000.0 }}{{ end }}]\n    }{{ if !for.last }},{{ end }}\n    {{~ end ~}}\n  ],\n  \"model\": {{ j.model | to_json }},\n  \"usage\": { \"prompt_tokens\": {{ tokens }}, \"total_tokens\": {{ tokens }} }\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

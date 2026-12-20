@@ -1,0 +1,145 @@
+[
+  {
+    "name": "Azure OpenAI: chat completions",
+    "description": "Mocks Azure OpenAI's chat completions API (https://learn.microsoft.com/azure/ai-foundry/openai/reference#chat-completions). C#: new AzureOpenAIClient(new Uri(\"http://<devecho>\"), new ApiKeyCredential(key)). Needs an api-key header (or a Bearer token) and the api-version query value. Checks messages like OpenAI does and adds Azure's content filter results to the reply. The model is the deployment name from the path.",
+    "method": "POST",
+    "pathTemplate": "/openai/deployments/{deployment}/chat/completions",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Missing key",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ ((request.headers[\"api-key\"]) == null || (request.headers[\"api-key\"]) == '') && !(request.headers.authorization | string.starts_with 'Bearer ') }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"error\": { \"code\": \"401\", \"message\": \"Access denied due to invalid subscription key or wrong API endpoint. Make sure to provide a valid key for an active subscription and use a correct regional API endpoint for your resource.\" } }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Missing api-version",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "query",
+            "key": "api-version",
+            "operator": "notExists",
+            "value": null,
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 404,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"error\": { \"code\": \"404\", \"message\": \"Resource not found\" } }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Invalid request",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; bad_role = null; for m in (j.messages ?? []); if !(['system','assistant','user','function','tool','developer'] | array.contains m.role); bad_role = m.role ?? 'null'; end; end; (j == null) || (j.messages == null) || (j.messages.size == 0) || (bad_role != null) || (j.temperature != null && (j.temperature < 0 || j.temperature > 2)) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  bad_role = null; for m in (j.messages ?? []); if !(['system','assistant','user','function','tool','developer'] | array.contains m.role); bad_role = m.role ?? 'null'; end; end\n  if j == null\n    errs = errs | array.add ({ error: { message: \"We could not parse the JSON body of your request. (HINT: This likely means you aren't using your HTTP library correctly. The OpenAI API expects a JSON payload, but what was sent was not valid JSON. If you have trouble figuring out how to fix this, please contact us through our help center at help.openai.com.)\", type: 'invalid_request_error', param: null, code: null } })\n  end\n  if j.messages == null\n    errs = errs | array.add ({ error: { message: \"Missing required parameter: 'messages'.\", type: 'invalid_request_error', param: 'messages', code: 'missing_required_parameter' } })\n  end\n  if j.messages.size == 0\n    errs = errs | array.add ({ error: { message: \"Invalid 'messages': empty array. Expected an array with minimum length 1, but got an empty array instead.\", type: 'invalid_request_error', param: 'messages', code: 'empty_array' } })\n  end\n  if bad_role != null\n    errs = errs | array.add ({ error: { message: \"Invalid value: '\" + bad_role + \"'. Supported values are: 'system', 'assistant', 'user', 'function', 'tool', and 'developer'.\", type: 'invalid_request_error', param: 'messages[0].role', code: 'invalid_value' } })\n  end\n  if j.temperature != null && (j.temperature < 0 || j.temperature > 2)\n    errs = errs | array.add ({ error: { message: \"Invalid 'temperature': decimal above maximum value. Expected a value <= 2, but got \" + j.temperature + \" instead.\", type: 'invalid_request_error', param: 'temperature', code: 'decimal_above_max_value' } })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": [
+                {
+                  "name": "apim-request-id",
+                  "value": "{{ guid }}"
+                },
+                {
+                  "name": "x-ms-region",
+                  "value": "UK South"
+                },
+                {
+                  "name": "x-ms-deployment-name",
+                  "value": "{{ request.route.deployment }}"
+                }
+              ]
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ last = (request.json.messages | array.last).content; if (last | object.typeof) == 'array'; last = (last | array.first).text; end; reply = 'This is a mock reply. You said: ' + (last ?? '')\n    prompt_tokens = ((request.json.messages | to_json).size / 4 | math.floor) + 1; completion_tokens = (reply.size / 4 | math.floor) + 1 ~}}\n{\n  \"id\": \"chatcmpl-{{ guid | string.replace '-' '' | string.slice 0 29 }}\",\n  \"object\": \"chat.completion\",\n  \"created\": {{ date.now | date.to_string '%s' }},\n  \"model\": {{ request.route.deployment | to_json }},\n  \"prompt_filter_results\": [\n    {\n      \"prompt_index\": 0,\n      \"content_filter_results\": {\n        \"hate\": { \"filtered\": false, \"severity\": \"safe\" },\n        \"jailbreak\": { \"filtered\": false, \"detected\": false },\n        \"self_harm\": { \"filtered\": false, \"severity\": \"safe\" },\n        \"sexual\": { \"filtered\": false, \"severity\": \"safe\" },\n        \"violence\": { \"filtered\": false, \"severity\": \"safe\" }\n      }\n    }\n  ],\n  \"choices\": [\n    {\n      \"index\": 0,\n      \"message\": {\n        \"role\": \"assistant\",\n        \"content\": {{ reply | to_json }},\n        \"refusal\": null,\n        \"annotations\": []\n      },\n      \"logprobs\": null,\n      \"finish_reason\": \"stop\",\n      \"content_filter_results\": {\n        \"hate\": { \"filtered\": false, \"severity\": \"safe\" },\n        \"self_harm\": { \"filtered\": false, \"severity\": \"safe\" },\n        \"sexual\": { \"filtered\": false, \"severity\": \"safe\" },\n        \"violence\": { \"filtered\": false, \"severity\": \"safe\" }\n      }\n    }\n  ],\n  \"usage\": {\n    \"prompt_tokens\": {{ prompt_tokens }},\n    \"completion_tokens\": {{ completion_tokens }},\n    \"total_tokens\": {{ prompt_tokens + completion_tokens }},\n    \"prompt_tokens_details\": { \"cached_tokens\": 0, \"audio_tokens\": 0 },\n    \"completion_tokens_details\": { \"reasoning_tokens\": 0, \"audio_tokens\": 0, \"accepted_prediction_tokens\": 0, \"rejected_prediction_tokens\": 0 }\n  },\n  \"service_tier\": \"default\",\n  \"system_fingerprint\": \"fp_mock0000\"\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

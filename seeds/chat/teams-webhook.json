@@ -1,0 +1,101 @@
+[
+  {
+    "name": "Microsoft Teams: Workflows webhook",
+    "description": "Mocks the Teams \"Post to a channel when a webhook request is received\" Workflows (Power Automate) trigger (https://support.microsoft.com/office/create-incoming-webhooks-with-workflows-for-microsoft-teams-8ae491c7-0394-4861-ba59-055e33f75498), which replaced Office 365 connector webhooks. Swap the host in the workflow URL for DevEcho and keep the query (api-version, sp, sv, sig). Needs the sig query value. Checks the body is a message with an Adaptive Card attachment and answers 202 with no body, like the trigger.",
+    "method": "POST",
+    "pathTemplate": "/workflows/{workflowId}/triggers/manual/paths/invoke",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Missing signature",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "query",
+            "key": "sig",
+            "operator": "notExists",
+            "value": null,
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"error\": { \"code\": \"DirectApiAuthorizationRequired\", \"message\": \"The request must be authenticated only by Shared Access scheme.\" } }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Not an Adaptive Card message",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ request.json == null || request.json.type != 'message' || ((request.json.attachments) == null || (request.json.attachments).size == 0) || request.json.attachments[0].contentType != 'application/vnd.microsoft.card.adaptive' }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{\n  \"error\": {\n    \"code\": \"InvalidRequestContent\",\n    \"message\": \"The request content was invalid: send a JSON body with type \\\"message\\\" and an attachment whose contentType is \\\"application/vnd.microsoft.card.adaptive\\\".\"\n  }\n}"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 202,
+              "headers": [
+                {
+                  "name": "x-ms-workflow-run-id",
+                  "value": "08584{{ fake.between 100000000 999999999 }}{{ fake.between 10000000 99999999 }}CU00"
+                },
+                {
+                  "name": "x-ms-request-id",
+                  "value": "{{ guid }}"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+]
