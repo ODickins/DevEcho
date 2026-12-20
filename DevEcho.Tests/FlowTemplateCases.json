@@ -269,5 +269,619 @@
       ],
       "textContent": "Hello"
     }
+  },
+  {
+    "template": "sms/twilio",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/2010-04-01/Accounts/ACtest00000000000000000000000000/Messages.json",
+    "status": 201,
+    "contains": "\"status\": \"queued\"",
+    "headers": {
+      "Authorization": "Basic QUN0ZXN0MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA6dG9rZW4="
+    },
+    "form": {
+      "To": "+447700900123",
+      "From": "+15005550006",
+      "Body": "Your code is 123456"
+    }
+  },
+  {
+    "template": "sms/twilio",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/2010-04-01/Accounts/ACtest00000000000000000000000000/Messages.json",
+    "status": 400,
+    "contains": "\"code\":21604",
+    "headers": {
+      "Authorization": "Basic QUN0ZXN0MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA6dG9rZW4="
+    },
+    "form": {
+      "From": "+15005550006",
+      "Body": "Your code is 123456"
+    }
+  },
+  {
+    "template": "sms/vonage",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/sms/json",
+    "status": 200,
+    "contains": "\"status\": \"0\"",
+    "headers": {},
+    "form": {
+      "api_key": "abcd1234",
+      "api_secret": "secret",
+      "from": "Acme",
+      "to": "447700900123",
+      "text": "Hello"
+    }
+  },
+  {
+    "template": "sms/vonage",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/sms/json",
+    "status": 200,
+    "contains": "Missing to param",
+    "headers": {},
+    "json": {
+      "api_key": "abcd1234",
+      "api_secret": "secret",
+      "from": "Acme",
+      "text": "Hello"
+    }
+  },
+  {
+    "template": "sms/aws-sns",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/aws/sns",
+    "status": 200,
+    "contains": "<MessageId>",
+    "headers": {
+      "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261220/eu-west-2/sns/aws4_request, SignedHeaders=host, Signature=abc"
+    },
+    "form": {
+      "Action": "Publish",
+      "Version": "2010-03-31",
+      "PhoneNumber": "+447700900123",
+      "Message": "Hello"
+    }
+  },
+  {
+    "template": "sms/aws-sns",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/aws/sns",
+    "status": 400,
+    "contains": "is not valid to publish to",
+    "headers": {
+      "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261220/eu-west-2/sns/aws4_request, SignedHeaders=host, Signature=abc"
+    },
+    "form": {
+      "Action": "Publish",
+      "Version": "2010-03-31",
+      "PhoneNumber": "07700",
+      "Message": "Hello"
+    }
+  },
+  {
+    "template": "sms/bird",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v1/sms/messages",
+    "status": 202,
+    "contains": "\"status\": \"accepted\"",
+    "headers": {
+      "Authorization": "Bearer bk_eu1_test"
+    },
+    "json": {
+      "from": "+447700900001",
+      "to": "+447700900123",
+      "text": "Your code is 123456"
+    }
+  },
+  {
+    "template": "sms/bird",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v1/sms/messages",
+    "status": 422,
+    "contains": "missing properties 'text'",
+    "headers": {
+      "Authorization": "Bearer bk_eu1_test"
+    },
+    "json": {
+      "from": "+447700900001",
+      "to": "+447700900123"
+    }
+  },
+  {
+    "template": "sms/plivo",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v1/Account/MAXXXXXXXXXXXXXXXXXX/Message/",
+    "status": 202,
+    "contains": "message(s) queued",
+    "headers": {
+      "Authorization": "Basic TUFYWFhYWFhYWFhYWFhYWFhYWFg6dG9rZW4="
+    },
+    "json": {
+      "src": "+447700900001",
+      "dst": "+447700900123<+447700900124",
+      "text": "Hello"
+    }
+  },
+  {
+    "template": "sms/plivo",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v1/Account/MAXXXXXXXXXXXXXXXXXX/Message/",
+    "status": 400,
+    "contains": "Missing mandatory parameter: dst",
+    "headers": {
+      "Authorization": "Basic TUFYWFhYWFhYWFhYWFhYWFhYWFg6dG9rZW4="
+    },
+    "json": {
+      "src": "+447700900001",
+      "text": "Hello"
+    }
+  },
+  {
+    "template": "payments/stripe/create-payment-intent",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v1/payment_intents",
+    "status": 200,
+    "contains": "\"status\": \"succeeded\"",
+    "headers": {
+      "Authorization": "Bearer sk_test_51Mock00000000000000000000"
+    },
+    "form": {
+      "amount": "2000",
+      "currency": "gbp",
+      "payment_method": "pm_card_visa",
+      "confirm": "true",
+      "metadata[order_id]": "6735"
+    }
+  },
+  {
+    "template": "payments/stripe/create-payment-intent",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v1/payment_intents",
+    "status": 400,
+    "contains": "Missing required param: amount.",
+    "headers": {
+      "Authorization": "Bearer sk_test_51Mock00000000000000000000"
+    },
+    "form": {
+      "currency": "gbp"
+    }
+  },
+  {
+    "template": "payments/stripe/retrieve-payment-intent",
+    "kind": "happy",
+    "method": "GET",
+    "path": "/v1/payment_intents/{captured}",
+    "status": 200,
+    "contains": "\"status\":\"requires_confirmation\"",
+    "headers": {
+      "Authorization": "Bearer sk_test_51Mock00000000000000000000"
+    },
+    "before": {
+      "method": "POST",
+      "path": "/v1/payment_intents",
+      "headers": {
+        "Authorization": "Bearer sk_test_51Mock00000000000000000000"
+      },
+      "form": {
+        "amount": "2000",
+        "currency": "gbp",
+        "payment_method": "pm_card_visa"
+      },
+      "capture": "id"
+    }
+  },
+  {
+    "template": "payments/stripe/retrieve-payment-intent",
+    "kind": "failure",
+    "method": "GET",
+    "path": "/v1/payment_intents/pi_3Nope",
+    "status": 401,
+    "contains": "You did not provide an API key",
+    "headers": {}
+  },
+  {
+    "template": "payments/stripe/confirm-payment-intent",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v1/payment_intents/{captured}/confirm",
+    "status": 200,
+    "contains": "\"status\":\"succeeded\"",
+    "headers": {
+      "Authorization": "Bearer sk_test_51Mock00000000000000000000"
+    },
+    "before": {
+      "method": "POST",
+      "path": "/v1/payment_intents",
+      "headers": {
+        "Authorization": "Bearer sk_test_51Mock00000000000000000000"
+      },
+      "form": {
+        "amount": "2000",
+        "currency": "gbp",
+        "payment_method": "pm_card_visa"
+      },
+      "capture": "id"
+    },
+    "form": {}
+  },
+  {
+    "template": "payments/stripe/confirm-payment-intent",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v1/payment_intents/pi_x/confirm",
+    "status": 401,
+    "contains": "Invalid API Key provided",
+    "headers": {
+      "Authorization": "Bearer pk_test_123456789"
+    },
+    "form": {}
+  },
+  {
+    "template": "payments/paypal/oauth-token",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v1/oauth2/token",
+    "status": 200,
+    "contains": "\"token_type\": \"Bearer\"",
+    "headers": {
+      "Authorization": "Basic Y2xpZW50LWlkOmNsaWVudC1zZWNyZXQ="
+    },
+    "form": {
+      "grant_type": "client_credentials"
+    }
+  },
+  {
+    "template": "payments/paypal/oauth-token",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v1/oauth2/token",
+    "status": 400,
+    "contains": "Grant Type is NULL",
+    "headers": {
+      "Authorization": "Basic Y2xpZW50LWlkOmNsaWVudC1zZWNyZXQ="
+    },
+    "form": {}
+  },
+  {
+    "template": "payments/paypal/create-order",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v2/checkout/orders",
+    "status": 201,
+    "contains": "\"status\": \"CREATED\"",
+    "headers": {
+      "Authorization": "Bearer A21AAtest"
+    },
+    "json": {
+      "intent": "CAPTURE",
+      "purchase_units": [
+        {
+          "amount": {
+            "currency_code": "GBP",
+            "value": "10.00"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "template": "payments/paypal/create-order",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v2/checkout/orders",
+    "status": 400,
+    "contains": "MISSING_REQUIRED_PARAMETER",
+    "headers": {
+      "Authorization": "Bearer A21AAtest"
+    },
+    "json": {
+      "purchase_units": [
+        {
+          "amount": {
+            "currency_code": "GBP",
+            "value": "10.00"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "template": "payments/paypal/capture-order",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v2/checkout/orders/{captured}/capture",
+    "status": 201,
+    "contains": "\"status\": \"COMPLETED\"",
+    "headers": {
+      "Authorization": "Bearer A21AAtest"
+    },
+    "before": {
+      "method": "POST",
+      "path": "/v2/checkout/orders",
+      "headers": {
+        "Authorization": "Bearer A21AAtest"
+      },
+      "json": {
+        "intent": "CAPTURE",
+        "purchase_units": [
+          {
+            "amount": {
+              "currency_code": "GBP",
+              "value": "10.00"
+            }
+          }
+        ]
+      },
+      "capture": "id"
+    },
+    "json": {}
+  },
+  {
+    "template": "payments/paypal/capture-order",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v2/checkout/orders/NOPE123/capture",
+    "status": 404,
+    "contains": "RESOURCE_NOT_FOUND",
+    "headers": {
+      "Authorization": "Bearer A21AAtest"
+    },
+    "json": {}
+  },
+  {
+    "template": "payments/adyen/payments",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v71/payments",
+    "status": 200,
+    "contains": "\"resultCode\": \"Authorised\"",
+    "headers": {
+      "X-API-Key": "AQE-test"
+    },
+    "json": {
+      "amount": {
+        "currency": "EUR",
+        "value": 1000
+      },
+      "reference": "order-1",
+      "paymentMethod": {
+        "type": "scheme",
+        "number": "4111111111111111",
+        "expiryMonth": "03",
+        "expiryYear": "2030",
+        "cvc": "737",
+        "holderName": "J Smith"
+      },
+      "merchantAccount": "AcmeECOM",
+      "returnUrl": "https://example.test/return"
+    }
+  },
+  {
+    "template": "payments/adyen/payments",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v71/payments",
+    "status": 422,
+    "contains": "Required field 'reference' is not provided.",
+    "headers": {
+      "X-API-Key": "AQE-test"
+    },
+    "json": {
+      "amount": {
+        "currency": "EUR",
+        "value": 1000
+      },
+      "paymentMethod": {
+        "type": "scheme",
+        "number": "4111111111111111",
+        "expiryMonth": "03",
+        "expiryYear": "2030",
+        "cvc": "737",
+        "holderName": "J Smith"
+      },
+      "merchantAccount": "AcmeECOM",
+      "returnUrl": "https://example.test/return"
+    }
+  },
+  {
+    "template": "payments/gocardless/create-payment",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/payments",
+    "status": 201,
+    "contains": "\"status\": \"pending_submission\"",
+    "headers": {
+      "Authorization": "Bearer sandbox_test",
+      "GoCardless-Version": "2015-07-06"
+    },
+    "json": {
+      "payments": {
+        "amount": 1500,
+        "currency": "GBP",
+        "links": {
+          "mandate": "MD000TEST"
+        }
+      }
+    }
+  },
+  {
+    "template": "payments/gocardless/create-payment",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/payments",
+    "status": 422,
+    "contains": "\"field\":\"links/mandate\"",
+    "headers": {
+      "Authorization": "Bearer sandbox_test",
+      "GoCardless-Version": "2015-07-06"
+    },
+    "json": {
+      "payments": {
+        "amount": 1500,
+        "currency": "GBP"
+      }
+    }
+  },
+  {
+    "template": "payments/square/create-payment",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v2/payments",
+    "status": 200,
+    "contains": "\"status\": \"COMPLETED\"",
+    "headers": {
+      "Authorization": "Bearer EAAAEtest",
+      "Square-Version": "2025-10-16"
+    },
+    "json": {
+      "source_id": "cnon:card-nonce-ok",
+      "idempotency_key": "4935a656-a929-4792-b97c-8848be85c27c",
+      "amount_money": {
+        "amount": 1000,
+        "currency": "GBP"
+      }
+    }
+  },
+  {
+    "template": "payments/square/create-payment",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v2/payments",
+    "status": 400,
+    "contains": "\"field\":\"idempotency_key\"",
+    "headers": {
+      "Authorization": "Bearer EAAAEtest",
+      "Square-Version": "2025-10-16"
+    },
+    "json": {
+      "source_id": "cnon:card-nonce-ok",
+      "amount_money": {
+        "amount": 1000,
+        "currency": "GBP"
+      }
+    }
+  },
+  {
+    "template": "payments/klarna/create-session",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/payments/v1/sessions",
+    "status": 200,
+    "contains": "\"session_id\"",
+    "headers": {
+      "Authorization": "Basic UEtfdGVzdDpzZWNyZXQ="
+    },
+    "json": {
+      "purchase_country": "GB",
+      "purchase_currency": "GBP",
+      "locale": "en-GB",
+      "order_amount": 2500,
+      "order_tax_amount": 0,
+      "order_lines": [
+        {
+          "name": "T-shirt",
+          "quantity": 1,
+          "unit_price": 1500,
+          "total_amount": 1500
+        },
+        {
+          "name": "Socks",
+          "quantity": 2,
+          "unit_price": 500,
+          "total_amount": 1000
+        }
+      ]
+    }
+  },
+  {
+    "template": "payments/klarna/create-session",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/payments/v1/sessions",
+    "status": 400,
+    "contains": "Bad value: order_amount",
+    "headers": {
+      "Authorization": "Basic UEtfdGVzdDpzZWNyZXQ="
+    },
+    "json": {
+      "purchase_country": "GB",
+      "purchase_currency": "GBP",
+      "locale": "en-GB",
+      "order_amount": 9999,
+      "order_tax_amount": 0,
+      "order_lines": [
+        {
+          "name": "T-shirt",
+          "quantity": 1,
+          "unit_price": 1500,
+          "total_amount": 1500
+        },
+        {
+          "name": "Socks",
+          "quantity": 2,
+          "unit_price": 500,
+          "total_amount": 1000
+        }
+      ]
+    }
+  },
+  {
+    "template": "payments/checkout-com/request-payment",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/checkout-com/payments",
+    "status": 201,
+    "contains": "\"status\": \"Authorized\"",
+    "headers": {
+      "Authorization": "Bearer sk_sbox_test"
+    },
+    "json": {
+      "source": {
+        "type": "card",
+        "number": "4242424242424242",
+        "expiry_month": 6,
+        "expiry_year": 2030,
+        "cvv": "100"
+      },
+      "amount": 6540,
+      "currency": "GBP",
+      "reference": "ORD-5023-4E89"
+    }
+  },
+  {
+    "template": "payments/checkout-com/request-payment",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/checkout-com/payments",
+    "status": 422,
+    "contains": "currency_required",
+    "headers": {
+      "Authorization": "Bearer sk_sbox_test"
+    },
+    "json": {
+      "source": {
+        "type": "card",
+        "number": "4242424242424242",
+        "expiry_month": 6,
+        "expiry_year": 2030,
+        "cvv": "100"
+      },
+      "amount": 6540,
+      "reference": "ORD-5023-4E89"
+    }
   }
 ]

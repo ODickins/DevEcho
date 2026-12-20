@@ -1,0 +1,224 @@
+[
+  {
+    "name": "Stripe: confirm a PaymentIntent",
+    "description": "Mocks Stripe's confirm PaymentIntent API (https://docs.stripe.com/api/payment_intents/confirm) for intents made by the \"Stripe: create a PaymentIntent\" template. Needs a payment_method on the intent or in the form; pm_card_chargeDeclined declines with 402. A confirmed intent moves to succeeded (or requires_capture with manual capture) and is saved again. Confirming twice answers 400 payment_intent_unexpected_state.",
+    "method": "POST",
+    "pathTemplate": "/v1/payment_intents/{id}/confirm",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Missing API key",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ ((request.headers[\"authorization\"]) == null || (request.headers[\"authorization\"]) == '') }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": [
+                {
+                  "name": "Request-Id",
+                  "value": "req_{{ guid | string.replace '-' '' | string.slice 0 14 }}"
+                }
+              ]
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{\n  \"error\": {\n    \"message\": \"You did not provide an API key. You need to provide your API key in the Authorization header, using Bearer auth (e.g. 'Authorization: Bearer YOUR_SECRET_KEY'). See https://stripe.com/docs/api#authentication for details, or we can help at https://support.stripe.com/.\",\n    \"type\": \"invalid_request_error\"\n  }\n}"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Invalid API key",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(request.headers.authorization | string.starts_with \"Bearer sk_\") && !(request.headers.authorization | string.starts_with \"Bearer rk_\") }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": [
+                {
+                  "name": "Request-Id",
+                  "value": "req_{{ guid | string.replace '-' '' | string.slice 0 14 }}"
+                }
+              ]
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ key = request.headers.authorization | string.slice 7 ~}}\n{\n  \"error\": {\n    \"message\": \"Invalid API Key provided: {{ key | string.slice 0 8 }}****{{ key | string.slice (key.size - 4) }}\",\n    \"type\": \"invalid_request_error\"\n  }\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "No such payment intent",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ store.stripe_payment_intents[request.route.id] == null }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 404,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{\n  \"error\": {\n    \"code\": \"resource_missing\",\n    \"doc_url\": \"https://stripe.com/docs/error-codes/resource-missing\",\n    \"message\": \"No such payment_intent: '{{ request.route.id }}'\",\n    \"param\": \"intent\",\n    \"request_log_url\": \"https://dashboard.stripe.com/test/logs/req_{{ guid | string.replace '-' '' | string.slice 0 14 }}\",\n    \"type\": \"invalid_request_error\"\n  }\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Can't be confirmed",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; (store.stripe_payment_intents[request.route.id].json.status == \"succeeded\" || store.stripe_payment_intents[request.route.id].json.status == \"requires_capture\") || (f.payment_method == null && store.stripe_payment_intents[request.route.id].json.payment_method == null) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if store.stripe_payment_intents[request.route.id].json.status == \"succeeded\" || store.stripe_payment_intents[request.route.id].json.status == \"requires_capture\"\n    errs = errs | array.add ({ error: { code: \"payment_intent_unexpected_state\", doc_url: 'https://stripe.com/docs/error-codes/payment-intent-unexpected-state', message: \"You cannot confirm this PaymentIntent because it has a status of \" + store.stripe_payment_intents[request.route.id].json.status + \". Only a PaymentIntent with one of the following statuses may be confirmed: requires_confirmation, requires_action, requires_payment_method.\", param: \"\", request_log_url: 'https://dashboard.stripe.com/test/logs/req_' + (guid | string.replace '-' '' | string.slice 0 14), type: 'invalid_request_error' } })\n  end\n  if f.payment_method == null && store.stripe_payment_intents[request.route.id].json.payment_method == null\n    errs = errs | array.add ({ error: { code: \"payment_intent_unexpected_state\", doc_url: 'https://stripe.com/docs/error-codes/payment-intent-unexpected-state', message: \"You cannot confirm this PaymentIntent because it's missing a payment method. To confirm the PaymentIntent with cus_..., specify a payment method attached to this customer along with the customer ID.\", param: \"\", request_log_url: 'https://dashboard.stripe.com/test/logs/req_' + (guid | string.replace '-' '' | string.slice 0 14), type: 'invalid_request_error' } })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Card declined",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "form",
+            "key": "payment_method",
+            "operator": "startsWith",
+            "value": "pm_card_chargeDeclined",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 402,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{\n  \"error\": {\n    \"code\": \"card_declined\",\n    \"decline_code\": \"generic_decline\",\n    \"doc_url\": \"https://stripe.com/docs/error-codes/card-declined\",\n    \"message\": \"Your card was declined.\",\n    \"type\": \"card_error\"\n  }\n}"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ pi = store.stripe_payment_intents[request.route.id].json\n    pi.payment_method = request.form.payment_method ?? pi.payment_method\n    pi.status = pi.capture_method == \"manual\" ? \"requires_capture\" : \"succeeded\"\n    if pi.status == \"succeeded\"; pi.amount_received = pi.amount; pi.latest_charge = \"ch_\" + (guid | string.replace \"-\" \"\" | string.slice 0 24); else; pi.amount_capturable = pi.amount; end ~}}\n{{ pi | to_json }}",
+              "contentType": "application/json"
+            }
+          },
+          {
+            "type": "store",
+            "enabled": true,
+            "settings": {
+              "storeName": "stripe_payment_intents",
+              "scope": "all",
+              "key": "{{ request.route.id }}",
+              "forgetAfter": "1.00:00:00",
+              "actions": [
+                {
+                  "action": "set",
+                  "field": "json",
+                  "value": "{{ response.body }}"
+                }
+              ]
+            },
+            "name": "Save the new status"
+          }
+        ]
+      }
+    ]
+  }
+]

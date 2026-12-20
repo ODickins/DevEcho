@@ -62,7 +62,33 @@ public sealed class FlowTemplateTests(FlowTemplateTests.Host host) : IClassFixtu
     {
         await host.CreateAllAsync();
         var test = Cases().Single(c => c.Name == name);
-        using var request = new HttpRequestMessage(new HttpMethod(test.Method), test.Path);
+        if (test.Before is { } before)
+        {
+            // An earlier call makes something (a payment, an order) whose id this case then uses.
+            using var setup = BuildRequest(before);
+            using var made = await host.Client.SendAsync(setup, TestContext.Current.CancellationToken);
+            var madeBody = await made.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+            Assert.True(made.IsSuccessStatusCode, $"{name}: the setup call failed with {(int)made.StatusCode}: {madeBody}");
+            JsonNode? captured = JsonNode.Parse(madeBody);
+            foreach (var part in before.Capture!.Split('.'))
+            {
+                captured = int.TryParse(part, out var index) ? captured?[index] : captured?[part];
+            }
+
+            var value = captured?.GetValue<string>() ?? throw new InvalidOperationException($"{name}: the setup answer has no {before.Capture}.");
+            test = JsonSerializer.Deserialize<TemplateCase>(JsonSerializer.Serialize(test, Web).Replace("{captured}", value, StringComparison.Ordinal), Web)!;
+        }
+
+        using var request = BuildRequest(test);
+        using var response = await host.Client.SendAsync(request, TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.True((int)response.StatusCode == test.Status, $"{name}: expected {test.Status}, got {(int)response.StatusCode}: {body}");
+        Assert.Contains(test.Contains ?? string.Empty, body, StringComparison.Ordinal);
+    }
+
+    private static HttpRequestMessage BuildRequest(TemplateCase test)
+    {
+        var request = new HttpRequestMessage(new HttpMethod(test.Method), test.Path);
         foreach (var (header, value) in test.Headers ?? [])
         {
             request.Headers.TryAddWithoutValidation(header, value);
@@ -85,10 +111,7 @@ public sealed class FlowTemplateTests(FlowTemplateTests.Host host) : IClassFixtu
             request.Content.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse(test.ContentType ?? "text/plain");
         }
 
-        using var response = await host.Client.SendAsync(request, TestContext.Current.CancellationToken);
-        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        Assert.True((int)response.StatusCode == test.Status, $"{name}: expected {test.Status}, got {(int)response.StatusCode}: {body}");
-        Assert.Contains(test.Contains, body, StringComparison.Ordinal);
+        return request;
     }
 
     [Fact]
@@ -139,18 +162,21 @@ public sealed class FlowTemplateTests(FlowTemplateTests.Host host) : IClassFixtu
         return cases.Select((c, i) => c with { Name = $"{c.Template} {c.Kind} #{i}" });
     }
 
+    /// <summary>A request and what must come back. A Before request has no Template, Status or Contains of its own.</summary>
     private sealed record TemplateCase(
-        string Template,
-        string Kind,
+        string? Template,
+        string? Kind,
         string Method,
         string Path,
         int Status,
-        string Contains,
+        string? Contains,
         Dictionary<string, string>? Headers,
         JsonNode? Json,
         Dictionary<string, JsonNode?>? Form,
         string? Body,
         string? ContentType,
+        TemplateCase? Before = null,
+        string? Capture = null,
         string Name = "");
 
     /// <summary>One server for the whole class, with every template created once.</summary>

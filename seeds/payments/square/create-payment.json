@@ -1,0 +1,132 @@
+[
+  {
+    "name": "Square: create a payment",
+    "description": "Mocks Square's CreatePayment API (https://developer.squareup.com/reference/square/payments-api/create-payment). Point the client's base URL (connect.squareupsandbox.com) at DevEcho. Needs \"Authorization: Bearer <token>\". Checks source_id, idempotency_key and amount_money, answering 400 with Square's { errors: [{ category, code, detail, field }] } body. Square's sandbox nonces work: cnon:card-nonce-ok pays, cnon:card-nonce-declined declines (GENERIC_DECLINE). A good request gets 200 with a COMPLETED payment (APPROVED when autocomplete is false).",
+    "method": "POST",
+    "pathTemplate": "/v2/payments",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Missing access token",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(request.headers[\"authorization\"] | string.starts_with \"Bearer \") }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"errors\": [{ \"category\": \"AUTHENTICATION_ERROR\", \"code\": \"UNAUTHORIZED\", \"detail\": \"This request could not be authorized.\" }] }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Invalid request",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; (((j.source_id) == null || (j.source_id) == '')) || (((j.idempotency_key) == null || (j.idempotency_key) == '')) || (j.amount_money == null) || ((j.amount_money.amount | object.typeof) != 'number' || j.amount_money.amount < 1) || (((j.amount_money.currency) == null || (j.amount_money.currency) == '')) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if ((j.source_id) == null || (j.source_id) == '')\n    errs = errs | array.add ({ errors: [{ category: 'INVALID_REQUEST_ERROR', code: \"MISSING_REQUIRED_PARAMETER\", detail: \"Missing required parameter.\", field: \"source_id\" }] })\n  end\n  if ((j.idempotency_key) == null || (j.idempotency_key) == '')\n    errs = errs | array.add ({ errors: [{ category: 'INVALID_REQUEST_ERROR', code: \"MISSING_REQUIRED_PARAMETER\", detail: \"Missing required parameter.\", field: \"idempotency_key\" }] })\n  end\n  if j.amount_money == null\n    errs = errs | array.add ({ errors: [{ category: 'INVALID_REQUEST_ERROR', code: \"MISSING_REQUIRED_PARAMETER\", detail: \"Missing required parameter.\", field: \"amount_money\" }] })\n  end\n  if (j.amount_money.amount | object.typeof) != 'number' || j.amount_money.amount < 1\n    errs = errs | array.add ({ errors: [{ category: 'INVALID_REQUEST_ERROR', code: \"INVALID_VALUE\", detail: \"Invalid value for amount_money.amount.\", field: \"amount_money.amount\" }] })\n  end\n  if ((j.amount_money.currency) == null || (j.amount_money.currency) == '')\n    errs = errs | array.add ({ errors: [{ category: 'INVALID_REQUEST_ERROR', code: \"MISSING_REQUIRED_PARAMETER\", detail: \"Missing required parameter.\", field: \"amount_money.currency\" }] })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Card declined",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "json",
+            "key": "source_id",
+            "operator": "equals",
+            "value": "cnon:card-nonce-declined",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"errors\": [{ \"code\": \"GENERIC_DECLINE\", \"detail\": \"Authorization error: 'GENERIC_DECLINE'\", \"category\": \"PAYMENT_METHOD_ERROR\" }] }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ j = request.json\n    id = guid | string.replace \"-\" \"\" | string.slice 0 28\n    now = date.now | date.to_string \"%FT%T.000Z\"\n    done = j.autocomplete != false ~}}\n{\n  \"payment\": {\n    \"id\": \"{{ id }}\",\n    \"created_at\": \"{{ now }}\",\n    \"updated_at\": \"{{ now }}\",\n    \"amount_money\": {{ j.amount_money | to_json }},\n    \"total_money\": {{ j.amount_money | to_json }},\n    \"approved_money\": {{ j.amount_money | to_json }},\n    \"status\": \"{{ if done }}COMPLETED{{ else }}APPROVED{{ end }}\",\n    \"delay_duration\": \"PT168H\",\n    \"source_type\": \"CARD\",\n    \"card_details\": {\n      \"status\": \"{{ if done }}CAPTURED{{ else }}AUTHORIZED{{ end }}\",\n      \"card\": { \"card_brand\": \"VISA\", \"last_4\": \"1111\", \"exp_month\": 12, \"exp_year\": 2030, \"fingerprint\": \"sq-1-mock\", \"card_type\": \"CREDIT\", \"bin\": \"411111\" },\n      \"entry_method\": \"KEYED\",\n      \"cvv_status\": \"CVV_ACCEPTED\",\n      \"avs_status\": \"AVS_ACCEPTED\",\n      \"statement_description\": \"SQ *DEFAULT TEST ACCOUNT\"\n    },\n    \"location_id\": {{ j.location_id ?? \"LMOCKLOCATION0\" | to_json }},\n    \"order_id\": \"{{ guid | string.replace '-' '' | string.slice 0 29 }}\",\n    \"reference_id\": {{ j.reference_id | to_json }},\n    \"note\": {{ j.note | to_json }},\n    \"receipt_number\": \"{{ id | string.slice 0 4 }}\",\n    \"receipt_url\": \"https://squareupsandbox.com/receipt/preview/{{ id }}\",\n    \"version_token\": \"{{ guid | string.replace '-' '' }}\"\n  }\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

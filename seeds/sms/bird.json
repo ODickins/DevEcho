@@ -1,0 +1,105 @@
+[
+  {
+    "name": "Bird: send an SMS",
+    "description": "Mocks Bird's SMS API (https://bird.com/docs/guides/sms/sending-sms) on its regional host (us1/eu1.platform.bird.com). Needs \"Authorization: Bearer bk_<region>_<anything>\". Takes JSON from, to and text, answering 422 with Bird's { error: { type, code, name, message, details } } body. A good request gets 202 with the accepted message.",
+    "method": "POST",
+    "pathTemplate": "/v1/sms/messages",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Missing or bad API key",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(request.headers[\"authorization\"] | string.starts_with \"Bearer bk_\") }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": [
+                {
+                  "name": "X-Request-Id",
+                  "value": "req_{{ guid | string.replace '-' '' | string.slice 0 26 }}"
+                }
+              ]
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{ { error: { type: \"auth_error\", code: \"E00401\", name: \"Unauthorized\", message: \"The API key is missing, invalid or expired.\", doc_url: 'https://bird.com/docs/api/errors/E00401', request_id: 'req_' + (guid | string.replace '-' '' | string.slice 0 26), details: [] } } | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Invalid message",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; (j == null || (((j.from) == null || (j.from) == '') && ((j.to) == null || (j.to) == ''))) || (((j.from) == null || (j.from) == '')) || (((j.to) == null || (j.to) == '')) || (((j.text) == null || (j.text) == '')) || ((regex.match j.to `^\\+[1-9][0-9]{6,14}$`).size == 0) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 422,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if j == null || (((j.from) == null || (j.from) == '') && ((j.to) == null || (j.to) == ''))\n    errs = errs | array.add ({ error: { type: \"validation_error\", code: \"E01001\", name: \"ValidationError\", message: \"Request has 1 validation error.\", doc_url: 'https://bird.com/docs/api/errors/E01001', request_id: 'req_' + (guid | string.replace '-' '' | string.slice 0 26), details: [{ param: 'body', message: \"missing properties 'from', 'to'\" }] } })\n  end\n  if ((j.from) == null || (j.from) == '')\n    errs = errs | array.add ({ error: { type: \"validation_error\", code: \"E01001\", name: \"ValidationError\", message: \"Request has 1 validation error.\", doc_url: 'https://bird.com/docs/api/errors/E01001', request_id: 'req_' + (guid | string.replace '-' '' | string.slice 0 26), details: [{ param: 'body', message: \"missing properties 'from'\" }] } })\n  end\n  if ((j.to) == null || (j.to) == '')\n    errs = errs | array.add ({ error: { type: \"validation_error\", code: \"E01001\", name: \"ValidationError\", message: \"Request has 1 validation error.\", doc_url: 'https://bird.com/docs/api/errors/E01001', request_id: 'req_' + (guid | string.replace '-' '' | string.slice 0 26), details: [{ param: 'body', message: \"missing properties 'to'\" }] } })\n  end\n  if ((j.text) == null || (j.text) == '')\n    errs = errs | array.add ({ error: { type: \"validation_error\", code: \"E01001\", name: \"ValidationError\", message: \"Request has 1 validation error.\", doc_url: 'https://bird.com/docs/api/errors/E01001', request_id: 'req_' + (guid | string.replace '-' '' | string.slice 0 26), details: [{ param: 'body', message: \"missing properties 'text'\" }] } })\n  end\n  if (regex.match j.to `^\\+[1-9][0-9]{6,14}$`).size == 0\n    errs = errs | array.add ({ error: { type: \"validation_error\", code: \"E01001\", name: \"ValidationError\", message: \"Request has 1 validation error.\", doc_url: 'https://bird.com/docs/api/errors/E01001', request_id: 'req_' + (guid | string.replace '-' '' | string.slice 0 26), details: [{ param: 'body', message: \"'to' must be a phone number in E.164 format\" }] } })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 202,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ text = request.json.text ~}}\n{\n  \"id\": \"sms_{{ guid | string.replace '-' '' | string.slice 0 26 }}\",\n  \"direction\": \"outbound\",\n  \"status\": \"accepted\",\n  \"to\": {{ request.json.to | to_json }},\n  \"from\": {{ request.json.from | to_json }},\n  \"text\": {{ text | to_json }},\n  \"category\": {{ request.json.category ?? \"transactional\" | to_json }},\n  \"segments\": { \"count\": {{ (text.size / 160 | math.floor) + 1 }}, \"encoding\": \"GSM_7BIT\", \"characters\": {{ text.size }} },\n  \"cost\": null,\n  \"created_at\": \"{{ date.now | date.to_string '%FT%T' }}Z\"\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

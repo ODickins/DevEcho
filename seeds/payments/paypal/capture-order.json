@@ -1,0 +1,150 @@
+[
+  {
+    "name": "PayPal: capture an order",
+    "description": "Mocks PayPal's Orders v2 capture API (https://developer.paypal.com/docs/api/orders/v2/#orders_capture) for orders made by the \"PayPal: create an order\" template. Unknown ids get 404 RESOURCE_NOT_FOUND, a second capture gets 422 ORDER_ALREADY_CAPTURED, and a good capture gets 201 with a COMPLETED order and capture.",
+    "method": "POST",
+    "pathTemplate": "/v2/checkout/orders/{id}/capture",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Missing access token",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(request.headers[\"authorization\"] | string.starts_with \"Bearer \") }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{\n  \"name\": \"AUTHENTICATION_FAILURE\",\n  \"message\": \"Authentication failed due to invalid authentication credentials or a missing Authorization header.\",\n  \"links\": [\n    {\n      \"href\": \"https://developer.paypal.com/docs/api/overview/#error\",\n      \"rel\": \"information_link\"\n    }\n  ]\n}"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Unknown order",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ store.paypal_orders[request.route.id] == null }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 404,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{\n  \"name\": \"RESOURCE_NOT_FOUND\",\n  \"details\": [\n    {\n      \"field\": \"order_id\",\n      \"value\": {{ request.route.id | to_json }},\n      \"location\": \"path\",\n      \"issue\": \"INVALID_RESOURCE_ID\",\n      \"description\": \"Specified resource ID does not exist. Please check the resource ID and try again.\"\n    }\n  ],\n  \"message\": \"The specified resource does not exist.\",\n  \"debug_id\": \"{{ guid | string.replace '-' '' | string.slice 0 13 }}\",\n  \"links\": [{ \"href\": \"https://developer.paypal.com/docs/api/orders/v2/#error-INVALID_RESOURCE_ID\", \"rel\": \"information_link\", \"method\": \"GET\" }]\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Already captured",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ store.paypal_orders[request.route.id].status == 'COMPLETED' }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 422,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{\n  \"name\": \"UNPROCESSABLE_ENTITY\",\n  \"details\": [\n    {\n      \"issue\": \"ORDER_ALREADY_CAPTURED\",\n      \"description\": \"Order already captured.If 'intent=CAPTURE' only one capture per order is allowed.\"\n    }\n  ],\n  \"message\": \"The requested action could not be performed, semantically incorrect, or failed business validation.\",\n  \"links\": [{ \"href\": \"https://developer.paypal.com/docs/api/orders/v2/#error-ORDER_ALREADY_CAPTURED\", \"rel\": \"information_link\", \"method\": \"GET\" }]\n}"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 201,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ order = store.paypal_orders[request.route.id].order\n    amount = order.purchase_units[0].amount\n    cap_id = guid | string.replace \"-\" \"\" | string.slice 0 17 | string.upcase\n    now = date.now | date.to_string \"%FT%TZ\" ~}}\n{\n  \"id\": \"{{ request.route.id }}\",\n  \"status\": \"COMPLETED\",\n  \"payment_source\": { \"paypal\": { \"email_address\": \"sb-buyer@personal.example.com\", \"account_id\": \"QYR5Z8XDVJNXQ\", \"account_status\": \"VERIFIED\", \"name\": { \"given_name\": \"John\", \"surname\": \"Doe\" }, \"address\": { \"country_code\": \"GB\" } } },\n  \"purchase_units\": [\n    {\n      \"reference_id\": \"{{ order.purchase_units[0].reference_id ?? 'default' }}\",\n      \"payments\": {\n        \"captures\": [\n          {\n            \"id\": \"{{ cap_id }}\",\n            \"status\": \"COMPLETED\",\n            \"amount\": {{ amount | to_json }},\n            \"final_capture\": true,\n            \"seller_protection\": { \"status\": \"ELIGIBLE\", \"dispute_categories\": [\"ITEM_NOT_RECEIVED\", \"UNAUTHORIZED_TRANSACTION\"] },\n            \"create_time\": \"{{ now }}\",\n            \"update_time\": \"{{ now }}\",\n            \"links\": [{ \"href\": \"https://api-m.sandbox.paypal.com/v2/payments/captures/{{ cap_id }}\", \"rel\": \"self\", \"method\": \"GET\" }]\n          }\n        ]\n      }\n    }\n  ],\n  \"payer\": { \"name\": { \"given_name\": \"John\", \"surname\": \"Doe\" }, \"email_address\": \"sb-buyer@personal.example.com\", \"payer_id\": \"QYR5Z8XDVJNXQ\", \"address\": { \"country_code\": \"GB\" } },\n  \"links\": [{ \"href\": \"https://api-m.sandbox.paypal.com/v2/checkout/orders/{{ request.route.id }}\", \"rel\": \"self\", \"method\": \"GET\" }]\n}",
+              "contentType": "application/json"
+            }
+          },
+          {
+            "type": "store",
+            "enabled": true,
+            "settings": {
+              "storeName": "paypal_orders",
+              "scope": "all",
+              "key": "{{ request.route.id }}",
+              "forgetAfter": "1.00:00:00",
+              "actions": [
+                {
+                  "action": "set",
+                  "field": "status",
+                  "value": "COMPLETED"
+                }
+              ]
+            },
+            "name": "Mark it captured"
+          }
+        ]
+      }
+    ]
+  }
+]

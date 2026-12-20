@@ -1,0 +1,105 @@
+[
+  {
+    "name": "Twilio: send an SMS",
+    "description": "Mocks Twilio's Programmable Messaging \"create a Message\" API (https://www.twilio.com/docs/messaging/api/message-resource#create-a-message-resource). Needs HTTP Basic auth whose user name is the AccountSid in the path (or an SK... API key). Takes form fields To, From or MessagingServiceSid, and Body, MediaUrl or ContentSid, answering 400 with Twilio's { code, message, more_info, status } body (21604, 21603, 21602, 21211). Twilio's magic test numbers work: To +15005550001 is invalid (21211) and To +15005550009 can't receive SMS (21614). A good request gets 201 with a queued Message resource.",
+    "method": "POST",
+    "pathTemplate": "/2010-04-01/Accounts/{AccountSid}/Messages.json",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Bad credentials",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(request.headers.authorization | string.starts_with \"Basic \") || ((request.headers.authorization | string.slice 6 | string.base64_decode | string.split \":\" | array.first) != request.route.AccountSid && !((request.headers.authorization | string.slice 6 | string.base64_decode | string.split \":\" | array.first) | string.starts_with \"SK\")) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": [
+                {
+                  "name": "WWW-Authenticate",
+                  "value": "Basic realm=\"Twilio API\""
+                }
+              ]
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{\n  \"code\": 20003,\n  \"detail\": \"Your AccountSid or AuthToken was incorrect.\",\n  \"message\": \"Authentication Error - invalid username\",\n  \"more_info\": \"https://www.twilio.com/docs/errors/20003\",\n  \"status\": 401\n}"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Invalid message",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; (((f.To) == null || (f.To) == '')) || (((f.From) == null || (f.From) == '') && ((f.MessagingServiceSid) == null || (f.MessagingServiceSid) == '')) || (((f.Body) == null || (f.Body) == '') && ((f.MediaUrl) == null || (f.MediaUrl) == '') && ((f.ContentSid) == null || (f.ContentSid) == '')) || (f.To == '+15005550001' || (regex.match (f.To ?? '') `^\\+?[0-9]{6,15}$`).size == 0) || (f.To == '+15005550009') }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if ((f.To) == null || (f.To) == '')\n    errs = errs | array.add ({ code: 21604, message: \"A 'To' phone number is required.\", more_info: 'https://www.twilio.com/docs/errors/21604', status: 400 })\n  end\n  if ((f.From) == null || (f.From) == '') && ((f.MessagingServiceSid) == null || (f.MessagingServiceSid) == '')\n    errs = errs | array.add ({ code: 21603, message: \"A 'From' phone number is required.\", more_info: 'https://www.twilio.com/docs/errors/21603', status: 400 })\n  end\n  if ((f.Body) == null || (f.Body) == '') && ((f.MediaUrl) == null || (f.MediaUrl) == '') && ((f.ContentSid) == null || (f.ContentSid) == '')\n    errs = errs | array.add ({ code: 21602, message: \"Message body is required.\", more_info: 'https://www.twilio.com/docs/errors/21602', status: 400 })\n  end\n  if f.To == '+15005550001' || (regex.match (f.To ?? '') `^\\+?[0-9]{6,15}$`).size == 0\n    errs = errs | array.add ({ code: 21211, message: \"Invalid 'To' Phone Number: \" + f.To, more_info: 'https://www.twilio.com/docs/errors/21211', status: 400 })\n  end\n  if f.To == '+15005550009'\n    errs = errs | array.add ({ code: 21614, message: \"'To' number \" + f.To + \" is not a valid mobile number\", more_info: 'https://www.twilio.com/docs/errors/21614', status: 400 })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 201,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ sid = \"SM\" + (guid | string.replace \"-\" \"\")\n    now = date.now | date.to_string \"%a, %d %b %Y %H:%M:%S +0000\"\n    base = \"/2010-04-01/Accounts/\" + request.route.AccountSid + \"/Messages/\" + sid ~}}\n{\n  \"account_sid\": {{ request.route.AccountSid | to_json }},\n  \"api_version\": \"2010-04-01\",\n  \"body\": {{ request.form.Body ?? \"\" | to_json }},\n  \"date_created\": \"{{ now }}\",\n  \"date_sent\": null,\n  \"date_updated\": \"{{ now }}\",\n  \"direction\": \"outbound-api\",\n  \"error_code\": null,\n  \"error_message\": null,\n  \"from\": {{ request.form.From | to_json }},\n  \"messaging_service_sid\": {{ request.form.MessagingServiceSid | to_json }},\n  \"num_media\": \"{{ if request.form.MediaUrl }}1{{ else }}0{{ end }}\",\n  \"num_segments\": \"{{ ((request.form.Body ?? \"\").size / 160 | math.floor) + 1 }}\",\n  \"price\": null,\n  \"price_unit\": \"USD\",\n  \"sid\": \"{{ sid }}\",\n  \"status\": \"{{ if request.form.MessagingServiceSid && !request.form.From }}accepted{{ else }}queued{{ end }}\",\n  \"subresource_uris\": { \"media\": \"{{ base }}/Media.json\" },\n  \"to\": {{ request.form.To | to_json }},\n  \"uri\": \"{{ base }}.json\"\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

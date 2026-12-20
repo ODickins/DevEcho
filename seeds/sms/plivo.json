@@ -1,0 +1,100 @@
+[
+  {
+    "name": "Plivo: send a message",
+    "description": "Mocks Plivo's Send a Message API (https://www.plivo.com/docs/messaging/api/message/send-a-message). Needs HTTP Basic auth whose user name is the auth_id in the path. Takes JSON src (or powerpack_uuid), dst and text, answering 400 with Plivo's { api_id, error } body. A good request gets 202 with \"message(s) queued\" and a message_uuid per destination (dst can hold several numbers separated by \"<\").",
+    "method": "POST",
+    "pathTemplate": "/v1/Account/{auth_id}/Message/",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Bad credentials",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(request.headers.authorization | string.starts_with \"Basic \") || (request.headers.authorization | string.slice 6 | string.base64_decode | string.split \":\" | array.first) != request.route.auth_id }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{ \"api_id\": \"{{ guid }}\", \"error\": \"Authentication credentials invalid\" }",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Invalid message",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; (j == null) || (((j.src) == null || (j.src) == '') && ((j.powerpack_uuid) == null || (j.powerpack_uuid) == '')) || (((j.dst) == null || (j.dst) == '')) || (((j.text) == null || (j.text) == '') && j.type != 'mms') }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if j == null\n    errs = errs | array.add ({ api_id: guid, error: \"invalid json data\" })\n  end\n  if ((j.src) == null || (j.src) == '') && ((j.powerpack_uuid) == null || (j.powerpack_uuid) == '')\n    errs = errs | array.add ({ api_id: guid, error: \"Either of src or powerpack_uuid should be present\" })\n  end\n  if ((j.dst) == null || (j.dst) == '')\n    errs = errs | array.add ({ api_id: guid, error: \"Missing mandatory parameter: dst\" })\n  end\n  if ((j.text) == null || (j.text) == '') && j.type != 'mms'\n    errs = errs | array.add ({ api_id: guid, error: \"Missing mandatory parameter: text\" })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 202,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ uuids = []\n    for n in request.json.dst | string.split \"<\"; uuids = uuids | array.add guid; end ~}}\n{\n  \"api_id\": \"{{ guid }}\",\n  \"message\": \"message(s) queued\",\n  \"message_uuid\": {{ uuids | to_json }}\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]
