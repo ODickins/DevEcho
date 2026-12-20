@@ -161,6 +161,69 @@ builder.Build().Run();
 
 `DevEchoTemplates` is generated from `seeds/` when the package builds, so every flow template is a typed property. The mock, SMTP and proxy endpoints are on `devEcho.Resource`. See the [package readme](DevEcho.Aspire.Hosting/README.md) and the "Seed flows and use with Aspire" guide (docs/guides/02-seed-and-aspire.md).
 
+## AI prompts
+
+DevEcho is open source, so an AI coding agent (Claude Code, GitHub Copilot, Cursor and the like) can read this repository and learn how to write flows and wire DevEcho into your .NET Aspire AppHost by itself. Open your own solution in the agent, then paste one of the prompts below. The agent looks through your code first, asks you what to mock, and only then makes changes.
+
+### Mock a service in your Aspire app
+
+Use this one for anything your app calls: a payments provider, an SMS or email API, a partner API, or your sign-in provider.
+
+```text
+I want to use DevEcho (https://github.com/ODickins/DevEcho) to mock services my app depends on, running inside our .NET Aspire AppHost for local development and tests.
+
+1. Learn DevEcho first. Read these from the repository's main branch:
+   - README.md
+   - docs/AI-GUIDE.md (flow JSON, the rules every flow must follow, validation, Aspire wiring, common mistakes)
+   - DevEcho.Aspire.Hosting/README.md (AddDevEcho, WithTemplates, WithFlows, WithDevEchoUrl, WithDevEchoSmtp, WithDevEchoProxy)
+   - seeds/ (ready-made mocks of about 65 services; each folder is a template group)
+   - docs/guides/ for anything else you need, such as 16-protocols.md for the OAuth / OIDC server, GraphQL, gRPC and WebSocket
+   Read the source in DevEcho.Server when the docs don't answer something. Don't guess at settings.
+
+2. Look through my solution. Find the AppHost (if there isn't one, tell me and offer to add one). List every outside dependency you can see: HTTP clients and the config keys holding their base URLs, SDKs for third-party services, SMTP settings, and how sign-in and API auth are configured (authority, issuer, audience, client id).
+
+3. Stop and ask me before you change anything:
+   - Which of those dependencies should DevEcho mock? Show me the list you found, and say which ones already have a template in seeds/.
+   - If sign-in or API auth is involved: which identity provider should we mock (Auth0, Microsoft Entra ID, Okta, Keycloak, a generic OpenID Connect server, or something else)? Which flows do we need (user sign-in with authorization code and PKCE, client credentials between services, password grant in tests)? Which test user (or users) should we sign in as, with which claims, roles and scopes?
+   - Which scenarios matter for each mock (happy path, validation errors, 401/403, 404, 409, 429, timeouts, slow replies, retries), and how should tests trigger each one (I suggest an X-Mock-Scenario header)?
+   - Should DevEcho also catch our outgoing email (SMTP inbox) or outgoing traffic (debugging proxy)?
+   Wait for my answers.
+
+4. Implement it:
+   - Add the DevEcho.Aspire.Hosting package to the AppHost and call builder.AddDevEcho().
+   - Use WithTemplates for anything seeds/ already covers. For everything else, write flows as seed JSON in a mocks/ folder next to the AppHost and load them with WithFlows. Follow the AI guide's rules: Response Setup first, one body writer per branch, a Catch-all branch on every flow, error bodies that match the real service.
+   - For identity, use the OAuth / OIDC server processor (discovery, JWKS, authorize, token, userinfo) so tokens validate the same way they would against the real provider, with the issuer, audience and claims my app expects.
+   - Point each service at DevEcho from the AppHost (WithDevEchoUrl, WithDevEchoSmtp, WithDevEchoProxy) using the config keys the services already read. Change service code only if there is no other way, and tell me why.
+   - Keep secrets out of source: use Aspire secret parameters for anything secret.
+   - This is for development and tests only. Don't change production config.
+
+5. Check your work:
+   - Validate every flow against a running DevEcho (POST /admin/api/flows/validate, as the AI guide shows) and fix everything it reports.
+   - Build the AppHost. If you can run it, call each mocked endpoint once per scenario and confirm the reply.
+
+6. When you're done, tell me: what is mocked, which file holds each mock, a table of scenarios and how to trigger each one, and where to watch it work in the DevEcho admin UI (History for requests, Inbox for email, Traffic for the proxy).
+```
+
+### Mock sign-in only
+
+A shorter version when all you need is a pretend identity provider.
+
+```text
+Using DevEcho (https://github.com/ODickins/DevEcho), replace our identity provider with a mock in our .NET Aspire AppHost for local development.
+
+First read README.md, docs/AI-GUIDE.md, DevEcho.Aspire.Hosting/README.md, docs/guides/16-protocols.md (OAuth / OIDC server) and seeds/identity/ in that repository, plus DevEcho.Server source where the docs fall short.
+
+Then look at how my apps sign users in and validate tokens (authority, issuer, audience, client ids, scopes, the claims and roles the code reads), and ask me:
+- Which identity provider are we mocking (Auth0, Microsoft Entra ID, Okta, Keycloak, a generic OpenID Connect server, or another)?
+- Which flows we need: user sign-in (authorization code with PKCE), client credentials between services, or password grant for tests.
+- Which test user (or users) to sign in as, and with which claims, roles and scopes.
+Wait for my answers.
+
+Then add DevEcho to the AppHost with the DevEcho.Aspire.Hosting package, set up the OAuth / OIDC server flow so discovery, JWKS, token and userinfo behave like the real provider, and point each app's auth settings at it from the AppHost. Validate the flows against a running DevEcho, build the AppHost, and tell me how to sign in (and switch user, if there is more than one) and how to get a token for each client.
+```
+
+The more you tell the agent up front (which service, where its contract lives, which scenarios), the fewer questions it asks. [docs/AI-GUIDE.md](docs/AI-GUIDE.md) has more example prompts and the full reference the agent works from.
+
 ## Configuration
 
 Set in `appsettings.json` under `DevEcho`, or as environment variables such as `DevEcho__AdminPath`.
