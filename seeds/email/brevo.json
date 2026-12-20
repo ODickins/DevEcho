@@ -1,0 +1,98 @@
+[
+  {
+    "name": "Brevo: send a transactional email",
+    "description": "Mocks Brevo's (formerly Sendinblue) transactional email API (https://developers.brevo.com/reference/sendtransacemail). Needs an api-key header (any value). Checks sender, to, subject and htmlContent, textContent or templateId, answering 400 with Brevo's { code, message } body. A good request gets 201 with a messageId and the email lands in our Inbox.",
+    "method": "POST",
+    "pathTemplate": "/v3/smtp/email",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Missing API key",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ ((request.headers[\"api-key\"]) == null || (request.headers[\"api-key\"]) == '') }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"message\": \"Key not found\", \"code\": \"unauthorized\" }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 201,
+              "headers": []
+            }
+          },
+          {
+            "type": "validate-request",
+            "enabled": true,
+            "settings": {
+              "mode": "jsonSchema",
+              "requiredHeaders": "",
+              "schema": "{\n  \"type\": \"object\",\n  \"required\": [\n    \"to\"\n  ],\n  \"properties\": {\n    \"to\": {\n      \"type\": \"array\",\n      \"minItems\": 1,\n      \"items\": {\n        \"type\": \"object\",\n        \"required\": [\n          \"email\"\n        ]\n      }\n    }\n  },\n  \"anyOf\": [\n    {\n      \"required\": [\n        \"templateId\"\n      ]\n    },\n    {\n      \"required\": [\n        \"sender\",\n        \"subject\",\n        \"htmlContent\"\n      ]\n    },\n    {\n      \"required\": [\n        \"sender\",\n        \"subject\",\n        \"textContent\"\n      ]\n    }\n  ]\n}",
+              "onFailure": "stop",
+              "failureStatus": 400,
+              "failureBody": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if j == null\n    errs = errs | array.add ({ code: \"bad_request\", message: \"Input must be a valid JSON object\" })\n  end\n  if j.templateId == null && j.sender == null\n    errs = errs | array.add ({ code: \"missing_parameter\", message: \"sender is missing\" })\n  end\n  if j.sender != null && !((regex.match ((j.sender.email) ?? '') `^([^<>]*<)?\\s*[^@\\s<>]+@[^@\\s<>]+\\.[^@\\s<>]+\\s*>?$`).size > 0)\n    errs = errs | array.add ({ code: \"invalid_parameter\", message: \"valid sender email required\" })\n  end\n  if ((j.to) == null || (j.to).size == 0)\n    errs = errs | array.add ({ code: \"missing_parameter\", message: \"to is missing\" })\n  end\n  if j.templateId == null && ((j.subject) == null || (j.subject) == '')\n    errs = errs | array.add ({ code: \"missing_parameter\", message: \"subject is missing\" })\n  end\n  if j.templateId == null && ((j.htmlContent) == null || (j.htmlContent) == '') && ((j.textContent) == null || (j.textContent) == '')\n    errs = errs | array.add ({ code: \"missing_parameter\", message: \"htmlContent is missing\" })\n  end\n  if errs.size == 0 && validation != null\n    for e in validation.errors\n      errs = errs | array.add ({ code: 'invalid_parameter', message: e })\n    end\n  end\n~}}\n{{ errs[0] | to_json }}"
+            },
+            "name": "Check the body"
+          },
+          {
+            "type": "send-email",
+            "enabled": true,
+            "settings": {
+              "deliverTo": "inbox",
+              "from": "{{ if request.json.sender.name }}{{ request.json.sender.name }} <{{ request.json.sender.email }}>{{ else }}{{ request.json.sender.email ?? 'template-sender@brevo.invalid' }}{{ end }}",
+              "to": "{{ request.json.to | array.map 'email' | array.join ', ' }}",
+              "cc": "",
+              "subject": "{{ request.json.subject ?? ('Brevo template ' + request.json.templateId) }}",
+              "bodyFormat": "html",
+              "body": "{{ if request.json.htmlContent }}{{ request.json.htmlContent }}{{ else if request.json.textContent }}<pre>{{ request.json.textContent | string.replace '&' '&amp;' | string.replace '<' '&lt;' }}</pre>{{ else }}<p>Sent with Brevo template {{ request.json.templateId }}.</p><pre>{{ request.json.params | to_json }}</pre>{{ end }}",
+              "saveAs": "email",
+              "onFailure": "continue",
+              "waitUntilSent": true
+            },
+            "name": "Deliver to our Inbox"
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{ \"messageId\": \"<{{ date.now | date.to_string '%Y%m%d%H%M%S' }}.{{ fake.between 1000000 9999999 }}@smtp-relay.mailin.fr>\" }",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

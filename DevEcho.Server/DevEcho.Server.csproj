@@ -26,4 +26,9 @@
         <PackageReference Include="YamlDotNet" Version="18.1.1" />
     </ItemGroup>
 
+    <ItemGroup>
+        <!-- The seed library (ready-made flows) from the repository root, copied beside the app so it ships in the image. -->
+        <None Include="../seeds/**/*.json" Link="seeds/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+
 </Project>

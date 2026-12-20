@@ -1,0 +1,100 @@
+[
+  {
+    "name": "SendGrid: send mail",
+    "description": "Mocks SendGrid's v3 Mail Send API (https://www.twilio.com/docs/sendgrid/api-reference/mail-send/mail-send). Needs \"Authorization: Bearer SG.<anything>\". Checks personalizations, from, subject and content like SendGrid does and answers 400 with SendGrid's { errors: [{ message, field, help }] } body. A good request gets 202 with an empty body and an X-Message-Id header, and the email lands in our Inbox (template_id emails get a placeholder body, because SendGrid's dynamic templates live at SendGrid).",
+    "method": "POST",
+    "pathTemplate": "/v3/mail/send",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Missing or bad API key",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(request.headers.authorization | string.starts_with \"Bearer SG.\") }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": [
+                {
+                  "name": "Content-Type",
+                  "value": "application/json"
+                }
+              ]
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{\n  \"errors\": [\n    {\n      \"field\": null,\n      \"message\": \"The provided authorization grant is invalid, expired, or revoked\",\n      \"help\": null\n    }\n  ]\n}"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 202,
+              "headers": [
+                {
+                  "name": "X-Message-Id",
+                  "value": "{{ guid | string.replace '-' '' | string.slice 0 22 }}"
+                }
+              ]
+            }
+          },
+          {
+            "type": "validate-request",
+            "enabled": true,
+            "settings": {
+              "mode": "jsonSchema",
+              "requiredHeaders": "",
+              "schema": "{\n  \"type\": \"object\",\n  \"required\": [\n    \"personalizations\",\n    \"from\"\n  ],\n  \"properties\": {\n    \"personalizations\": {\n      \"type\": \"array\",\n      \"minItems\": 1,\n      \"maxItems\": 1000,\n      \"items\": {\n        \"type\": \"object\",\n        \"required\": [\n          \"to\"\n        ],\n        \"properties\": {\n          \"to\": {\n            \"type\": \"array\",\n            \"minItems\": 1,\n            \"items\": {\n              \"type\": \"object\",\n              \"required\": [\n                \"email\"\n              ],\n              \"properties\": {\n                \"email\": {\n                  \"type\": \"string\",\n                  \"pattern\": \"^[^@\\\\s]+@[^@\\\\s]+$\"\n                }\n              }\n            }\n          }\n        }\n      }\n    },\n    \"from\": {\n      \"type\": \"object\",\n      \"required\": [\n        \"email\"\n      ],\n      \"properties\": {\n        \"email\": {\n          \"type\": \"string\",\n          \"pattern\": \"^[^@\\\\s]+@[^@\\\\s]+$\"\n        }\n      }\n    },\n    \"subject\": {\n      \"type\": \"string\",\n      \"minLength\": 1\n    },\n    \"content\": {\n      \"type\": \"array\",\n      \"minItems\": 1,\n      \"items\": {\n        \"type\": \"object\",\n        \"required\": [\n          \"type\",\n          \"value\"\n        ],\n        \"properties\": {\n          \"type\": {\n            \"type\": \"string\",\n            \"minLength\": 1\n          },\n          \"value\": {\n            \"type\": \"string\",\n            \"minLength\": 1\n          }\n        }\n      }\n    }\n  },\n  \"anyOf\": [\n    {\n      \"required\": [\n        \"template_id\"\n      ]\n    },\n    {\n      \"required\": [\n        \"subject\",\n        \"content\"\n      ]\n    },\n    {\n      \"required\": [\n        \"content\"\n      ],\n      \"properties\": {\n        \"personalizations\": {\n          \"items\": {\n            \"required\": [\n              \"subject\"\n            ]\n          }\n        }\n      }\n    }\n  ]\n}",
+              "onFailure": "stop",
+              "failureStatus": 400,
+              "failureBody": "{{~\n  j = request.json\n  errs = []\n  if j == null\n    errs = errs | array.add { message: \"Bad Request\", field: null, help: null }\n  else\n    if j.personalizations == null || j.personalizations.size == 0\n      errs = errs | array.add { message: \"The personalizations field is required and must have at least one personalization.\", field: \"personalizations\", help: \"http://sendgrid.com/docs/API_Reference/Web_API_v3/Mail/errors.html#-Personalizations-Errors\" }\n    else\n      for p in j.personalizations\n        if p.to == null || p.to.size == 0\n          errs = errs | array.add { message: \"The to array is required for all personalization objects, and must have at least one email object with a valid email address.\", field: \"personalizations.to\", help: \"http://sendgrid.com/docs/API_Reference/Web_API_v3/Mail/errors.html#message.personalizations.to\" }\n        else\n          for t in p.to\n            if (t.email ?? '' | regex.match `^[^@\\s]+@[^@\\s]+$`).size == 0\n              errs = errs | array.add { message: \"Does not contain a valid address.\", field: \"personalizations.to\", help: \"http://sendgrid.com/docs/API_Reference/Web_API_v3/Mail/errors.html#message.personalizations.to\" }\n            end\n          end\n        end\n      end\n    end\n    if j.from == null || j.from.email == null || j.from.email == \"\"\n      errs = errs | array.add { message: \"The from object must be provided for every email send. It is an object that requires the email parameter, but may also contain a name parameter.\", field: \"from.email\", help: \"http://sendgrid.com/docs/API_Reference/Web_API_v3/Mail/errors.html#message.from\" }\n    end\n    if j.template_id == null && (j.subject == null || j.subject == \"\")\n      errs = errs | array.add { message: \"The subject is required. You can get around this requirement if you use a template with a subject defined or if every personalization has a subject defined.\", field: \"subject\", help: \"http://sendgrid.com/docs/API_Reference/Web_API_v3/Mail/errors.html#message.subject\" }\n    end\n    if j.template_id == null && (j.content == null || j.content.size == 0)\n      errs = errs | array.add { message: \"Unless a valid template_id is provided, the content parameter is required. There must be at least one defined content block. We typically suggest both text/plain and text/html blocks are included, but only one block is required.\", field: \"content\", help: \"http://sendgrid.com/docs/API_Reference/Web_API_v3/Mail/errors.html#message.content\" }\n    end\n  end\n  if errs.size == 0\n    for e in validation.errors\n      errs = errs | array.add { message: e, field: null, help: null }\n    end\n  end\n~}}\n{{ { errors: errs } | to_json }}"
+            },
+            "name": "Check the body"
+          },
+          {
+            "type": "send-email",
+            "enabled": true,
+            "settings": {
+              "deliverTo": "inbox",
+              "from": "{{ if request.json.from.name }}{{ request.json.from.name }} <{{ request.json.from.email }}>{{ else }}{{ request.json.from.email }}{{ end }}",
+              "to": "{{ to = [] }}{{ for p in request.json.personalizations }}{{ for t in p.to }}{{ to = to | array.add t.email }}{{ end }}{{ end }}{{ to | array.join ', ' }}",
+              "cc": "",
+              "subject": "{{ request.json.subject ?? request.json.personalizations[0].subject ?? ('SendGrid template ' + request.json.template_id) }}",
+              "bodyFormat": "html",
+              "body": "{{~ html = null; text = null\n    for c in request.json.content\n      if c.type == \"text/html\"; html = c.value; else if c.type == \"text/plain\"; text = c.value; end\n    end ~}}\n{{~ if html ~}}{{ html }}{{~ else if text ~}}<pre>{{ text | string.replace '&' '&amp;' | string.replace '<' '&lt;' }}</pre>{{~ else ~}}\n<p>Sent with SendGrid template {{ request.json.template_id | string.replace '&' '&amp;' | string.replace '<' '&lt;' }}. Its dynamic data was:</p>\n<pre>{{ request.json.personalizations[0].dynamic_template_data | to_json | string.replace '&' '&amp;' | string.replace '<' '&lt;' }}</pre>\n{{~ end ~}}",
+              "saveAs": "email",
+              "onFailure": "continue",
+              "waitUntilSent": true
+            },
+            "name": "Deliver to our Inbox"
+          }
+        ]
+      }
+    ]
+  }
+]

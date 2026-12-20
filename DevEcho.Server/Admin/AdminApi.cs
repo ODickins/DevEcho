@@ -52,6 +52,7 @@ public static partial class AdminApi
         MapTemplateHelper(api);
         MapFlows(api.MapGroup("/flows"), paths);
         MapTransfer(api.MapGroup("/flows"), paths);
+        MapTemplates(api.MapGroup("/flow-templates"), paths);
         MapExtras(api, paths);
         MapHistory(api.MapGroup("/history"));
         return app;

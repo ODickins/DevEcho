@@ -1,0 +1,273 @@
+[
+  {
+    "template": "email/sendgrid",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v3/mail/send",
+    "status": 202,
+    "contains": "",
+    "headers": {
+      "Authorization": "Bearer SG.test"
+    },
+    "json": {
+      "personalizations": [
+        {
+          "to": [
+            {
+              "email": "dev@example.test"
+            }
+          ]
+        }
+      ],
+      "from": {
+        "email": "app@example.test"
+      },
+      "subject": "Hi",
+      "content": [
+        {
+          "type": "text/plain",
+          "value": "Hello"
+        }
+      ]
+    }
+  },
+  {
+    "template": "email/sendgrid",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v3/mail/send",
+    "status": 400,
+    "contains": "The subject is required",
+    "headers": {
+      "Authorization": "Bearer SG.test"
+    },
+    "json": {
+      "personalizations": [
+        {
+          "to": [
+            {
+              "email": "dev@example.test"
+            }
+          ]
+        }
+      ],
+      "from": {
+        "email": "app@example.test"
+      },
+      "content": [
+        {
+          "type": "text/plain",
+          "value": "Hello"
+        }
+      ]
+    }
+  },
+  {
+    "template": "email/mailgun",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v3/mg.example.test/messages",
+    "status": 200,
+    "contains": "Queued. Thank you.",
+    "headers": {
+      "Authorization": "Basic YXBpOmtleS10ZXN0"
+    },
+    "form": {
+      "from": "app@example.test",
+      "to": "dev@example.test",
+      "subject": "Hi",
+      "text": "Hello"
+    }
+  },
+  {
+    "template": "email/mailgun",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v3/mg.example.test/messages",
+    "status": 400,
+    "contains": "'to' parameter is missing",
+    "headers": {
+      "Authorization": "Basic YXBpOmtleS10ZXN0"
+    },
+    "form": {
+      "from": "app@example.test",
+      "subject": "Hi",
+      "text": "Hello"
+    }
+  },
+  {
+    "template": "email/postmark",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/email",
+    "status": 200,
+    "contains": "\"ErrorCode\": 0",
+    "headers": {
+      "X-Postmark-Server-Token": "server-token"
+    },
+    "json": {
+      "From": "app@example.test",
+      "To": "dev@example.test",
+      "Subject": "Hi",
+      "TextBody": "Hello"
+    }
+  },
+  {
+    "template": "email/postmark",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/email",
+    "status": 422,
+    "contains": "Provide either email TextBody or HtmlBody or both.",
+    "headers": {
+      "X-Postmark-Server-Token": "server-token"
+    },
+    "json": {
+      "From": "app@example.test",
+      "To": "dev@example.test",
+      "Subject": "Hi"
+    }
+  },
+  {
+    "template": "email/aws-ses",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v2/email/outbound-emails",
+    "status": 200,
+    "contains": "\"MessageId\"",
+    "headers": {
+      "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261220/eu-west-2/ses/aws4_request, SignedHeaders=host, Signature=abc"
+    },
+    "json": {
+      "FromEmailAddress": "app@example.test",
+      "Destination": {
+        "ToAddresses": [
+          "dev@example.test"
+        ]
+      },
+      "Content": {
+        "Simple": {
+          "Subject": {
+            "Data": "Hi"
+          },
+          "Body": {
+            "Text": {
+              "Data": "Hello"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "template": "email/aws-ses",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v2/email/outbound-emails",
+    "status": 400,
+    "contains": "Missing final '@domain'",
+    "headers": {
+      "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261220/eu-west-2/ses/aws4_request, SignedHeaders=host, Signature=abc"
+    },
+    "json": {
+      "FromEmailAddress": "app",
+      "Destination": {
+        "ToAddresses": [
+          "dev@example.test"
+        ]
+      },
+      "Content": {
+        "Simple": {
+          "Subject": {
+            "Data": "Hi"
+          },
+          "Body": {
+            "Text": {
+              "Data": "Hello"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "template": "email/resend",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/emails",
+    "status": 200,
+    "contains": "\"id\"",
+    "headers": {
+      "Authorization": "Bearer re_test"
+    },
+    "json": {
+      "from": "App <app@example.test>",
+      "to": [
+        "dev@example.test"
+      ],
+      "subject": "Hi",
+      "html": "<p>Hello</p>"
+    }
+  },
+  {
+    "template": "email/resend",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/emails",
+    "status": 422,
+    "contains": "Missing `to` field.",
+    "headers": {
+      "Authorization": "Bearer re_test"
+    },
+    "json": {
+      "from": "app@example.test",
+      "subject": "Hi",
+      "html": "<p>Hello</p>"
+    }
+  },
+  {
+    "template": "email/brevo",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v3/smtp/email",
+    "status": 201,
+    "contains": "\"messageId\"",
+    "headers": {
+      "api-key": "xkeysib-test"
+    },
+    "json": {
+      "sender": {
+        "email": "app@example.test"
+      },
+      "to": [
+        {
+          "email": "dev@example.test"
+        }
+      ],
+      "subject": "Hi",
+      "textContent": "Hello"
+    }
+  },
+  {
+    "template": "email/brevo",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v3/smtp/email",
+    "status": 400,
+    "contains": "subject is missing",
+    "headers": {
+      "api-key": "xkeysib-test"
+    },
+    "json": {
+      "sender": {
+        "email": "app@example.test"
+      },
+      "to": [
+        {
+          "email": "dev@example.test"
+        }
+      ],
+      "textContent": "Hello"
+    }
+  }
+]

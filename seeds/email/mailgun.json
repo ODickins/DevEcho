@@ -1,0 +1,122 @@
+[
+  {
+    "name": "Mailgun: send a message",
+    "description": "Mocks Mailgun's Messages API (https://documentation.mailgun.com/docs/mailgun/api-reference/send/mailgun/messages). Point the SDK's base URL at DevEcho (for EU accounts it would be api.eu.mailgun.net). Needs HTTP Basic auth with the user name \"api\" and any key. Takes form or multipart fields from, to, subject and text, html or template, and answers 400 with Mailgun's { message } body when one is missing. A good request gets 200 with an id and \"Queued. Thank you.\" and the email lands in our Inbox.",
+    "method": "POST",
+    "pathTemplate": "/v3/{domain}/messages",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Missing or bad API key",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(request.headers.authorization | string.starts_with \"Basic \") || !(request.headers.authorization | string.slice 6 | string.base64_decode | string.starts_with \"api:\") }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": [
+                {
+                  "name": "WWW-Authenticate",
+                  "value": "Basic realm=\"MG API\""
+                }
+              ]
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "text/plain",
+              "body": "Forbidden"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Missing fields",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ ((request.form.from) == null || (request.form.from) == '') || ((request.form.to) == null || (request.form.to) == '') || (((request.form['text']) == null || (request.form['text']) == '') && ((request.form['html']) == null || (request.form['html']) == '') && ((request.form['amp-html']) == null || (request.form['amp-html']) == '') && ((request.form['template']) == null || (request.form['template']) == '')) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if ((f.from) == null || (f.from) == '')\n    errs = errs | array.add ({ message: \"'from' parameter is missing\" })\n  end\n  if ((f.to) == null || (f.to) == '')\n    errs = errs | array.add ({ message: \"'to' parameter is missing\" })\n  end\n  if ((f['text']) == null || (f['text']) == '') && ((f['html']) == null || (f['html']) == '') && ((f['amp-html']) == null || (f['amp-html']) == '') && ((f['template']) == null || (f['template']) == '')\n    errs = errs | array.add ({ message: \"Need at least one of 'text', 'html', 'amp-html' or 'template' parameters specified\" })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "send-email",
+            "enabled": true,
+            "settings": {
+              "deliverTo": "inbox",
+              "from": "{{ request.form.from }}",
+              "to": "{{ if (request.form.to | object.typeof) == 'array' }}{{ request.form.to | array.join ', ' }}{{ else }}{{ request.form.to }}{{ end }}",
+              "cc": "",
+              "subject": "{{ request.form.subject }}",
+              "bodyFormat": "html",
+              "body": "{{ if request.form.html }}{{ request.form.html }}{{ else if request.form.text }}<pre>{{ request.form.text | string.replace '&' '&amp;' | string.replace '<' '&lt;' }}</pre>{{ else }}<p>Sent with Mailgun template {{ request.form.template }}.</p>{{ end }}",
+              "saveAs": "email",
+              "onFailure": "continue",
+              "waitUntilSent": true
+            },
+            "name": "Deliver to our Inbox"
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{\n  \"id\": \"<{{ date.now | date.to_string '%Y%m%d%H%M%S' }}.{{ fake.between 100000 999999 }}@{{ request.route.domain }}>\",\n  \"message\": \"Queued. Thank you.\"\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

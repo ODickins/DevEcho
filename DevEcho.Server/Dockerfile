@@ -18,6 +18,8 @@ WORKDIR /src
 COPY DevEcho.Server/DevEcho.Server.csproj DevEcho.Server/
 RUN dotnet restore DevEcho.Server/DevEcho.Server.csproj
 COPY DevEcho.Server/ DevEcho.Server/
+# Ready-made flow templates ("New from template" on the Flows page); the project copies them beside the app as seeds/.
+COPY seeds/ seeds/
 COPY --from=web /src/DevEcho.Server/wwwroot DevEcho.Server/wwwroot
 RUN dotnet publish DevEcho.Server/DevEcho.Server.csproj -c Release -o /app/publish --no-restore
 
@@ -32,7 +34,8 @@ ENV ASPNETCORE_HTTP_PORTS=8080 \
     DevEcho__HistoryRetention=7.00:00:00 \
     DevEcho__HistoryCleanupInterval=01:00:00 \
     DevEcho__Smtp__Port=2525 \
-    DevEcho__HttpProxy__Port=8888
+    DevEcho__HttpProxy__Port=8888 \
+    DevEcho__TemplatesPath=/app/seeds
 
 USER root
 RUN mkdir -p /data/fixtures && chown -R $APP_UID /data
