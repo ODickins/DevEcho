@@ -51,7 +51,7 @@ Useful admin endpoints (all under the admin path):
 - A flow has an ordered list of **branches**. The first **enabled** branch whose **conditions all pass** answers the request.
 - Every flow ends with exactly one **Catch-all** branch: no conditions, always last, answers whatever the branches above it didn't. If you leave it out, DevEcho adds one that answers `200` with an empty body. Switch it off (`"enabled": false`) only if unmatched requests should fall through to another flow.
 - A branch runs its **processors** in order. The first is always **Response setup** (status code and headers). Each later step can write the body, check the request, call out, wait, or save values for later steps.
-- A check that fails (Validate request, Auth check, Verify signature, Rate limit, Fault injection) answers and stops the branch.
+- A check that fails (Validate request, Auth check, Identity check, Verify signature, Rate limit, Fault injection) answers and stops the branch.
 - If a step throws, DevEcho answers `500` with `{ "errorMessage": "...", "flow": "...", "processor": "..." }` and an `X-DevEcho-Error` header. Write your own error bodies with an `errorMessage` field too, so callers see one shape.
 
 Use branches for **scenarios**. A good mock of an upstream has a happy path in the Catch-all and one branch per failure the consuming service has to handle (missing auth, not found, declined, validation error, timeout, rate limited). Trigger scenarios with data the caller already sends (a magic card number, an id prefix) or with a test-only header such as `X-Mock-Scenario`.
@@ -400,6 +400,7 @@ Things that trip agents up:
 - DevEcho is plain HTTP. Microsoft.Identity.Web needs `AzureAd:RequireHttpsMetadata=false` and `AzureAd:TokenValidationParameters:ValidIssuers` (both set by `WithDevEchoEntraId`); a web app (`AddMicrosoftIdentityWebApp`) also needs `Configure<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme, o => o.RequireHttpsMetadata = false)` in code. Don't set `AzureAd:Audience` for v2 APIs.
 - Without `WithStrictApps()`, any client id and redirect URI is accepted, so apps work before they're registered.
 - Tests can get tokens without a browser: the token endpoint takes `grant_type=password` (password ignored) and `client_credentials`.
+- To protect a mocked API with one of these providers, add an `identity-check` step: `{ "type": "identity-check", "settings": { "provider": "entra", "groups": "App Admins", "roles": "Admin", "match": "any", "onFailure": "stop" } }` (401 for a bad token, 403 for missing groups/roles/scopes/claims; result in `vars.identity`).
 - Outside Aspire, providers load from a JSON array at `DevEcho__IdentitySeedFile` (export format from the Identity page).
 
 ## Assert what happened from tests

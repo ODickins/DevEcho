@@ -570,3 +570,7 @@ html, body, #root {
     border-bottom: 1px solid var(--gray-a5);
   }
 }
+
+/* Clickable badges (Identity check helper). */
+.chip-button { cursor: pointer; border: 0; font-family: inherit; }
+.chip-button:focus-visible { outline: 2px solid var(--focus-8); outline-offset: 1px; }

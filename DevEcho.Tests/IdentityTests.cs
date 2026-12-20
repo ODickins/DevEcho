@@ -17,6 +17,7 @@ using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.IdentityModel.Validators;
+using static DevEcho.Tests.TestHelpers;
 
 namespace DevEcho.Tests;
 
@@ -388,6 +389,90 @@ public sealed partial class IdentityTests : IDisposable
     }
 
     /// <summary>Wraps a public certificate so ReadResponse can check signatures with it.</summary>
+    [Fact]
+    public async Task Identity_check_step_accepts_only_this_providers_tokens_and_checks_groups_roles_and_claims()
+    {
+        var entra = await CreateProviderAsync("entra-id");
+        var keycloak = await CreateProviderAsync("keycloak");
+        var tenant = (string)entra["tenant"]!;
+        var apiId = AppId(entra, "API");
+
+        await _client.CreateFlowAsync(Flow("Admins only", "GET", "/secure/admin", CatchAll(Status(),
+            Step("identity-check", new
+            {
+                provider = "entra", audience = apiId, groups = "App Admins", roles = "Admin", scopes = "access_as_user", match = "all",
+                claims = new[] { new { name = "tid", value = tenant } }, onFailure = "stop",
+            }),
+            Body("{{ vars.identity.name }}|{{ vars.identity.groups | array.join ',' }}|{{ vars.identity.roles | array.join ',' }}"))));
+        await _client.CreateFlowAsync(Flow("Report", "GET", "/secure/report", CatchAll(Status(),
+            Step("identity-check", new { provider = "entra", roles = "Admin, Writer", match = "any", onFailure = "continue" }),
+            Body("{{ vars.identity.ok }}|{{ vars.identity.status }}|{{ vars.identity.username }}"))));
+
+        async Task<string> EntraToken(string user) => (string)(await TokenAsync($"/admin/idp/entra/{tenant}/oauth2/v2.0/token", new()
+        {
+            ["grant_type"] = "password", ["client_id"] = apiId, ["username"] = user, ["scope"] = $"api://{apiId}/access_as_user",
+        }))["access_token"]!;
+
+        async Task<HttpResponseMessage> Call(string path, string? token)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, path);
+            if (token is not null)
+            {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            }
+
+            return await _client.SendAsync(request, Ct);
+        }
+
+        var alex = (string)UserNamed(entra, "Alex Admin")["username"]!;
+        var sam = (string)UserNamed(entra, "Sam Developer")["username"]!;
+        var riley = (string)UserNamed(entra, "Riley Reader")["username"]!;
+
+        var ok = await Call("/secure/admin", await EntraToken(alex));
+        Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+        Assert.Equal("Alex Admin|App Admins,Developers|Admin", await ok.Content.ReadAsStringAsync(Ct));
+
+        var forbidden = await Call("/secure/admin", await EntraToken(sam));
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        Assert.Contains("Missing group: App Admins", await forbidden.Content.ReadAsStringAsync(Ct));
+
+        var missing = await Call("/secure/admin", null);
+        Assert.Equal(HttpStatusCode.Unauthorized, missing.StatusCode);
+        Assert.Contains("Missing Bearer token", await missing.Content.ReadAsStringAsync(Ct));
+
+        // A token from another provider (even a real-looking one) is refused: only this provider's key is trusted.
+        var keycloakToken = (string)(await TokenAsync("/admin/idp/keycloak/realms/dev/protocol/openid-connect/token", new()
+        {
+            ["grant_type"] = "password", ["client_id"] = AppId(keycloak, "Web app"), ["username"] = (string)UserNamed(keycloak, "Alex Admin")["username"]!, ["scope"] = "openid",
+        }))["access_token"]!;
+        var foreign = await Call("/secure/admin", keycloakToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, foreign.StatusCode);
+        Assert.Contains("wasn't issued by", await foreign.Content.ReadAsStringAsync(Ct));
+
+        // A token from this provider but for another app is refused too.
+        var webToken = (string)(await TokenAsync($"/admin/idp/entra/{tenant}/oauth2/v2.0/token", new()
+        {
+            ["grant_type"] = "password", ["client_id"] = AppId(entra, "Web app"), ["username"] = alex, ["scope"] = "openid profile",
+        }))["id_token"]!;
+        var otherApp = await Call("/secure/admin", webToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, otherApp.StatusCode);
+        Assert.Contains($"not {apiId}", await otherApp.Content.ReadAsStringAsync(Ct));
+
+        // Any one role of the list will do, and "continue" leaves the decision to later steps.
+        Assert.Equal($"true|200|{sam}", await (await Call("/secure/report", await EntraToken(sam))).Content.ReadAsStringAsync(Ct));
+        Assert.Equal($"false|403|{riley}", await (await Call("/secure/report", await EntraToken(riley))).Content.ReadAsStringAsync(Ct));
+    }
+
+    [Fact]
+    public async Task Identity_check_step_settings_are_validated()
+    {
+        var response = await _client.PostAsJsonAsync("/admin/api/flows/validate", Flow("Bad", "GET", "/bad", CatchAll(Status(),
+            Step("identity-check", new { provider = "Not A Slug", claims = new[] { new { name = "", value = "x" } } }), Body("x"))), Ct);
+        var body = await response.Content.ReadAsStringAsync(Ct);
+        Assert.Contains("slug", body);
+        Assert.Contains("claim name", body);
+    }
+
     private sealed class SigningMaterialStub(X509Certificate2 certificate)
     {
         public SigningMaterial Material { get; } = new()

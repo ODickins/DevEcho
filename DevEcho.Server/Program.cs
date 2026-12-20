@@ -77,6 +77,7 @@ builder.Services.AddSingleton<IProcessor, RateLimitProcessor>();
 builder.Services.AddSingleton<IProcessor, SequenceProcessor>();
 builder.Services.AddSingleton<IProcessor, FakeDataProcessor>();
 builder.Services.AddSingleton<IProcessor, AuthCheckProcessor>();
+builder.Services.AddSingleton<IProcessor, IdentityCheckProcessor>();
 builder.Services.AddSingleton<IProcessor, CorsProcessor>();
 builder.Services.AddSingleton<IProcessor, StaticFileProcessor>();
 builder.Services.AddSingleton<IProcessor, PaginateProcessor>();

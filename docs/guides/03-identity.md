@@ -28,6 +28,10 @@ When your app sends someone to the provider, we show the sign-in page: pick a pe
 
 **Try sign-in** on a provider's page runs the whole round trip in DevEcho, as any of its apps, and shows the tokens we issued. The **Activity** tab lists every sign-in, token and error.
 
+## Protect a mock with a sign-in
+
+Your flows can demand a token from one of these providers: add an **Identity check** step (Checks) to a branch, pick the provider and click the groups, roles or scopes the caller must have. Callers without a token get 401, callers without the right group or role get 403, as a real API behind Entra ID would answer. The Checks guide has the details.
+
 ## Microsoft Entra ID
 
 The Entra ID template covers what apps built on Microsoft.Identity.Web, MSAL and plain OpenID Connect rely on:
