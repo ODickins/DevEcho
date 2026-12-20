@@ -1,0 +1,171 @@
+[
+  {
+    "name": "DVLA: Vehicle Enquiry Service",
+    "description": "Mocks the DVLA Vehicle Enquiry Service API (https://developer-portal.driver-vehicle-licensing.api.gov.uk/apis/vehicle-enquiry-service/vehicle-enquiry-service-description.html). Needs an x-api-key header. Takes { \"registrationNumber\" } and answers DVLA's { errors: [{ status, code, title, detail }] } body: 400 ENQ103 for a badly formed registration, and 404 Vehicle Not Found for any registration ending in \"NF\" (e.g. AB12CNF). Other registrations get made-up but repeatable vehicle details: the same registration always returns the same make, colour, year, tax and MOT.",
+    "method": "POST",
+    "pathTemplate": "/vehicle-enquiry/v1/vehicles",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Missing API key",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ ((request.headers[\"x-api-key\"]) == null || (request.headers[\"x-api-key\"]) == '') }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 403,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"message\": \"Forbidden\" }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Bad registration",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ request.json == null || (regex.match (request.json.registrationNumber ?? '' | string.replace ' ' '' | string.upcase) `^[A-Z0-9]{2,7}$`).size == 0 }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{\n  \"errors\": [\n    {\n      \"status\": \"400\",\n      \"code\": \"ENQ103\",\n      \"title\": \"Bad Request\",\n      \"detail\": \"Invalid format for field - vehicle registration number\"\n    }\n  ]\n}"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Vehicle not found",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ (request.json.registrationNumber ?? '' | string.replace ' ' '' | string.upcase) | string.ends_with 'NF' }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 404,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{\n  \"errors\": [\n    {\n      \"status\": \"404\",\n      \"code\": \"404\",\n      \"title\": \"Vehicle Not Found\",\n      \"detail\": \"Record for vehicle not found\"\n    }\n  ]\n}"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "fake-data",
+            "enabled": true,
+            "settings": {
+              "locale": "en_GB",
+              "seed": "{{ (request.json.registrationNumber ?? '' | string.replace ' ' '' | string.upcase) }}",
+              "saveAs": "fake",
+              "shape": "one",
+              "countMode": "fixed",
+              "count": 1,
+              "values": [
+                {
+                  "name": "r1",
+                  "kind": "random.double"
+                },
+                {
+                  "name": "r2",
+                  "kind": "random.double"
+                },
+                {
+                  "name": "r3",
+                  "kind": "random.double"
+                },
+                {
+                  "name": "r4",
+                  "kind": "random.double"
+                },
+                {
+                  "name": "r5",
+                  "kind": "random.double"
+                },
+                {
+                  "name": "r6",
+                  "kind": "random.double"
+                }
+              ]
+            },
+            "name": "Same details for the same registration"
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ v = vars.fake\n    reg = (request.json.registrationNumber ?? '' | string.replace ' ' '' | string.upcase)\n    year = 2008 + (v.r1 * 17 | math.floor)\n    month = 1 + (v.r2 * 12 | math.floor)\n    fuels = [\"PETROL\", \"DIESEL\", \"ELECTRICITY\", \"HYBRID ELECTRIC\"]\n    fuel = fuels[v.r3 * 4 | math.floor | object.format \"0\" | string.to_int]\n    electric = fuel == \"ELECTRICITY\"\n    makes = [\"FORD\", \"VAUXHALL\", \"VOLKSWAGEN\", \"BMW\", \"AUDI\", \"TOYOTA\", \"NISSAN\", \"MERCEDES-BENZ\", \"KIA\", \"HYUNDAI\", \"PEUGEOT\", \"SKODA\", \"RENAULT\", \"HONDA\", \"MINI\", \"TESLA\"]\n    colours = [\"WHITE\", \"BLACK\", \"SILVER\", \"GREY\", \"BLUE\", \"RED\", \"GREEN\", \"ORANGE\"]\n    make = makes[v.r5 * 16 | math.floor | object.format \"0\" | string.to_int]\n    colour = colours[v.r6 * 8 | math.floor | object.format \"0\" | string.to_int]\n    taxed = v.r4 > 0.1\n    mot_due = year > 2023 ? \"No details held by DVLA\" : (v.r4 > 0.15 ? \"Valid\" : \"Not valid\") ~}}\n{\n  \"registrationNumber\": \"{{ reg }}\",\n  \"taxStatus\": \"{{ taxed ? 'Taxed' : 'Untaxed' }}\",\n  {{~ if taxed ~}}\n  \"taxDueDate\": \"{{ date.now | date.add_months (1 + (v.r2 * 11 | math.floor)) | date.to_string '%Y-%m-01' }}\",\n  {{~ end ~}}\n  \"motStatus\": \"{{ mot_due }}\",\n  {{~ if mot_due != \"No details held by DVLA\" ~}}\n  \"motExpiryDate\": \"{{ date.now | date.add_days ((v.r4 * 360 | math.floor) - 30) | date.to_string '%F' }}\",\n  {{~ end ~}}\n  \"make\": \"{{ make }}\",\n  \"monthOfFirstRegistration\": \"{{ year }}-{{ month | math.format '00' }}\",\n  \"yearOfManufacture\": {{ year }},\n  \"engineCapacity\": {{ electric ? 0 : (998 + (v.r1 * 1500 | math.floor)) }},\n  \"co2Emissions\": {{ electric ? 0 : (95 + (v.r2 * 90 | math.floor)) }},\n  \"fuelType\": \"{{ fuel }}\",\n  \"markedForExport\": false,\n  \"colour\": \"{{ colour }}\",\n  \"typeApproval\": \"M1\",\n  \"dateOfLastV5CIssued\": \"{{ date.now | date.add_days (-(v.r3 * 900 | math.floor)) | date.to_string '%F' }}\",\n  \"wheelplan\": \"2 AXLE RIGID BODY\",\n  \"revenueWeight\": {{ 1400 + (v.r3 * 800 | math.floor) }},\n  \"euroStatus\": \"{{ year >= 2015 ? 'EURO 6' : 'EURO 5' }}\",\n  \"realDrivingEmissions\": \"{{ year >= 2019 ? '1' : '0' }}\"\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

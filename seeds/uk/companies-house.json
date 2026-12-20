@@ -1,0 +1,140 @@
+[
+  {
+    "name": "Companies House: company profile",
+    "description": "Mocks the Companies House Public Data API company profile (https://developer-specs.company-information.service.gov.uk/companies-house-public-data-api/reference/company-profile/company-profile). Needs HTTP Basic auth with the API key as the user name and an empty password. Company numbers must be 8 characters (e.g. 01234567 or SC123456). Numbers starting \"99\" get 404 company-profile-not-found. Others get a made-up but repeatable active company.",
+    "method": "GET",
+    "pathTemplate": "/company/{companyNumber}",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Missing API key",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(request.headers.authorization | string.starts_with \"Basic \") || (request.headers.authorization | string.slice 6 | string.base64_decode | string.split \":\" | array.first) == \"\" }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": [
+                {
+                  "name": "WWW-Authenticate",
+                  "value": "Basic realm=\"CHS API\""
+                }
+              ]
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"error\": \"Invalid Authorization\", \"type\": \"ch:service\" }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Company not found",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ (regex.match request.route.companyNumber `^[A-Z0-9]{8}$`).size == 0 || (request.route.companyNumber | string.starts_with '99') }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 404,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"errors\": [{ \"error\": \"company-profile-not-found\", \"type\": \"ch:service\" }] }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "fake-data",
+            "enabled": true,
+            "settings": {
+              "locale": "en_GB",
+              "seed": "{{ request.route.companyNumber }}",
+              "saveAs": "fake",
+              "shape": "one",
+              "countMode": "fixed",
+              "count": 1,
+              "values": [
+                {
+                  "name": "name",
+                  "kind": "company.companyName"
+                },
+                {
+                  "name": "street",
+                  "kind": "address.streetAddress"
+                },
+                {
+                  "name": "town",
+                  "kind": "address.city"
+                },
+                {
+                  "name": "postcode",
+                  "kind": "address.zipCode"
+                },
+                {
+                  "name": "r",
+                  "kind": "random.double"
+                }
+              ]
+            },
+            "name": "Same company for the same number"
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ c = vars.fake\n    incorporated = date.now | date.add_days (-(365 + (c.r * 9000 | math.floor)))\n    kind = (request.route.companyNumber | string.starts_with \"SC\") ? \"Scotland\" : \"england-wales\" ~}}\n{\n  \"company_name\": {{ c.name | string.upcase + \" LTD\" | to_json }},\n  \"company_number\": \"{{ request.route.companyNumber }}\",\n  \"company_status\": \"active\",\n  \"type\": \"ltd\",\n  \"jurisdiction\": \"{{ kind == 'Scotland' ? 'scotland' : 'england-wales' }}\",\n  \"date_of_creation\": \"{{ incorporated | date.to_string '%F' }}\",\n  \"has_charges\": false,\n  \"has_insolvency_history\": false,\n  \"has_been_liquidated\": false,\n  \"can_file\": true,\n  \"undeliverable_registered_office_address\": false,\n  \"registered_office_is_in_dispute\": false,\n  \"registered_office_address\": {\n    \"address_line_1\": {{ c.street | to_json }},\n    \"locality\": {{ c.town | to_json }},\n    \"postal_code\": {{ c.postcode | to_json }},\n    \"country\": \"{{ kind == 'Scotland' ? 'Scotland' : 'England' }}\"\n  },\n  \"sic_codes\": [\"{{ sics = ['62020', '62012', '70229', '47910', '56101']; sics[c.r * 5 | math.floor | object.format '0' | string.to_int] }}\"],\n  \"accounts\": {\n    \"accounting_reference_date\": { \"day\": \"31\", \"month\": \"03\" },\n    \"next_due\": \"{{ date.now | date.add_months 6 | date.to_string '%Y-12-31' }}\",\n    \"next_made_up_to\": \"{{ date.now | date.to_string '%Y-03-31' }}\",\n    \"overdue\": false,\n    \"last_accounts\": { \"made_up_to\": \"{{ date.now | date.add_years (-1) | date.to_string '%Y-03-31' }}\", \"type\": \"micro-entity\" }\n  },\n  \"confirmation_statement\": {\n    \"next_due\": \"{{ date.now | date.add_months 4 | date.to_string '%F' }}\",\n    \"next_made_up_to\": \"{{ date.now | date.add_months 3 | date.to_string '%F' }}\",\n    \"overdue\": false\n  },\n  \"links\": {\n    \"self\": \"/company/{{ request.route.companyNumber }}\",\n    \"filing_history\": \"/company/{{ request.route.companyNumber }}/filing-history\",\n    \"officers\": \"/company/{{ request.route.companyNumber }}/officers\",\n    \"persons_with_significant_control\": \"/company/{{ request.route.companyNumber }}/persons-with-significant-control\"\n  },\n  \"etag\": \"{{ request.route.companyNumber | string.sha1 }}\"\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

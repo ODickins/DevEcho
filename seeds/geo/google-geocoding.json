@@ -1,0 +1,139 @@
+[
+  {
+    "name": "Google Maps: geocode an address",
+    "description": "Mocks the Google Maps Geocoding API (https://developers.google.com/maps/documentation/geocoding/requests-geocoding). Point the client at DevEcho instead of maps.googleapis.com. Like Google, it always answers 200 and puts the outcome in status: REQUEST_DENIED without a key, INVALID_REQUEST without address, latlng, place_id or components, and ZERO_RESULTS for the address \"nowhere\". Other addresses get one repeatable ROOFTOP result in the UK.",
+    "method": "GET",
+    "pathTemplate": "/maps/api/geocode/json",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Rejected",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; (((request.query.key) == null || (request.query.key) == '')) || (((request.query.address) == null || (request.query.address) == '') && ((request.query.latlng) == null || (request.query.latlng) == '') && ((request.query.place_id) == null || (request.query.place_id) == '') && ((request.query.components) == null || (request.query.components) == '')) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if ((request.query.key) == null || (request.query.key) == '')\n    errs = errs | array.add ({ error_message: \"You must use an API key to authenticate each request to Google Maps Platform APIs. For additional information, please refer to http://g.co/dev/maps-no-account\", results: [], status: \"REQUEST_DENIED\" })\n  end\n  if ((request.query.address) == null || (request.query.address) == '') && ((request.query.latlng) == null || (request.query.latlng) == '') && ((request.query.place_id) == null || (request.query.place_id) == '') && ((request.query.components) == null || (request.query.components) == '')\n    errs = errs | array.add ({ error_message: \"Invalid request. Missing the 'address', 'components', 'latlng' or 'place_id' parameter.\", results: [], status: \"INVALID_REQUEST\" })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "No results",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "query",
+            "key": "address",
+            "operator": "equals",
+            "value": "nowhere",
+            "ignoreCase": true
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"results\": [], \"status\": \"ZERO_RESULTS\" }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "fake-data",
+            "enabled": true,
+            "settings": {
+              "locale": "en_GB",
+              "seed": "{{ request.query.address ?? request.query.latlng ?? request.query.place_id ?? request.query.components }}",
+              "saveAs": "fake",
+              "shape": "one",
+              "countMode": "fixed",
+              "count": 1,
+              "values": [
+                {
+                  "name": "num",
+                  "kind": "address.buildingNumber"
+                },
+                {
+                  "name": "street",
+                  "kind": "address.streetName"
+                },
+                {
+                  "name": "city",
+                  "kind": "address.city"
+                },
+                {
+                  "name": "county",
+                  "kind": "address.county"
+                },
+                {
+                  "name": "lat",
+                  "kind": "random.double"
+                },
+                {
+                  "name": "lng",
+                  "kind": "random.double"
+                }
+              ]
+            },
+            "name": "Make the data"
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ a = vars.fake\n    lat = 50.5 + a.lat * 5\n    lng = -3.5 + a.lng * 4\n    pcs = ['SW1A 2AA', 'M1 1AE', 'B1 1BB', 'LS1 4DY', 'EH1 1YZ', 'CF10 1EP', 'BS1 4DJ', 'NE1 7RU']; postcode = pcs[vars.fake.lat * 8 | math.floor | object.format '0' | string.to_int]\n    pid = \"ChIJ\" + (request.query | to_json | string.md5 | string.slice 0 23) ~}}\n{\n  \"results\": [\n    {\n      \"address_components\": [\n        { \"long_name\": \"{{ a.num }}\", \"short_name\": \"{{ a.num }}\", \"types\": [\"street_number\"] },\n        { \"long_name\": {{ a.street | to_json }}, \"short_name\": {{ a.street | to_json }}, \"types\": [\"route\"] },\n        { \"long_name\": {{ a.city | to_json }}, \"short_name\": {{ a.city | to_json }}, \"types\": [\"postal_town\"] },\n        { \"long_name\": {{ a.county | to_json }}, \"short_name\": {{ a.county | to_json }}, \"types\": [\"administrative_area_level_2\", \"political\"] },\n        { \"long_name\": \"England\", \"short_name\": \"England\", \"types\": [\"administrative_area_level_1\", \"political\"] },\n        { \"long_name\": \"United Kingdom\", \"short_name\": \"GB\", \"types\": [\"country\", \"political\"] },\n        { \"long_name\": \"{{ postcode }}\", \"short_name\": \"{{ postcode }}\", \"types\": [\"postal_code\"] }\n      ],\n      \"formatted_address\": {{ a.num + \" \" + a.street + \", \" + a.city + \" \" + postcode + \", UK\" | to_json }},\n      \"geometry\": {\n        \"location\": { \"lat\": {{ lat | math.round 7 }}, \"lng\": {{ lng | math.round 7 }} },\n        \"location_type\": \"ROOFTOP\",\n        \"viewport\": {\n          \"northeast\": { \"lat\": {{ lat + 0.0013 | math.round 7 }}, \"lng\": {{ lng + 0.0013 | math.round 7 }} },\n          \"southwest\": { \"lat\": {{ lat - 0.0013 | math.round 7 }}, \"lng\": {{ lng - 0.0013 | math.round 7 }} }\n        }\n      },\n      \"place_id\": \"{{ pid }}\",\n      \"plus_code\": { \"compound_code\": \"{{ pid | string.slice 4 4 | string.upcase }}+{{ pid | string.slice 8 2 | string.upcase }} {{ a.city }}, UK\", \"global_code\": \"9C3X{{ pid | string.slice 4 4 | string.upcase }}+{{ pid | string.slice 8 2 | string.upcase }}\" },\n      \"types\": [\"street_address\"]\n    }\n  ],\n  \"status\": \"OK\"\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

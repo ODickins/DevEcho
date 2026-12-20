@@ -84,6 +84,11 @@ public sealed class FlowTemplateTests(FlowTemplateTests.Host host) : IClassFixtu
         var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.True((int)response.StatusCode == test.Status, $"{name}: expected {test.Status}, got {(int)response.StatusCode}: {body}");
         Assert.Contains(test.Contains ?? string.Empty, body, StringComparison.Ordinal);
+        if (response.Content.Headers.ContentType?.MediaType?.Contains("json", StringComparison.OrdinalIgnoreCase) == true && body.Trim().Length > 0)
+        {
+            // A template that builds JSON by hand must still produce JSON.
+            using var _ = JsonDocument.Parse(body);
+        }
     }
 
     private static HttpRequestMessage BuildRequest(TemplateCase test)

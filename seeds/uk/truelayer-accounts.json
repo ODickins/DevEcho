@@ -1,0 +1,96 @@
+[
+  {
+    "name": "TrueLayer: list bank accounts",
+    "description": "Mocks TrueLayer's Data API list accounts (https://docs.truelayer.com/docs/retrieve-account-and-transaction-data). Point the data API base URL (api.truelayer-sandbox.com) at DevEcho. Needs a Bearer access token; answers 401 invalid_token without one. Returns two accounts (current and savings) from the mock bank, with sort codes and IBANs that stay the same for the same token.",
+    "method": "GET",
+    "pathTemplate": "/data/v1/accounts",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Missing token",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(request.headers[\"authorization\"] | string.starts_with \"Bearer \") }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"error\": \"invalid_token\", \"error_description\": \"Invalid access token.\", \"error_details\": {} }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": [
+                {
+                  "name": "X-Request-Id",
+                  "value": "{{ guid }}"
+                }
+              ]
+            }
+          },
+          {
+            "type": "fake-data",
+            "enabled": true,
+            "settings": {
+              "locale": "en_GB",
+              "seed": "{{ request.headers.authorization }}",
+              "saveAs": "fake",
+              "shape": "one",
+              "countMode": "fixed",
+              "count": 1,
+              "values": [
+                {
+                  "name": "a1",
+                  "kind": "finance.account"
+                },
+                {
+                  "name": "a2",
+                  "kind": "finance.account"
+                }
+              ]
+            },
+            "name": "Make the data"
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ now = date.now | date.to_string '%FT%T.000Z' ~}}\n{\n  \"results\": [\n    {\n      \"update_timestamp\": \"{{ now }}\",\n      \"account_id\": \"{{ request.headers.authorization | string.md5 | string.slice 0 32 }}\",\n      \"account_type\": \"TRANSACTION\",\n      \"display_name\": \"Club Lloyds\",\n      \"currency\": \"GBP\",\n      \"account_number\": { \"iban\": \"GB35LOYD30963{{ vars.fake.a1 | string.slice 0 8 }}\", \"number\": \"{{ vars.fake.a1 | string.slice 0 8 }}\", \"sort_code\": \"30-96-34\", \"swift_bic\": \"LOYDGB2L\" },\n      \"provider\": { \"display_name\": \"Mock Bank\", \"provider_id\": \"mock\", \"logo_uri\": \"https://truelayer-provider-assets.s3.amazonaws.com/global/logos/mock.svg\" }\n    },\n    {\n      \"update_timestamp\": \"{{ now }}\",\n      \"account_id\": \"{{ request.headers.authorization | string.sha1 | string.slice 0 32 }}\",\n      \"account_type\": \"SAVINGS\",\n      \"display_name\": \"Easy Saver\",\n      \"currency\": \"GBP\",\n      \"account_number\": { \"iban\": \"GB81LOYD30963{{ vars.fake.a2 | string.slice 0 8 }}\", \"number\": \"{{ vars.fake.a2 | string.slice 0 8 }}\", \"sort_code\": \"30-96-34\", \"swift_bic\": \"LOYDGB2L\" },\n      \"provider\": { \"display_name\": \"Mock Bank\", \"provider_id\": \"mock\", \"logo_uri\": \"https://truelayer-provider-assets.s3.amazonaws.com/global/logos/mock.svg\" }\n    }\n  ],\n  \"status\": \"Succeeded\"\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

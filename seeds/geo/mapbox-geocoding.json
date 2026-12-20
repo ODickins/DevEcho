@@ -1,0 +1,171 @@
+[
+  {
+    "name": "Mapbox: forward geocoding (v6)",
+    "description": "Mocks Mapbox Geocoding API v6 forward search (https://docs.mapbox.com/api/search/geocoding/#forward-geocoding-with-search-text-input). Needs an access_token query value (pk. or sk.) and q. Answers 401 \"Not Authorized - No Token\" or \"Invalid Token\", and 422 when q is missing. Returns up to limit (default 1, at most 3) repeatable address features as GeoJSON.",
+    "method": "GET",
+    "pathTemplate": "/search/geocode/v6/forward",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "No token",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ ((request.query.access_token) == null || (request.query.access_token) == '') }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"message\": \"Not Authorized - No Token\" }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Invalid token",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(request.query.access_token | string.starts_with 'pk.') && !(request.query.access_token | string.starts_with 'sk.') }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"message\": \"Not Authorized - Invalid Token\" }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Missing query",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ ((request.query.q) == null || (request.query.q) == '') }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 422,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"message\": \"q is required\", \"error_code\": \"InvalidInput\" }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "fake-data",
+            "enabled": true,
+            "settings": {
+              "locale": "en_GB",
+              "seed": "{{ request.query.q | string.downcase }}",
+              "saveAs": "fake",
+              "shape": "one",
+              "countMode": "fixed",
+              "count": 1,
+              "values": [
+                {
+                  "name": "num",
+                  "kind": "address.buildingNumber"
+                },
+                {
+                  "name": "street",
+                  "kind": "address.streetName"
+                },
+                {
+                  "name": "city",
+                  "kind": "address.city"
+                },
+                {
+                  "name": "county",
+                  "kind": "address.county"
+                },
+                {
+                  "name": "lat",
+                  "kind": "random.double"
+                },
+                {
+                  "name": "lng",
+                  "kind": "random.double"
+                }
+              ]
+            },
+            "name": "Make the data"
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ a = vars.fake\n    limit = (request.query.limit ?? \"1\") | string.to_int\n    if limit > 3; limit = 3; end\n    if limit < 1; limit = 1; end\n    pcs = ['SW1A 2AA', 'M1 1AE', 'B1 1BB', 'LS1 4DY', 'EH1 1YZ', 'CF10 1EP', 'BS1 4DJ', 'NE1 7RU']; postcode = pcs[vars.fake.lat * 8 | math.floor | object.format '0' | string.to_int] ~}}\n{\n  \"type\": \"FeatureCollection\",\n  \"features\": [\n    {{~ for i in 0..(limit - 1)\n         lat = 50.5 + a.lat * 5 + i * 0.01\n         lng = -3.5 + a.lng * 4 + i * 0.01\n         mid = \"dXJuOm1ieGFkcjo\" + ((request.query.q + i) | string.md5 | string.slice 0 24)\n         num = (a.num | string.to_int) + i * 2 ~}}\n    {\n      \"type\": \"Feature\",\n      \"id\": \"{{ mid }}\",\n      \"geometry\": { \"type\": \"Point\", \"coordinates\": [{{ lng | math.round 6 }}, {{ lat | math.round 6 }}] },\n      \"properties\": {\n        \"mapbox_id\": \"{{ mid }}\",\n        \"feature_type\": \"address\",\n        \"full_address\": {{ num + \" \" + a.street + \", \" + a.city + \", \" + postcode + \", United Kingdom\" | to_json }},\n        \"name\": {{ num + \" \" + a.street | to_json }},\n        \"name_preferred\": {{ num + \" \" + a.street | to_json }},\n        \"place_formatted\": {{ a.city + \", \" + postcode + \", United Kingdom\" | to_json }},\n        \"coordinates\": { \"longitude\": {{ lng | math.round 6 }}, \"latitude\": {{ lat | math.round 6 }}, \"accuracy\": \"rooftop\", \"routable_points\": [{ \"name\": \"default\", \"latitude\": {{ lat | math.round 6 }}, \"longitude\": {{ lng | math.round 6 }} }] },\n        \"context\": {\n          \"address\": { \"mapbox_id\": \"{{ mid }}\", \"address_number\": \"{{ num }}\", \"street_name\": {{ a.street | to_json }}, \"name\": {{ num + \" \" + a.street | to_json }} },\n          \"street\": { \"mapbox_id\": \"dXJuOm1ieGFkcjpzdHJlZXQ\", \"name\": {{ a.street | to_json }} },\n          \"postcode\": { \"mapbox_id\": \"dXJuOm1ieHBsYzpwb3N0Y29kZQ\", \"name\": \"{{ postcode }}\" },\n          \"place\": { \"mapbox_id\": \"dXJuOm1ieHBsYzpwbGFjZQ\", \"name\": {{ a.city | to_json }}, \"wikidata_id\": \"Q84\" },\n          \"region\": { \"mapbox_id\": \"dXJuOm1ieHBsYzpyZWdpb24\", \"name\": \"England\", \"region_code\": \"ENG\", \"region_code_full\": \"GB-ENG\" },\n          \"country\": { \"mapbox_id\": \"dXJuOm1ieHBsYzpJdVk\", \"name\": \"United Kingdom\", \"country_code\": \"GB\", \"country_code_alpha_3\": \"GBR\" }\n        }\n      }\n    }{{ if !for.last }},{{ end }}\n    {{~ end ~}}\n  ],\n  \"attribution\": \"NOTICE: © 2026 Mapbox and its suppliers. All rights reserved. Use of this data is subject to the Mapbox Terms of Service (https://www.mapbox.com/about/maps/). This response and the information it contains may not be retained.\"\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

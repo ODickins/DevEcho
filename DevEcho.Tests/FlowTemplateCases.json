@@ -1373,5 +1373,299 @@
     "json": {
       "messages": []
     }
+  },
+  {
+    "template": "uk/dvla-vehicle-enquiry",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/vehicle-enquiry/v1/vehicles",
+    "status": 200,
+    "contains": "\"registrationNumber\": \"AB12CDE\"",
+    "headers": {
+      "x-api-key": "test-key"
+    },
+    "json": {
+      "registrationNumber": "AB12 CDE"
+    }
+  },
+  {
+    "template": "uk/dvla-vehicle-enquiry",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/vehicle-enquiry/v1/vehicles",
+    "status": 404,
+    "contains": "Vehicle Not Found",
+    "headers": {
+      "x-api-key": "test-key"
+    },
+    "json": {
+      "registrationNumber": "AB12CNF"
+    }
+  },
+  {
+    "template": "uk/postcodes-io",
+    "kind": "happy",
+    "method": "GET",
+    "path": "/postcodes/SW1A2AA",
+    "status": 200,
+    "contains": "\"postcode\": \"SW1A 2AA\"",
+    "headers": {}
+  },
+  {
+    "template": "uk/postcodes-io",
+    "kind": "failure",
+    "method": "GET",
+    "path": "/postcodes/NOTAPOSTCODE",
+    "status": 404,
+    "contains": "Invalid postcode",
+    "headers": {}
+  },
+  {
+    "template": "uk/companies-house",
+    "kind": "happy",
+    "method": "GET",
+    "path": "/company/01234567",
+    "status": 200,
+    "contains": "\"company_status\": \"active\"",
+    "headers": {
+      "Authorization": "Basic YXBpLWtleS0xMjM6"
+    }
+  },
+  {
+    "template": "uk/companies-house",
+    "kind": "failure",
+    "method": "GET",
+    "path": "/company/99999999",
+    "status": 404,
+    "contains": "company-profile-not-found",
+    "headers": {
+      "Authorization": "Basic YXBpLWtleS0xMjM6"
+    }
+  },
+  {
+    "template": "uk/hmrc-vat-check",
+    "kind": "happy",
+    "method": "GET",
+    "path": "/organisations/vat/check-vat-number/lookup/123456789",
+    "status": 200,
+    "contains": "\"vatNumber\": \"123456789\"",
+    "headers": {
+      "Authorization": "Bearer test-token",
+      "Accept": "application/vnd.hmrc.2.0+json"
+    }
+  },
+  {
+    "template": "uk/hmrc-vat-check",
+    "kind": "failure",
+    "method": "GET",
+    "path": "/organisations/vat/check-vat-number/lookup/12345",
+    "status": 400,
+    "contains": "Vrn parameters should be 9 or 12 digits",
+    "headers": {
+      "Authorization": "Bearer test-token",
+      "Accept": "application/vnd.hmrc.2.0+json"
+    }
+  },
+  {
+    "template": "uk/royal-mail-tracking",
+    "kind": "happy",
+    "method": "GET",
+    "path": "/mailpieces/v2/AB123456789GB/events",
+    "status": 200,
+    "contains": "\"statusCategory\": \"DELIVERED\"",
+    "headers": {
+      "X-IBM-Client-Id": "client-id",
+      "X-IBM-Client-Secret": "client-secret"
+    }
+  },
+  {
+    "template": "uk/royal-mail-tracking",
+    "kind": "failure",
+    "method": "GET",
+    "path": "/mailpieces/v2/NOPE/events",
+    "status": 400,
+    "contains": "E1142",
+    "headers": {
+      "X-IBM-Client-Id": "client-id",
+      "X-IBM-Client-Secret": "client-secret"
+    }
+  },
+  {
+    "template": "uk/dpd-tracking",
+    "kind": "happy",
+    "method": "GET",
+    "path": "/parcels/15501234567890",
+    "status": 200,
+    "contains": "\"parcelStatus\": \"Out for delivery\"",
+    "headers": {}
+  },
+  {
+    "template": "uk/dpd-tracking",
+    "kind": "failure",
+    "method": "GET",
+    "path": "/parcels/00001234567890",
+    "status": 404,
+    "contains": "Parcel not found",
+    "headers": {}
+  },
+  {
+    "template": "uk/credit-check",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/credit-check/v1/consumer",
+    "status": 200,
+    "contains": "\"decision\": \"DECLINE\"",
+    "headers": {
+      "Authorization": "Bearer test"
+    },
+    "json": {
+      "forename": "Jane",
+      "surname": "Decline",
+      "dateOfBirth": "1990-04-01",
+      "address": {
+        "postcode": "SW1A 2AA"
+      }
+    }
+  },
+  {
+    "template": "uk/credit-check",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/credit-check/v1/consumer",
+    "status": 400,
+    "contains": "The applicant must be 18 or older",
+    "headers": {
+      "Authorization": "Bearer test"
+    },
+    "json": {
+      "forename": "Jane",
+      "surname": "Doe",
+      "dateOfBirth": "2020-01-01",
+      "address": {
+        "postcode": "SW1A 2AA"
+      }
+    }
+  },
+  {
+    "template": "uk/truelayer-accounts",
+    "kind": "happy",
+    "method": "GET",
+    "path": "/data/v1/accounts",
+    "status": 200,
+    "contains": "\"status\": \"Succeeded\"",
+    "headers": {
+      "Authorization": "Bearer eyJ.test.token"
+    }
+  },
+  {
+    "template": "uk/truelayer-accounts",
+    "kind": "failure",
+    "method": "GET",
+    "path": "/data/v1/accounts",
+    "status": 401,
+    "contains": "invalid_token",
+    "headers": {}
+  },
+  {
+    "template": "geo/google-geocoding",
+    "kind": "happy",
+    "method": "GET",
+    "path": "/maps/api/geocode/json?address=10+Downing+St,+London&key=test",
+    "status": 200,
+    "contains": "\"status\": \"OK\"",
+    "headers": {}
+  },
+  {
+    "template": "geo/google-geocoding",
+    "kind": "failure",
+    "method": "GET",
+    "path": "/maps/api/geocode/json?address=10+Downing+St",
+    "status": 200,
+    "contains": "\"status\":\"REQUEST_DENIED\"",
+    "headers": {}
+  },
+  {
+    "template": "geo/google-places-text-search",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v1/places:searchText",
+    "status": 200,
+    "contains": "\"displayName\"",
+    "headers": {
+      "X-Goog-Api-Key": "test",
+      "X-Goog-FieldMask": "places.displayName,places.formattedAddress"
+    },
+    "json": {
+      "textQuery": "Spicy Vegetarian Food in London",
+      "maxResultCount": 2
+    }
+  },
+  {
+    "template": "geo/google-places-text-search",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v1/places:searchText",
+    "status": 400,
+    "contains": "FieldMask is a required parameter",
+    "headers": {
+      "X-Goog-Api-Key": "test"
+    },
+    "json": {
+      "textQuery": "pizza"
+    }
+  },
+  {
+    "template": "geo/mapbox-geocoding",
+    "kind": "happy",
+    "method": "GET",
+    "path": "/search/geocode/v6/forward?q=10+Downing+Street&access_token=pk.test&limit=2",
+    "status": 200,
+    "contains": "\"type\": \"FeatureCollection\"",
+    "headers": {}
+  },
+  {
+    "template": "geo/mapbox-geocoding",
+    "kind": "failure",
+    "method": "GET",
+    "path": "/search/geocode/v6/forward?q=10+Downing+Street",
+    "status": 401,
+    "contains": "Not Authorized - No Token",
+    "headers": {}
+  },
+  {
+    "template": "geo/getaddress-autocomplete",
+    "kind": "happy",
+    "method": "GET",
+    "path": "/autocomplete/10%20Downing?api-key=test&top=3",
+    "status": 200,
+    "contains": "\"suggestions\"",
+    "headers": {}
+  },
+  {
+    "template": "geo/getaddress-autocomplete",
+    "kind": "failure",
+    "method": "GET",
+    "path": "/autocomplete/10%20Downing",
+    "status": 401,
+    "contains": "Invalid API key",
+    "headers": {}
+  },
+  {
+    "template": "geo/loqate-find",
+    "kind": "happy",
+    "method": "GET",
+    "path": "/Capture/Interactive/Find/v1.10/json3.ws?Key=AA11-AA11-AA11-AA11&Text=10+Downing&Countries=GB",
+    "status": 200,
+    "contains": "\"Type\": \"Address\"",
+    "headers": {}
+  },
+  {
+    "template": "geo/loqate-find",
+    "kind": "failure",
+    "method": "GET",
+    "path": "/Capture/Interactive/Find/v1.10/json3.ws?Key=nope&Text=10+Downing",
+    "status": 200,
+    "contains": "\"Error\":\"2\"",
+    "headers": {}
   }
 ]
