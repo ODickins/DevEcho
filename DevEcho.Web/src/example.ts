@@ -1,5 +1,6 @@
 import type { TestRequest } from './api'
 import type { Draft } from './components/TestDialog'
+import { fillXmlWithFakeData, isXmlType, looksLikeXml } from './xml'
 
 /** Turns a stored or rendered request into the Test dialog's draft: body type from its Content-Type. */
 export function fromTestRequest(request: TestRequest, fallbackMethod: string): Draft {
@@ -9,9 +10,10 @@ export function fromTestRequest(request: TestRequest, fallbackMethod: string): D
   const bodyType: Draft['bodyType'] = body === '' ? 'none'
     : contentType.includes('x-www-form-urlencoded') ? 'form'
     : contentType.includes('json') || (!contentType && /^\s*[[{]/.test(body)) ? 'json'
+    : isXmlType(contentType) || (!contentType && looksLikeXml(body)) ? 'xml'
     : 'text'
-  // The Body tab sets these Content-Types itself; keep any other (e.g. text/xml) as a header.
-  const keep = (name: string) => !(name.toLowerCase() === 'content-type' && bodyType !== 'text' && bodyType !== 'none')
+  // The Body tab sets JSON and form Content-Types itself; keep any other (e.g. text/xml; action=...) as a header.
+  const keep = (name: string) => !(name.toLowerCase() === 'content-type' && (bodyType === 'json' || bodyType === 'form'))
   return {
     method: request.method || fallbackMethod,
     path: request.path ?? '/',
@@ -54,11 +56,22 @@ const FAKE_FIELDS: [RegExp, string][] = [
   [/^(uuid|guid|requestid|idempotencykey|reference)$/, '{{ fake.uuid }}'],
 ]
 
+/** The fake data template for a field or element name, or null when the name isn't a well-known one. */
+function fakeFor(name: string): string | null {
+  const normal = name.toLowerCase().replace(/[_-]/g, '')
+  return FAKE_FIELDS.find(([pattern]) => pattern.test(normal))?.[1] ?? null
+}
+
 /**
- * Swaps the text values of well-known JSON fields (email, name, subject, city…) for fake data templates, so each send
- * gets new values. Numbers, codes and anything unrecognised are left alone. Returns null when the body isn't JSON.
+ * Swaps the text values of well-known JSON fields or XML elements (email, name, subject, city…) for fake data
+ * templates, so each send gets new values. Numbers, codes and anything unrecognised are left alone. Returns null when
+ * the body is neither JSON nor XML.
  */
 export function fillWithFakeData(body: string): { body: string; changed: number } | null {
+  if (looksLikeXml(body)) {
+    // XML text is escaped, so a fake "O'Brien & Co" can't break the document.
+    return fillXmlWithFakeData(body, (name) => fakeFor(name)?.replace(/ \}\}$/, ' | xml.escape }}') ?? null)
+  }
   let parsed: unknown
   try {
     parsed = JSON.parse(body)
@@ -72,11 +85,10 @@ export function fillWithFakeData(body: string): { body: string; changed: number 
     if (node && typeof node === 'object') {
       return Object.fromEntries(Object.entries(node as Record<string, unknown>).map(([key, value]) => {
         if (typeof value === 'string' && !value.includes('{{')) {
-          const name = key.toLowerCase().replace(/[_-]/g, '')
-          const match = FAKE_FIELDS.find(([pattern]) => pattern.test(name))
-          if (match) {
+          const fake = fakeFor(key)
+          if (fake) {
             changed++
-            return [key, match[1]]
+            return [key, fake]
           }
         }
         return [key, visit(value)]

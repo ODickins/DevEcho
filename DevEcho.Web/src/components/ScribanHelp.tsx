@@ -9,6 +9,8 @@ const VARIABLES: [string, string][] = [
   ['request.headers["content-type"]', 'Request headers, lower-case names'],
   ['request.body', 'Raw body text'],
   ['request.json.<field>', 'Body parsed as JSON (null if not JSON)'],
+  ['request.xml.<Root>.<Element>', 'Body parsed as XML, namespaces dropped; attributes are ["@name"]'],
+  ['request.soap.body.<field>', 'The SOAP operation (also .operation, .namespace, .version, .action, .header)'],
   ['request.form.<field>', 'Form fields for form posts'],
   ['response.status_code', 'Current status (also headers, body)'],
   ['previous.body', 'Output of the processor before this one'],
@@ -19,6 +21,8 @@ const VARIABLES: [string, string][] = [
   ['guid', 'A new random GUID'],
   ['to_json <value>', 'Serializes a value as JSON'],
   ['parse_json <text>', 'Parses JSON text into an object'],
+  ['<value> | xml.escape', 'Escapes text for XML (also xml.xpath, xml.list, to_xml, parse_xml)'],
+  ['soap.envelope <xml>', 'Wraps XML in an Envelope matching the request (also soap.fault)'],
   ['date.now', 'Current time (plus all Scriban built-ins)'],
 ]
 

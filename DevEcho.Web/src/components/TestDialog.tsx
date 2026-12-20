@@ -17,13 +17,19 @@ import { BodyViewer } from './BodyViewer'
 import { HeaderTable } from './HeaderTable'
 import { KeyValueRows, type Row } from './KeyValueRows'
 import { EmptyState } from './Page'
+import { isXmlType, looksLikeXml, soapEnvelope, xmlContentType } from '../xml'
 
-type BodyType = 'json' | 'text' | 'form' | 'none'
+type BodyType = 'json' | 'xml' | 'text' | 'form' | 'none'
 
-const CONTENT_TYPES: Record<Exclude<BodyType, 'none'>, string> = {
+const CONTENT_TYPES: Record<Exclude<BodyType, 'none' | 'xml'>, string> = {
   json: 'application/json',
   text: 'text/plain',
   form: 'application/x-www-form-urlencoded',
+}
+
+/** The Content-Type the Body tab sends: XML follows the body (SOAP 1.2 gets application/soap+xml). */
+function bodyContentType(draft: Pick<Draft, 'bodyType' | 'body'>): string {
+  return draft.bodyType === 'xml' ? xmlContentType(draft.body) : CONTENT_TYPES[draft.bodyType as keyof typeof CONTENT_TYPES]
 }
 
 export interface Draft {
@@ -64,6 +70,7 @@ export function fromHistory(entry: HistoryDetail): Draft {
   const bodyType: BodyType = bytes.length === 0 ? 'none'
     : contentType.includes('json') ? 'json'
     : contentType.includes('x-www-form-urlencoded') ? 'form'
+    : isXmlType(contentType) || (!contentType && looksLikeXml(requestBody)) ? 'xml'
     : 'text'
   if (bodyType === 'json' || bodyType === 'form') skip.add('content-type')
   return {
@@ -87,7 +94,7 @@ export function toRequest(draft: Draft): TestRequest {
   let body = ''
   if (draft.bodyType !== 'none') {
     if (!headers.some((h) => h.name.toLowerCase() === 'content-type')) {
-      headers.push({ name: 'Content-Type', value: CONTENT_TYPES[draft.bodyType] })
+      headers.push({ name: 'Content-Type', value: bodyContentType(draft) })
     }
     body = draft.bodyType === 'form'
       ? new URLSearchParams(enabled(draft.form).map((r) => [r.name, r.value])).toString()
@@ -257,7 +264,7 @@ export function RequestEditor({ draft, onChange: set, startTab = 'query' }: {
             <KeyValueRows rows={draft.headers} onChange={(headers) => set({ headers })} namePlaceholder="key" addLabel="Add header" />
             {draft.bodyType !== 'none' && (
               <Text as="p" size="1" color="gray" mt="3">
-                Content-Type is set to {CONTENT_TYPES[draft.bodyType]} from the Body tab unless you add your own.
+                Content-Type is set to {bodyContentType(draft)} from the Body tab unless you add your own.
               </Text>
             )}
           </Tabs.Content>
@@ -266,14 +273,23 @@ export function RequestEditor({ draft, onChange: set, startTab = 'query' }: {
               <SegmentedControl.Root value={draft.bodyType} onValueChange={(v) => set({ bodyType: v as BodyType })}>
                 <SegmentedControl.Item value="none">None</SegmentedControl.Item>
                 <SegmentedControl.Item value="json">JSON</SegmentedControl.Item>
+                <SegmentedControl.Item value="xml">XML</SegmentedControl.Item>
                 <SegmentedControl.Item value="text">Text</SegmentedControl.Item>
                 <SegmentedControl.Item value="form">Form</SegmentedControl.Item>
               </SegmentedControl.Root>
               {draft.bodyType === 'form' && (
                 <KeyValueRows rows={draft.form} onChange={(form) => set({ form })} namePlaceholder="field" addLabel="Add field" />
               )}
-              {(draft.bodyType === 'json' || draft.bodyType === 'text') && (
-                <CodeEditor value={draft.body} language={draft.bodyType === 'json' ? 'json' : 'plaintext'}
+              {draft.bodyType === 'xml' && (
+                <Flex gap="2" align="center" wrap="wrap">
+                  <Text size="1" color="gray">Start from:</Text>
+                  <Button size="1" variant="soft" onClick={() => set({ body: soapEnvelope('1.1') })}>SOAP 1.1 envelope</Button>
+                  <Button size="1" variant="soft" onClick={() => set({ body: soapEnvelope('1.2') })}>SOAP 1.2 envelope</Button>
+                  <Text size="1" color="gray">SOAP 1.1 services usually want a SOAPAction header too.</Text>
+                </Flex>
+              )}
+              {(draft.bodyType === 'json' || draft.bodyType === 'xml' || draft.bodyType === 'text') && (
+                <CodeEditor value={draft.body} language={draft.bodyType === 'text' ? 'plaintext' : draft.bodyType}
                   minHeight={260} maxHeight={520} label="Request body" onChange={(body) => set({ body })} />
               )}
               {draft.bodyType === 'none' && <Text size="2" color="gray">No body is sent.</Text>}

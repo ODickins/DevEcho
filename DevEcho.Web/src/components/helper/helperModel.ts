@@ -152,11 +152,31 @@ export function pathInScope(path: string, loops: OpenLoop[]): string {
   return path
 }
 
-/** What clicking a tree path inserts: the bare path inside {{ }}, a JSON value outside. */
-/** json: the body is JSON, so values outside {{ }} are written with to_json. Other bodies get the plain value. */
-export function insertionFor(path: string, before: string, json = true): string {
+/**
+ * The kind of body a template writes. JSON values go through to_json, XML values through xml.escape (so &, < and
+ * quotes can't break the document), anything else is written as it is. true / false still mean JSON / text.
+ */
+export type BodyFormat = 'json' | 'xml' | 'text'
+
+export function bodyFormat(format: BodyFormat | boolean): BodyFormat {
+  return format === true ? 'json' : format === false ? 'text' : format
+}
+
+/** A value written for the body's format. */
+function written(path: string, format: BodyFormat): string {
+  return format === 'json' ? `{{ to_json ${path} }}` : format === 'xml' ? `{{ ${path} | xml.escape }}` : `{{ ${path} }}`
+}
+
+/** What clicking a tree path inserts: the bare path inside {{ }}, a value written for the body's format outside. */
+export function insertionFor(path: string, before: string, format: BodyFormat | boolean = 'json'): string {
   const scoped = pathInScope(path, openLoops(before))
-  return insideTemplate(before) ? scoped : json ? `{{ to_json ${scoped} }}` : `{{ ${scoped} }}`
+  return insideTemplate(before) ? scoped : written(scoped, bodyFormat(format))
+}
+
+/** A safe XML element name for a field or variable name. */
+export function xmlName(name: string): string {
+  const cleaned = name.replace(/^[@#]/, '').replace(/[^\w.-]/g, '_')
+  return /^[A-Za-z_]/.test(cleaned) ? cleaned : `_${cleaned}`
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -182,8 +202,16 @@ function indent(text: string, by: string): string {
 }
 
 /** A JSON array built from a list. With fields, each item becomes an object of those fields; otherwise the item itself. */
-export function loopSnippet(listPath: string, variable: string, fields: string[], json = true): string {
-  if (!json) {
+export function loopSnippet(listPath: string, variable: string, fields: string[], format: BodyFormat | boolean = 'json'): string {
+  const kind = bodyFormat(format)
+  if (kind === 'xml') {
+    const element = xmlName(variable.charAt(0).toUpperCase() + variable.slice(1))
+    const inner = fields.length
+      ? `<${element}>\n${fields.map((f) => `  <${xmlName(f)}>{{ ${formatPath([variable, f])} | xml.escape }}</${xmlName(f)}>`).join('\n')}\n</${element}>`
+      : `<${element}>{{ ${variable} | xml.escape }}</${element}>`
+    return `{{~ for ${variable} in ${listPath} ~}}\n${inner}\n{{~ end ~}}`
+  }
+  if (kind === 'text') {
     const line = fields.length ? fields.map((f) => `{{ ${formatPath([variable, f])} }}`).join(' ') : `{{ ${variable} }}`
     return `{{~ for ${variable} in ${listPath} ~}}\n${line}\n{{~ end ~}}`
   }
@@ -311,8 +339,8 @@ export function conditionExpression(path: string, test: ConditionTest, value: st
 }
 
 /** if / else as a snippet: tab moves from the "then" text to the "else" text. */
-export function ifSnippet(expression: string, withElse: boolean, json = true): string {
-  if (!json) {
+export function ifSnippet(expression: string, withElse: boolean, format: BodyFormat | boolean = 'json'): string {
+  if (bodyFormat(format) !== 'json') {
     return withElse
       ? `{{ if ${expression} }}\${1:yes}{{ else }}\${2:no}{{ end }}`
       : `{{ if ${expression} }}\${1:yes}{{ end }}`
@@ -322,12 +350,15 @@ export function ifSnippet(expression: string, withElse: boolean, json = true): s
     : `{{ if ${expression} }}\${1:"yes"}{{ end }}`
 }
 
-export function valueSnippet(path: string, json = true): string {
-  return json ? `{{ to_json ${path} }}` : `{{ ${path} }}`
+export function valueSnippet(path: string, format: BodyFormat | boolean = 'json'): string {
+  return written(path, bodyFormat(format))
 }
 
-export function defaultSnippet(path: string, fallback: string, json = true): string {
-  return json ? `{{ to_json (${path} ?? ${literal(fallback)}) }}` : `{{ ${path} ?? ${literal(fallback)} }}`
+export function defaultSnippet(path: string, fallback: string, format: BodyFormat | boolean = 'json'): string {
+  const kind = bodyFormat(format)
+  return kind === 'json' ? `{{ to_json (${path} ?? ${literal(fallback)}) }}`
+    : kind === 'xml' ? `{{ (${path} ?? ${literal(fallback)}) | xml.escape }}`
+    : `{{ ${path} ?? ${literal(fallback)} }}`
 }
 
 export function snake(text: string): string {
@@ -335,10 +366,9 @@ export function snake(text: string): string {
 }
 
 /** A fake value from the Fake data catalogue key, e.g. "person.fullName" → {{ to_json fake.person.full_name }}. */
-export function fakeSnippet(kind: string, json = true): string {
+export function fakeSnippet(kind: string, format: BodyFormat | boolean = 'json'): string {
   const [group, item] = kind.split('.')
-  const path = `fake.${group}.${snake(item ?? '')}`
-  return json ? `{{ to_json ${path} }}` : `{{ ${path} }}`
+  return written(`fake.${group}.${snake(item ?? '')}`, bodyFormat(format))
 }
 
 /** Snippet placeholders (${1:x}) written out as plain text, for the parts of the UI that show a snippet. */
@@ -453,7 +483,8 @@ const normalize = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '')
 
 /** Where each top-level part of the state ranks when two fields match equally: the request and vars first. */
 function sourceRank(path: string): number {
-  if (path.startsWith('request.json') || path.startsWith('request.route') || path.startsWith('request.query')) return 0
+  if (path.startsWith('request.json') || path.startsWith('request.soap') || path.startsWith('request.xml')
+    || path.startsWith('request.route') || path.startsWith('request.query')) return 0
   if (path.startsWith('vars')) return 1
   if (path.startsWith('store')) return 2
   if (path.startsWith('request')) return 3
@@ -468,12 +499,18 @@ function compatible(field: ValueKind, candidate: ValueKind): boolean {
 }
 
 /**
- * Guesses a source for each field by name and kind (orderId ↔ order_id). A list field takes a list; a field inside
+ * Guesses a source for each field by name and kind (orderId ↔ order_id). matchObjects false leaves objects to be written field by field. A list field takes a list; a field inside
  * a list prefers that list's items. Anything without a good match keeps its example value.
  */
-export function autoMatch(fields: ExampleField[], offered: Candidate[]): Record<string, Source> {
+export function autoMatch(fields: ExampleField[], offered: Candidate[], matchObjects = true): Record<string, Source> {
   const result: Record<string, Source> = {}
   for (const field of fields) {
+    // XML wrappers (Envelope, Body, the operation) share names with the request's, so they're written element by
+    // element unless someone picks an object for them.
+    if (!matchObjects && field.kind === 'object') {
+      result[field.key] = { kind: 'fixed' }
+      continue
+    }
     const parentList = field.lists.length ? result[field.lists[field.lists.length - 1]] : undefined
     const loopList = parentList?.kind === 'path' ? parentList.path : undefined
     if (field.lists.length && !loopList) {

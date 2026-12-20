@@ -22,6 +22,7 @@ jsonDefaults.setDiagnosticsOptions({ validate: true, allowComments: false, trail
 loader.config({ monaco })
 
 export const SCRIBAN = 'scriban-json'
+export const SCRIBAN_XML = 'scriban-xml'
 
 /** What templates can read. Children of each node are what Monaco suggests after a dot. */
 interface Node { doc: string; children?: Record<string, Node> }
@@ -33,6 +34,7 @@ const MESSAGE = (what: string): Record<string, Node> => ({
   content_type: leaf(`${what} content type`),
   body: leaf(`${what} body as text`),
   json: leaf(`${what} body parsed as JSON (null if not JSON)`),
+  xml: leaf(`${what} body parsed as XML, namespaces dropped (null if not XML)`),
 })
 
 const ROOT: Record<string, Node> = {
@@ -50,6 +52,18 @@ const ROOT: Record<string, Node> = {
       content_type: leaf('Content-Type of the body'),
       body: leaf('Raw body text'),
       json: leaf('Body parsed as JSON (null if not JSON)'),
+      xml: leaf('Body parsed as XML, namespaces dropped: request.xml.Envelope.Body… Attributes are ["@name"], repeated elements are lists'),
+      soap: {
+        doc: 'The SOAP envelope, when the body is one (null otherwise)',
+        children: {
+          version: leaf('1.1 or 1.2'),
+          action: leaf('SOAPAction header, or action= in the content type'),
+          operation: leaf('Name of the first element in the Body, e.g. GetOrder'),
+          namespace: leaf("The operation's namespace, to echo in the response"),
+          body: leaf('The operation element as an object, e.g. request.soap.body.Id'),
+          header: leaf('The SOAP Header as an object'),
+        },
+      },
       form: leaf('Form fields for form posts'),
       remote_ip: leaf('Caller IP address'),
     },
@@ -69,6 +83,29 @@ const ROOT: Record<string, Node> = {
   guid: leaf('A new random GUID'),
   to_json: leaf('Serializes a value as JSON: to_json vars.x'),
   parse_json: leaf('Parses JSON text: parse_json request.body'),
+  to_xml: leaf('Writes a value as XML: to_xml vars.order "Order"'),
+  parse_xml: leaf('Parses XML text into an object: parse_xml previous.body'),
+  xml: {
+    doc: 'XML helpers',
+    children: {
+      escape: leaf('Escapes text for XML: {{ request.json.name | xml.escape }}'),
+      cdata: leaf('Wraps text in <![CDATA[ ]]>'),
+      parse: leaf('XML text as an object (namespaces dropped)'),
+      to_xml: leaf('Writes a value as XML: xml.to_xml vars.order "Order"'),
+      xpath: leaf("Runs XPath, namespaces ignored: xml.xpath request.body '//Body/*[1]/Id'"),
+      pretty: leaf('Re-indents XML text'),
+      list: leaf('Always a list, for elements that may appear once or many times'),
+      text: leaf("An element's own text, also when it has attributes"),
+    },
+  },
+  soap: {
+    doc: 'SOAP helpers (version follows the request unless you pass one)',
+    children: {
+      envelope: leaf('Wraps XML in a SOAP Envelope and Body: soap.envelope inner'),
+      fault: leaf('A whole fault envelope: soap.fault "message" "client"|"server" detail'),
+      content_type: leaf('text/xml (1.1) or application/soap+xml (1.2)'),
+    },
+  },
   date: { doc: 'Scriban date functions', children: { now: leaf('Current time'), to_string: leaf('date.to_string d "%F"') } },
   string: {
     doc: 'Scriban string functions',
@@ -140,7 +177,8 @@ export function registerScriban() {
       ],
     },
   })
-  monaco.languages.registerCompletionItemProvider(SCRIBAN, {
+  registerXml()
+  for (const language of [SCRIBAN, SCRIBAN_XML]) monaco.languages.registerCompletionItemProvider(language, {
     triggerCharacters: ['.', '{', ' ', '|'],
     provideCompletionItems(model, position) {
       const before = model.getValueInRange({ startLineNumber: 1, startColumn: 1, endLineNumber: position.lineNumber, endColumn: position.column })
@@ -176,6 +214,57 @@ export function registerScriban() {
         })
       }
       return { suggestions }
+    },
+  })
+}
+
+const CODE_STATE: monaco.languages.IMonarchLanguageRule[] = [
+  [/-?\}\}/, { token: 'delimiter.bracket.scriban', next: '@pop' }],
+  [/[a-zA-Z_]\w*/, { cases: { '@keywords': 'keyword', '@default': 'variable' } }],
+  [/"[^"]*"|'[^']*'/, 'string'],
+  [/\d+(\.\d+)?/, 'number'],
+  [/[|.[\]()=<>!+\-*/%,]/, 'operator'],
+  [/\s+/, 'white'],
+]
+
+const OPEN_CODE: monaco.languages.IMonarchLanguageRule = [/\{\{-?/, { token: 'delimiter.bracket.scriban', next: '@code' }]
+
+/** Scriban inside XML: tags, attributes, comments and CDATA, with {{ }} anywhere (including attribute values). */
+function registerXml() {
+  monaco.languages.register({ id: SCRIBAN_XML })
+  monaco.languages.setLanguageConfiguration(SCRIBAN_XML, {
+    brackets: [['{{', '}}'], ['<', '>'], ['(', ')'], ['[', ']']],
+    comments: { blockComment: ['<!--', '-->'] },
+    autoClosingPairs: [{ open: '(', close: ')' }, { open: '[', close: ']' }, { open: '"', close: '"', notIn: ['string'] }],
+    surroundingPairs: [{ open: '<', close: '>' }, { open: '"', close: '"' }],
+  })
+  monaco.languages.setMonarchTokensProvider(SCRIBAN_XML, {
+    keywords: KEYWORDS,
+    tokenizer: {
+      root: [
+        OPEN_CODE,
+        [/<!--/, { token: 'comment', next: '@comment' }],
+        [/<!\[CDATA\[/, { token: 'string', next: '@cdata' }],
+        [/<\?[\w-]+/, { token: 'metatag', next: '@tag' }],
+        [/<\/?[\w.:-]+/, { token: 'tag', next: '@tag' }],
+        [/&(\w+|#\d+|#x[0-9a-fA-F]+);/, 'string.escape'],
+        [/[^<&{]+/, ''],
+        [/[{&<]/, ''],
+      ],
+      tag: [
+        OPEN_CODE,
+        [/\/?>|\?>/, { token: 'tag', next: '@pop' }],
+        [/[\w.:-]+/, 'attribute.name'],
+        [/=/, 'delimiter'],
+        [/"/, { token: 'attribute.value', next: '@dq' }],
+        [/'/, { token: 'attribute.value', next: '@sq' }],
+        [/\s+/, 'white'],
+      ],
+      dq: [OPEN_CODE, [/[^"{]+/, 'attribute.value'], [/\{/, 'attribute.value'], [/"/, { token: 'attribute.value', next: '@pop' }]],
+      sq: [OPEN_CODE, [/[^'{]+/, 'attribute.value'], [/\{/, 'attribute.value'], [/'/, { token: 'attribute.value', next: '@pop' }]],
+      comment: [[/-->/, { token: 'comment', next: '@pop' }], [/[^-]+/, 'comment'], [/-/, 'comment']],
+      cdata: [[/\]\]>/, { token: 'string', next: '@pop' }], [/[^\]]+/, 'string'], [/\]/, 'string']],
+      code: CODE_STATE,
     },
   })
 }

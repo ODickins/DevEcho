@@ -18,7 +18,7 @@ export interface ProcessorStep {
   settings: JsonObject | null
 }
 
-export type ConditionSource = 'header' | 'query' | 'route' | 'form' | 'json' | 'body' | 'template'
+export type ConditionSource = 'header' | 'query' | 'route' | 'form' | 'json' | 'xml' | 'soapOperation' | 'body' | 'template'
 export type ConditionOperator = 'equals' | 'notEquals' | 'contains' | 'startsWith' | 'regex' | 'exists' | 'notExists'
 
 /** One test on the request. All conditions in a branch must pass; a branch with none is "everything else". */
@@ -533,6 +533,9 @@ export interface TemplateCheck {
   /** null when the output isn't meant to be JSON. */
   isJson: boolean | null
   jsonError: string | null
+  /** Set when the content type is XML (text/xml, application/soap+xml...). */
+  isXml?: boolean | null
+  xmlError?: string | null
   missing: MissingPath[]
 }
 
@@ -722,6 +725,8 @@ export const CONDITION_SOURCES: { value: ConditionSource; label: string; keyLabe
   { value: 'query', label: 'Query', keyLabel: 'page' },
   { value: 'route', label: 'Route value', keyLabel: 'id' },
   { value: 'json', label: 'JSON body', keyLabel: 'order.items[0].id' },
+  { value: 'xml', label: 'XML body (XPath)', keyLabel: '//Body/*[1]/Id' },
+  { value: 'soapOperation', label: 'SOAP operation' },
   { value: 'form', label: 'Form field', keyLabel: 'username' },
   { value: 'body', label: 'Raw body' },
   { value: 'template', label: 'Scriban' },
