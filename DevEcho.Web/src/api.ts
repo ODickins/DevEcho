@@ -81,7 +81,7 @@ export interface ProcessorField {
   required?: boolean
 }
 
-export type ProcessorCategory = 'setup' | 'body' | 'calls' | 'checks' | 'data' | 'timing' | 'protocols' | 'response' | 'notes'
+export type ProcessorCategory = 'setup' | 'body' | 'calls' | 'checks' | 'data' | 'timing' | 'protocols' | 'response' | 'other'
 
 export interface ProcessorType {
   type: string
@@ -718,7 +718,7 @@ export const PROCESSOR_GROUPS: { category: ProcessorCategory; label: string; hin
   { category: 'checks', label: 'Checks', hint: 'Check the request, or fail on purpose.' },
   { category: 'data', label: 'Data', hint: 'Variables, stores, tokens, fake data and logging.' },
   { category: 'timing', label: 'Timing', hint: 'Delays.' },
-  { category: 'notes', label: 'Notes', hint: "Comments for whoever reads the branch next. They don't run." },
+  { category: 'other', label: 'Other', hint: 'Everything else, such as notes for whoever reads the branch next.' },
 ]
 
 export const CONDITION_SOURCES: { value: ConditionSource; label: string; keyLabel?: string }[] = [

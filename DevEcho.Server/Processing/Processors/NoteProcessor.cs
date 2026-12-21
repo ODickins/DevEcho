@@ -18,7 +18,7 @@ public sealed class NoteProcessor : Processor<NoteSettings>
 
     public override string Type => TypeName;
     public override string Name => "Note";
-    public override string Category => ProcessorCategories.Notes;
+    public override string Category => ProcessorCategories.Other;
     public override string Description => "Does nothing when the flow runs. Leaves a comment in the branch for whoever reads it next.";
 
     public override IReadOnlyList<ProcessorField> Fields { get; } =
