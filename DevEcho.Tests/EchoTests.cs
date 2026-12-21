@@ -128,6 +128,22 @@ public sealed class EchoTests : IDisposable
     }
 
     [Fact]
+    public async Task Json_conditions_accept_a_jsonpath_root()
+    {
+        await _client.CreateFlowAsync(Flow("Sms", "POST", "/jsonpath-root",
+            Branch("Valid", [
+                Condition("json", "$.ApiKey", "regex", "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"),
+                Condition("json", "$.Message", "exists"),
+            ], Status("200"), Body("ok")),
+            DisabledCatchAll()));
+
+        var content = new StringContent($"{{\"ApiKey\":\"{Guid.NewGuid()}\",\"Message\":\"hi\"}}", Encoding.UTF8, "application/json");
+        var response = await _client.PostAsync("/jsonpath-root", content, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("ok", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task Every_flow_gets_a_catch_all_branch_last()
     {
         var flow = await _client.CreateFlowAsync(Flow("Auto", "GET", "/auto",
