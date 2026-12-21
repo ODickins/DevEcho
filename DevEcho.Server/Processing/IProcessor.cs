@@ -105,8 +105,8 @@ public static class ProcessorCategories
     /// <summary>Adjusts the response another step wrote: cookies, compression.</summary>
     public const string Response = "response";
 
-    /// <summary>Steps that do nothing when the flow runs, such as Note.</summary>
-    public const string Notes = "notes";
+    /// <summary>Anything that fits no other group, such as Note.</summary>
+    public const string Other = "other";
 }
 
 /// <summary>Base class that turns the stored JSON settings into a typed settings object.</summary>

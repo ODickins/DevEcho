@@ -17,7 +17,7 @@ A branch runs its processors from top to bottom. Each one can change the respons
 | Checks | Validate request, Auth check, Verify signature, Idempotency key, Weighted random, Rate limit, CORS, Fault injection, Conditional response |
 | Data | Set variables, Fake data, Transform JSON, Log, Paginate, Issue token, Stateful store, Store transaction, Capture upload, Expectations |
 | Timing | Delay, Latency profile, Cold start, Load latency, Time window, Freeze clock |
-| Notes | Note |
+| Other | Note |
 
 ## Adding a processor
 
