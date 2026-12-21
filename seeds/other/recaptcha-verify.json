@@ -1,0 +1,80 @@
+[
+  {
+    "name": "Google reCAPTCHA: verify a token",
+    "description": "Mocks reCAPTCHA's siteverify API (https://developers.google.com/recaptcha/docs/verify). Takes form fields secret and response. Like Google it always answers 200: success false with error-codes missing-input-secret, missing-input-response or invalid-input-response (for the response \"fail\"), otherwise success true. Responses starting \"v3\" also get a reCAPTCHA v3 score of 0.9 and the action \"submit\".",
+    "method": "POST",
+    "pathTemplate": "/recaptcha/api/siteverify",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Verify a token",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; !((((f.secret) == null || (f.secret) == '') && ((f.response) == null || (f.response) == '')) || (((f.secret) == null || (f.secret) == '')) || (((f.response) == null || (f.response) == '')) || (f.response == 'fail')) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{\n  \"success\": true,\n  \"challenge_ts\": \"{{ date.now | date.to_string '%FT%TZ' }}\",\n  {{~ if request.form.response | string.starts_with \"v3\" ~}}\n  \"score\": 0.9,\n  \"action\": \"submit\",\n  {{~ end ~}}\n  \"hostname\": \"localhost\"\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if ((f.secret) == null || (f.secret) == '') && ((f.response) == null || (f.response) == '')\n    errs = errs | array.add ({ success: false, 'error-codes': ['missing-input-secret', 'missing-input-response'] })\n  end\n  if ((f.secret) == null || (f.secret) == '')\n    errs = errs | array.add ({ success: false, 'error-codes': ['missing-input-secret'] })\n  end\n  if ((f.response) == null || (f.response) == '')\n    errs = errs | array.add ({ success: false, 'error-codes': ['missing-input-response'] })\n  end\n  if f.response == 'fail'\n    errs = errs | array.add ({ success: false, 'error-codes': ['invalid-input-response'] })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      }
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/recaptcha/api/siteverify",
+      "query": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/x-www-form-urlencoded"
+        }
+      ],
+      "body": "secret=6LeIxAcTAAAAAGG-vFI1TnRWxMZNFuojJ4WifJWe&response=token-from-widget"
+    }
+  }
+]

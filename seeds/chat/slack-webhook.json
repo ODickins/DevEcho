@@ -1,0 +1,126 @@
+[
+  {
+    "name": "Slack: incoming webhook",
+    "description": "Mocks Slack incoming webhooks (https://api.slack.com/messaging/webhooks). Swap hooks.slack.com for DevEcho in the webhook URL. Takes a JSON body (or a form field named payload) with text or blocks and answers like Slack: 200 \"ok\", or 400 \"invalid_payload\" for broken JSON and \"no_text\" when there's nothing to post.",
+    "method": "POST",
+    "pathTemplate": "/services/{teamId}/{botId}/{token}",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Incoming webhook",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !((request.form.payload ? (parse_json request.form.payload) : request.json) == null) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ p = request.form.payload ? (parse_json request.form.payload) : request.json; !(((p.text) == null || (p.text) == '') && ((p.blocks) == null || (p.blocks).size == 0) && ((p.attachments) == null || (p.attachments).size == 0)) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "text/html",
+              "body": "ok"
+            }
+          }
+        ]
+      },
+      {
+        "name": "No text",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ p = request.form.payload ? (parse_json request.form.payload) : request.json; ((p.text) == null || (p.text) == '') && ((p.blocks) == null || (p.blocks).size == 0) && ((p.attachments) == null || (p.attachments).size == 0) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !((request.form.payload ? (parse_json request.form.payload) : request.json) == null) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "text/html",
+              "body": "no_text"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "text/html",
+              "body": "invalid_payload"
+            }
+          }
+        ]
+      }
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/services/T00000000/B00000000/XXXXXXXXXXXXXXXXXXXXXXXX",
+      "query": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"text\": \"{{ fake.sentence }}\"\n}"
+    }
+  }
+]

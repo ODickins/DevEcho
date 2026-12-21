@@ -1,0 +1,173 @@
+[
+  {
+    "name": "AWS SES v2: send email",
+    "description": "Mocks Amazon SES API v2 SendEmail (https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_SendEmail.html). Set the SDK's ServiceURL to DevEcho. Needs an AWS Signature V4 Authorization header (the signature isn't checked). Checks Destination, Content (Simple, Raw or Template) and a valid FromEmailAddress, answering 400 with an x-amzn-ErrorType header and SES's { message } body. A good request gets 200 with a MessageId and Simple emails land in our Inbox. Simple attachments, Cc, Bcc and ReplyToAddresses are passed on to the Inbox message.",
+    "method": "POST",
+    "pathTemplate": "/v2/email/outbound-emails",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Send email",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"AWS4-HMAC-SHA256 \" }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(request.json == null || ((request.json.Destination.ToAddresses) == null || (request.json.Destination.ToAddresses).size == 0) && ((request.json.Destination.CcAddresses) == null || (request.json.Destination.CcAddresses).size == 0) && ((request.json.Destination.BccAddresses) == null || (request.json.Destination.BccAddresses).size == 0) || request.json.Content == null || !((regex.match ((request.json.FromEmailAddress) ?? '') `^([^<>]*<)?\\s*[^@\\s<>]+@[^@\\s<>]+\\.[^@\\s<>]+\\s*>?$`).size > 0)) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": [
+                {
+                  "name": "x-amzn-RequestId",
+                  "value": "{{ guid }}"
+                }
+              ]
+            }
+          },
+          {
+            "type": "send-email",
+            "enabled": true,
+            "settings": {
+              "deliverTo": "inbox",
+              "from": "{{ request.json.FromEmailAddress }}",
+              "to": "{{ request.json.Destination.ToAddresses | array.join ', ' }}",
+              "cc": "{{ request.json.Destination.CcAddresses | array.join ', ' }}",
+              "subject": "{{ request.json.Content.Simple.Subject.Data ?? ('SES template ' + request.json.Content.Template.TemplateName) }}",
+              "bodyFormat": "html",
+              "body": "{{~ s = request.json.Content.Simple ~}}\n{{~ if s.Body.Html ~}}{{ s.Body.Html.Data }}{{~ else if s.Body.Text ~}}<pre>{{ s.Body.Text.Data | string.replace '&' '&amp;' | string.replace '<' '&lt;' }}</pre>\n{{~ else if request.json.Content.Template ~}}<p>Sent with SES template {{ request.json.Content.Template.TemplateName }}.</p><pre>{{ request.json.Content.Template.TemplateData }}</pre>\n{{~ else ~}}<p>A raw MIME message was sent; it isn't decoded here.</p>{{~ end ~}}",
+              "saveAs": "email",
+              "onFailure": "continue",
+              "waitUntilSent": true,
+              "bcc": "{{ request.json.Destination.BccAddresses | array.join ', ' }}",
+              "replyTo": "{{ request.json.ReplyToAddresses | array.join ', ' }}",
+              "attachments": "{{ request.json.Content.Simple.Attachments | to_json }}"
+            },
+            "name": "Deliver to our Inbox"
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{ \"MessageId\": \"0100{{ guid | string.replace '-' '' }}-000000\" }",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Bad request",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ request.json == null || ((request.json.Destination.ToAddresses) == null || (request.json.Destination.ToAddresses).size == 0) && ((request.json.Destination.CcAddresses) == null || (request.json.Destination.CcAddresses).size == 0) && ((request.json.Destination.BccAddresses) == null || (request.json.Destination.BccAddresses).size == 0) || request.json.Content == null || !((regex.match ((request.json.FromEmailAddress) ?? '') `^([^<>]*<)?\\s*[^@\\s<>]+@[^@\\s<>]+\\.[^@\\s<>]+\\s*>?$`).size > 0) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"AWS4-HMAC-SHA256 \" }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": [
+                {
+                  "name": "x-amzn-ErrorType",
+                  "value": "BadRequestException"
+                },
+                {
+                  "name": "x-amzn-RequestId",
+                  "value": "{{ guid }}"
+                }
+              ]
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if j == null\n    errs = errs | array.add ({ message: \"Unable to parse request body\" })\n  end\n  if ((j.FromEmailAddress) == null || (j.FromEmailAddress) == '')\n    errs = errs | array.add ({ message: \"Missing final '@domain'\" })\n  end\n  if !((regex.match ((j.FromEmailAddress) ?? '') `^([^<>]*<)?\\s*[^@\\s<>]+@[^@\\s<>]+\\.[^@\\s<>]+\\s*>?$`).size > 0)\n    errs = errs | array.add ({ message: \"Missing final '@domain'\" })\n  end\n  if j.Content == null\n    errs = errs | array.add ({ message: \"1 validation error detected: Value null at 'content' failed to satisfy constraint: Member must not be null\" })\n  end\n  if ((j.Destination.ToAddresses) == null || (j.Destination.ToAddresses).size == 0) && ((j.Destination.CcAddresses) == null || (j.Destination.CcAddresses).size == 0) && ((j.Destination.BccAddresses) == null || (j.Destination.BccAddresses).size == 0)\n    errs = errs | array.add ({ message: \"Recipient count exceeds 50 or is empty.\" })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 403,
+              "headers": [
+                {
+                  "name": "x-amzn-ErrorType",
+                  "value": "MissingAuthenticationTokenException"
+                },
+                {
+                  "name": "x-amzn-RequestId",
+                  "value": "{{ guid }}"
+                }
+              ]
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"message\": \"Missing Authentication Token\" }"
+            }
+          }
+        ]
+      }
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/v2/email/outbound-emails",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261220/eu-west-2/ses/aws4_request, SignedHeaders=host, Signature=abc"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"FromEmailAddress\": \"{{ fake.email }}\",\n  \"Destination\": {\n    \"ToAddresses\": [\n      \"dev@example.test\"\n    ]\n  },\n  \"Content\": {\n    \"Simple\": {\n      \"Subject\": {\n        \"Data\": \"Hi\"\n      },\n      \"Body\": {\n        \"Text\": {\n          \"Data\": \"Hello\"\n        }\n      }\n    }\n  }\n}"
+    }
+  }
+]

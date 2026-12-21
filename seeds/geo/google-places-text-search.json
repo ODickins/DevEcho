@@ -1,0 +1,181 @@
+[
+  {
+    "name": "Google Places: text search (New)",
+    "description": "Mocks Places API (New) Text Search (https://developers.google.com/maps/documentation/places/web-service/text-search). Point the client at DevEcho instead of places.googleapis.com. Needs X-Goog-Api-Key and X-Goog-FieldMask headers and a textQuery, answering Google's { error: { code, message, status } } body. Returns up to maxResultCount (default 3) repeatable places for the query with every field filled in; the field mask isn't applied.",
+    "method": "POST",
+    "pathTemplate": "/v1/places:searchText",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Text search (New)",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; !((((request.headers[\"x-goog-api-key\"]) == null || (request.headers[\"x-goog-api-key\"]) == ''))) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; !((((request.headers[\"x-goog-fieldmask\"]) == null || (request.headers[\"x-goog-fieldmask\"]) == '')) || (j == null || ((j.textQuery) == null || (j.textQuery) == ''))) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "fake-data",
+            "enabled": true,
+            "settings": {
+              "locale": "en_GB",
+              "seed": "{{ request.json.textQuery | string.downcase }}",
+              "saveAs": "fake",
+              "shape": "one",
+              "countMode": "fixed",
+              "count": 1,
+              "values": [
+                {
+                  "name": "n1",
+                  "kind": "company.companyName"
+                },
+                {
+                  "name": "n2",
+                  "kind": "company.companyName"
+                },
+                {
+                  "name": "n3",
+                  "kind": "company.companyName"
+                },
+                {
+                  "name": "street",
+                  "kind": "address.streetName"
+                },
+                {
+                  "name": "city",
+                  "kind": "address.city"
+                },
+                {
+                  "name": "lat",
+                  "kind": "random.double"
+                },
+                {
+                  "name": "lng",
+                  "kind": "random.double"
+                },
+                {
+                  "name": "r",
+                  "kind": "random.double"
+                }
+              ]
+            },
+            "name": "Make the data"
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ a = vars.fake\n    count = request.json.maxResultCount ?? request.json.pageSize ?? 3\n    if count > 3; count = 3; end\n    names = [a.n1, a.n2, a.n3] ~}}\n{\n  \"places\": [\n    {{~ for i in 0..((count | object.format \"0\" | string.to_int) - 1)\n         lat = 51.4 + a.lat * 0.2 + i * 0.003\n         lng = -0.25 + a.lng * 0.3 + i * 0.003 ~}}\n    {\n      \"name\": \"places/ChIJ{{ (request.json.textQuery + i) | string.md5 | string.slice 0 23 }}\",\n      \"id\": \"ChIJ{{ (request.json.textQuery + i) | string.md5 | string.slice 0 23 }}\",\n      \"types\": [\"restaurant\", \"food\", \"point_of_interest\", \"establishment\"],\n      \"formattedAddress\": {{ (i + 1) * 11 + \" \" + a.street + \", \" + a.city + \", UK\" | to_json }},\n      \"location\": { \"latitude\": {{ lat | math.round 7 }}, \"longitude\": {{ lng | math.round 7 }} },\n      \"rating\": {{ 3.5 + ((a.r + i * 0.3) % 1.5) | math.round 1 }},\n      \"userRatingCount\": {{ 40 + (a.r * 900 | math.floor) + i * 17 }},\n      \"businessStatus\": \"OPERATIONAL\",\n      \"priceLevel\": \"PRICE_LEVEL_MODERATE\",\n      \"displayName\": { \"text\": {{ names[i] | to_json }}, \"languageCode\": \"en\" }\n    }{{ if !for.last }},{{ end }}\n    {{~ end ~}}\n  ]\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Invalid request",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; (((request.headers[\"x-goog-fieldmask\"]) == null || (request.headers[\"x-goog-fieldmask\"]) == '')) || (j == null || ((j.textQuery) == null || (j.textQuery) == '')) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; !((((request.headers[\"x-goog-api-key\"]) == null || (request.headers[\"x-goog-api-key\"]) == ''))) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if ((request.headers[\"x-goog-fieldmask\"]) == null || (request.headers[\"x-goog-fieldmask\"]) == '')\n    errs = errs | array.add ({ error: { code: 400, message: \"FieldMask is a required parameter. See https://cloud.google.com/apis/docs/system-parameters on how to provide it. As an example, you can set the header 'X-Goog-FieldMask' to value 'places.displayName', 'places.id' to ask for the display name and the place id of a place. You can also set the value to '*' in manual testing to get all the available response fields.\", status: \"INVALID_ARGUMENT\" } })\n  end\n  if j == null || ((j.textQuery) == null || (j.textQuery) == '')\n    errs = errs | array.add ({ error: { code: 400, message: \"Empty text_query.\", status: \"INVALID_ARGUMENT\" } })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 403,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if ((request.headers[\"x-goog-api-key\"]) == null || (request.headers[\"x-goog-api-key\"]) == '')\n    errs = errs | array.add ({ error: { code: 403, message: \"The request is missing a valid API key.\", status: \"PERMISSION_DENIED\" } })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      }
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/v1/places:searchText",
+      "query": [],
+      "headers": [
+        {
+          "name": "X-Goog-Api-Key",
+          "value": "test"
+        },
+        {
+          "name": "X-Goog-FieldMask",
+          "value": "places.displayName,places.formattedAddress"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"textQuery\": \"Spicy Vegetarian Food in London\",\n  \"maxResultCount\": 2\n}"
+    }
+  }
+]

@@ -1,0 +1,2240 @@
+[
+  {
+    "template": "email/sendgrid",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v3/mail/send",
+    "status": 202,
+    "contains": "",
+    "headers": {
+      "Authorization": "Bearer SG.test"
+    },
+    "json": {
+      "personalizations": [
+        {
+          "to": [
+            {
+              "email": "dev@example.test"
+            }
+          ]
+        }
+      ],
+      "from": {
+        "email": "app@example.test"
+      },
+      "subject": "Hi",
+      "content": [
+        {
+          "type": "text/plain",
+          "value": "Hello"
+        }
+      ]
+    }
+  },
+  {
+    "template": "email/sendgrid",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v3/mail/send",
+    "status": 400,
+    "contains": "The subject is required",
+    "headers": {
+      "Authorization": "Bearer SG.test"
+    },
+    "json": {
+      "personalizations": [
+        {
+          "to": [
+            {
+              "email": "dev@example.test"
+            }
+          ]
+        }
+      ],
+      "from": {
+        "email": "app@example.test"
+      },
+      "content": [
+        {
+          "type": "text/plain",
+          "value": "Hello"
+        }
+      ]
+    }
+  },
+  {
+    "template": "email/mailgun",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v3/mg.example.test/messages",
+    "status": 200,
+    "contains": "Queued. Thank you.",
+    "headers": {
+      "Authorization": "Basic {base64:api:key-test}"
+    },
+    "form": {
+      "from": "app@example.test",
+      "to": "dev@example.test",
+      "subject": "Hi",
+      "text": "Hello"
+    }
+  },
+  {
+    "template": "email/mailgun",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v3/mg.example.test/messages",
+    "status": 400,
+    "contains": "'to' parameter is missing",
+    "headers": {
+      "Authorization": "Basic {base64:api:key-test}"
+    },
+    "form": {
+      "from": "app@example.test",
+      "subject": "Hi",
+      "text": "Hello"
+    }
+  },
+  {
+    "template": "email/postmark",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/email",
+    "status": 200,
+    "contains": "\"ErrorCode\": 0",
+    "headers": {
+      "X-Postmark-Server-Token": "server-token"
+    },
+    "json": {
+      "From": "app@example.test",
+      "To": "dev@example.test",
+      "Subject": "Hi",
+      "TextBody": "Hello"
+    }
+  },
+  {
+    "template": "email/postmark",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/email",
+    "status": 422,
+    "contains": "Provide either email TextBody or HtmlBody or both.",
+    "headers": {
+      "X-Postmark-Server-Token": "server-token"
+    },
+    "json": {
+      "From": "app@example.test",
+      "To": "dev@example.test",
+      "Subject": "Hi"
+    }
+  },
+  {
+    "template": "email/aws-ses",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v2/email/outbound-emails",
+    "status": 200,
+    "contains": "\"MessageId\"",
+    "headers": {
+      "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261220/eu-west-2/ses/aws4_request, SignedHeaders=host, Signature=abc"
+    },
+    "json": {
+      "FromEmailAddress": "app@example.test",
+      "Destination": {
+        "ToAddresses": [
+          "dev@example.test"
+        ]
+      },
+      "Content": {
+        "Simple": {
+          "Subject": {
+            "Data": "Hi"
+          },
+          "Body": {
+            "Text": {
+              "Data": "Hello"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "template": "email/aws-ses",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v2/email/outbound-emails",
+    "status": 400,
+    "contains": "Missing final '@domain'",
+    "headers": {
+      "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261220/eu-west-2/ses/aws4_request, SignedHeaders=host, Signature=abc"
+    },
+    "json": {
+      "FromEmailAddress": "app",
+      "Destination": {
+        "ToAddresses": [
+          "dev@example.test"
+        ]
+      },
+      "Content": {
+        "Simple": {
+          "Subject": {
+            "Data": "Hi"
+          },
+          "Body": {
+            "Text": {
+              "Data": "Hello"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "template": "email/resend",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/emails",
+    "status": 200,
+    "contains": "\"id\"",
+    "headers": {
+      "Authorization": "Bearer re_test"
+    },
+    "json": {
+      "from": "App <app@example.test>",
+      "to": [
+        "dev@example.test"
+      ],
+      "subject": "Hi",
+      "html": "<p>Hello</p>"
+    }
+  },
+  {
+    "template": "email/resend",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/emails",
+    "status": 422,
+    "contains": "Missing `to` field.",
+    "headers": {
+      "Authorization": "Bearer re_test"
+    },
+    "json": {
+      "from": "app@example.test",
+      "subject": "Hi",
+      "html": "<p>Hello</p>"
+    }
+  },
+  {
+    "template": "email/brevo",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v3/smtp/email",
+    "status": 201,
+    "contains": "\"messageId\"",
+    "headers": {
+      "api-key": "xkeysib-test"
+    },
+    "json": {
+      "sender": {
+        "email": "app@example.test"
+      },
+      "to": [
+        {
+          "email": "dev@example.test"
+        }
+      ],
+      "subject": "Hi",
+      "textContent": "Hello"
+    }
+  },
+  {
+    "template": "email/brevo",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v3/smtp/email",
+    "status": 400,
+    "contains": "subject is missing",
+    "headers": {
+      "api-key": "xkeysib-test"
+    },
+    "json": {
+      "sender": {
+        "email": "app@example.test"
+      },
+      "to": [
+        {
+          "email": "dev@example.test"
+        }
+      ],
+      "textContent": "Hello"
+    }
+  },
+  {
+    "template": "sms/twilio",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/2010-04-01/Accounts/ACtest00000000000000000000000000/Messages.json",
+    "status": 201,
+    "contains": "\"status\": \"queued\"",
+    "headers": {
+      "Authorization": "Basic {base64:ACtest00000000000000000000000000:token}"
+    },
+    "form": {
+      "To": "+447700900123",
+      "From": "+15005550006",
+      "Body": "Your code is 123456"
+    }
+  },
+  {
+    "template": "sms/twilio",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/2010-04-01/Accounts/ACtest00000000000000000000000000/Messages.json",
+    "status": 400,
+    "contains": "\"code\":21604",
+    "headers": {
+      "Authorization": "Basic {base64:ACtest00000000000000000000000000:token}"
+    },
+    "form": {
+      "From": "+15005550006",
+      "Body": "Your code is 123456"
+    }
+  },
+  {
+    "template": "sms/vonage",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/sms/json",
+    "status": 200,
+    "contains": "\"status\": \"0\"",
+    "headers": {},
+    "form": {
+      "api_key": "abcd1234",
+      "api_secret": "secret",
+      "from": "Acme",
+      "to": "447700900123",
+      "text": "Hello"
+    }
+  },
+  {
+    "template": "sms/vonage",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/sms/json",
+    "status": 200,
+    "contains": "Missing to param",
+    "headers": {},
+    "json": {
+      "api_key": "abcd1234",
+      "api_secret": "secret",
+      "from": "Acme",
+      "text": "Hello"
+    }
+  },
+  {
+    "template": "sms/aws-sns",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/aws/sns",
+    "status": 200,
+    "contains": "<MessageId>",
+    "headers": {
+      "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261220/eu-west-2/sns/aws4_request, SignedHeaders=host, Signature=abc"
+    },
+    "form": {
+      "Action": "Publish",
+      "Version": "2010-03-31",
+      "PhoneNumber": "+447700900123",
+      "Message": "Hello"
+    }
+  },
+  {
+    "template": "sms/aws-sns",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/aws/sns",
+    "status": 400,
+    "contains": "is not valid to publish to",
+    "headers": {
+      "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261220/eu-west-2/sns/aws4_request, SignedHeaders=host, Signature=abc"
+    },
+    "form": {
+      "Action": "Publish",
+      "Version": "2010-03-31",
+      "PhoneNumber": "07700",
+      "Message": "Hello"
+    }
+  },
+  {
+    "template": "sms/bird",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v1/sms/messages",
+    "status": 202,
+    "contains": "\"status\": \"accepted\"",
+    "headers": {
+      "Authorization": "Bearer bk_eu1_test"
+    },
+    "json": {
+      "from": "+447700900001",
+      "to": "+447700900123",
+      "text": "Your code is 123456"
+    }
+  },
+  {
+    "template": "sms/bird",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v1/sms/messages",
+    "status": 422,
+    "contains": "missing properties 'text'",
+    "headers": {
+      "Authorization": "Bearer bk_eu1_test"
+    },
+    "json": {
+      "from": "+447700900001",
+      "to": "+447700900123"
+    }
+  },
+  {
+    "template": "sms/plivo",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v1/Account/MAXXXXXXXXXXXXXXXXXX/Message/",
+    "status": 202,
+    "contains": "message(s) queued",
+    "headers": {
+      "Authorization": "Basic {base64:MAXXXXXXXXXXXXXXXXXX:token}"
+    },
+    "json": {
+      "src": "+447700900001",
+      "dst": "+447700900123<+447700900124",
+      "text": "Hello"
+    }
+  },
+  {
+    "template": "sms/plivo",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v1/Account/MAXXXXXXXXXXXXXXXXXX/Message/",
+    "status": 400,
+    "contains": "Missing mandatory parameter: dst",
+    "headers": {
+      "Authorization": "Basic {base64:MAXXXXXXXXXXXXXXXXXX:token}"
+    },
+    "json": {
+      "src": "+447700900001",
+      "text": "Hello"
+    }
+  },
+  {
+    "template": "payments/stripe/create-payment-intent",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v1/payment_intents",
+    "status": 200,
+    "contains": "\"status\": \"succeeded\"",
+    "headers": {
+      "Authorization": "Bearer sk_test_51Mock00000000000000000000"
+    },
+    "form": {
+      "amount": "2000",
+      "currency": "gbp",
+      "payment_method": "pm_card_visa",
+      "confirm": "true",
+      "metadata[order_id]": "6735"
+    }
+  },
+  {
+    "template": "payments/stripe/create-payment-intent",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v1/payment_intents",
+    "status": 400,
+    "contains": "Missing required param: amount.",
+    "headers": {
+      "Authorization": "Bearer sk_test_51Mock00000000000000000000"
+    },
+    "form": {
+      "currency": "gbp"
+    }
+  },
+  {
+    "template": "payments/stripe/retrieve-payment-intent",
+    "kind": "happy",
+    "method": "GET",
+    "path": "/v1/payment_intents/{captured}",
+    "status": 200,
+    "contains": "\"status\":\"requires_confirmation\"",
+    "headers": {
+      "Authorization": "Bearer sk_test_51Mock00000000000000000000"
+    },
+    "before": {
+      "method": "POST",
+      "path": "/v1/payment_intents",
+      "headers": {
+        "Authorization": "Bearer sk_test_51Mock00000000000000000000"
+      },
+      "form": {
+        "amount": "2000",
+        "currency": "gbp",
+        "payment_method": "pm_card_visa"
+      },
+      "capture": "id"
+    }
+  },
+  {
+    "template": "payments/stripe/retrieve-payment-intent",
+    "kind": "failure",
+    "method": "GET",
+    "path": "/v1/payment_intents/pi_3Nope",
+    "status": 401,
+    "contains": "You did not provide an API key",
+    "headers": {}
+  },
+  {
+    "template": "payments/stripe/confirm-payment-intent",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v1/payment_intents/{captured}/confirm",
+    "status": 200,
+    "contains": "\"status\":\"succeeded\"",
+    "headers": {
+      "Authorization": "Bearer sk_test_51Mock00000000000000000000"
+    },
+    "before": {
+      "method": "POST",
+      "path": "/v1/payment_intents",
+      "headers": {
+        "Authorization": "Bearer sk_test_51Mock00000000000000000000"
+      },
+      "form": {
+        "amount": "2000",
+        "currency": "gbp",
+        "payment_method": "pm_card_visa"
+      },
+      "capture": "id"
+    },
+    "form": {}
+  },
+  {
+    "template": "payments/stripe/confirm-payment-intent",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v1/payment_intents/pi_x/confirm",
+    "status": 401,
+    "contains": "Invalid API Key provided",
+    "headers": {
+      "Authorization": "Bearer pk_test_123456789"
+    },
+    "form": {}
+  },
+  {
+    "template": "payments/paypal/oauth-token",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v1/oauth2/token",
+    "status": 200,
+    "contains": "\"token_type\": \"Bearer\"",
+    "headers": {
+      "Authorization": "Basic {base64:client-id:client-secret}"
+    },
+    "form": {
+      "grant_type": "client_credentials"
+    }
+  },
+  {
+    "template": "payments/paypal/oauth-token",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v1/oauth2/token",
+    "status": 400,
+    "contains": "Grant Type is NULL",
+    "headers": {
+      "Authorization": "Basic {base64:client-id:client-secret}"
+    },
+    "form": {}
+  },
+  {
+    "template": "payments/paypal/create-order",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v2/checkout/orders",
+    "status": 201,
+    "contains": "\"status\": \"CREATED\"",
+    "headers": {
+      "Authorization": "Bearer A21AAtest"
+    },
+    "json": {
+      "intent": "CAPTURE",
+      "purchase_units": [
+        {
+          "amount": {
+            "currency_code": "GBP",
+            "value": "10.00"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "template": "payments/paypal/create-order",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v2/checkout/orders",
+    "status": 400,
+    "contains": "MISSING_REQUIRED_PARAMETER",
+    "headers": {
+      "Authorization": "Bearer A21AAtest"
+    },
+    "json": {
+      "purchase_units": [
+        {
+          "amount": {
+            "currency_code": "GBP",
+            "value": "10.00"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "template": "payments/paypal/capture-order",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v2/checkout/orders/{captured}/capture",
+    "status": 201,
+    "contains": "\"status\": \"COMPLETED\"",
+    "headers": {
+      "Authorization": "Bearer A21AAtest"
+    },
+    "before": {
+      "method": "POST",
+      "path": "/v2/checkout/orders",
+      "headers": {
+        "Authorization": "Bearer A21AAtest"
+      },
+      "json": {
+        "intent": "CAPTURE",
+        "purchase_units": [
+          {
+            "amount": {
+              "currency_code": "GBP",
+              "value": "10.00"
+            }
+          }
+        ]
+      },
+      "capture": "id"
+    },
+    "json": {}
+  },
+  {
+    "template": "payments/paypal/capture-order",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v2/checkout/orders/NOPE123/capture",
+    "status": 404,
+    "contains": "RESOURCE_NOT_FOUND",
+    "headers": {
+      "Authorization": "Bearer A21AAtest"
+    },
+    "json": {}
+  },
+  {
+    "template": "payments/adyen/payments",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v71/payments",
+    "status": 200,
+    "contains": "\"resultCode\": \"Authorised\"",
+    "headers": {
+      "X-API-Key": "AQE-test"
+    },
+    "json": {
+      "amount": {
+        "currency": "EUR",
+        "value": 1000
+      },
+      "reference": "order-1",
+      "paymentMethod": {
+        "type": "scheme",
+        "number": "4111111111111111",
+        "expiryMonth": "03",
+        "expiryYear": "2030",
+        "cvc": "737",
+        "holderName": "J Smith"
+      },
+      "merchantAccount": "AcmeECOM",
+      "returnUrl": "https://example.test/return"
+    }
+  },
+  {
+    "template": "payments/adyen/payments",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v71/payments",
+    "status": 422,
+    "contains": "Required field 'reference' is not provided.",
+    "headers": {
+      "X-API-Key": "AQE-test"
+    },
+    "json": {
+      "amount": {
+        "currency": "EUR",
+        "value": 1000
+      },
+      "paymentMethod": {
+        "type": "scheme",
+        "number": "4111111111111111",
+        "expiryMonth": "03",
+        "expiryYear": "2030",
+        "cvc": "737",
+        "holderName": "J Smith"
+      },
+      "merchantAccount": "AcmeECOM",
+      "returnUrl": "https://example.test/return"
+    }
+  },
+  {
+    "template": "payments/gocardless/create-payment",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/payments",
+    "status": 201,
+    "contains": "\"status\": \"pending_submission\"",
+    "headers": {
+      "Authorization": "Bearer sandbox_test",
+      "GoCardless-Version": "2015-07-06"
+    },
+    "json": {
+      "payments": {
+        "amount": 1500,
+        "currency": "GBP",
+        "links": {
+          "mandate": "MD000TEST"
+        }
+      }
+    }
+  },
+  {
+    "template": "payments/gocardless/create-payment",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/payments",
+    "status": 422,
+    "contains": "\"field\":\"links/mandate\"",
+    "headers": {
+      "Authorization": "Bearer sandbox_test",
+      "GoCardless-Version": "2015-07-06"
+    },
+    "json": {
+      "payments": {
+        "amount": 1500,
+        "currency": "GBP"
+      }
+    }
+  },
+  {
+    "template": "payments/square/create-payment",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v2/payments",
+    "status": 200,
+    "contains": "\"status\": \"COMPLETED\"",
+    "headers": {
+      "Authorization": "Bearer EAAAEtest",
+      "Square-Version": "2025-10-16"
+    },
+    "json": {
+      "source_id": "cnon:card-nonce-ok",
+      "idempotency_key": "4935a656-a929-4792-b97c-8848be85c27c",
+      "amount_money": {
+        "amount": 1000,
+        "currency": "GBP"
+      }
+    }
+  },
+  {
+    "template": "payments/square/create-payment",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v2/payments",
+    "status": 400,
+    "contains": "\"field\":\"idempotency_key\"",
+    "headers": {
+      "Authorization": "Bearer EAAAEtest",
+      "Square-Version": "2025-10-16"
+    },
+    "json": {
+      "source_id": "cnon:card-nonce-ok",
+      "amount_money": {
+        "amount": 1000,
+        "currency": "GBP"
+      }
+    }
+  },
+  {
+    "template": "payments/klarna/create-session",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/payments/v1/sessions",
+    "status": 200,
+    "contains": "\"session_id\"",
+    "headers": {
+      "Authorization": "Basic {base64:PK_test:secret}"
+    },
+    "json": {
+      "purchase_country": "GB",
+      "purchase_currency": "GBP",
+      "locale": "en-GB",
+      "order_amount": 2500,
+      "order_tax_amount": 0,
+      "order_lines": [
+        {
+          "name": "T-shirt",
+          "quantity": 1,
+          "unit_price": 1500,
+          "total_amount": 1500
+        },
+        {
+          "name": "Socks",
+          "quantity": 2,
+          "unit_price": 500,
+          "total_amount": 1000
+        }
+      ]
+    }
+  },
+  {
+    "template": "payments/klarna/create-session",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/payments/v1/sessions",
+    "status": 400,
+    "contains": "Bad value: order_amount",
+    "headers": {
+      "Authorization": "Basic {base64:PK_test:secret}"
+    },
+    "json": {
+      "purchase_country": "GB",
+      "purchase_currency": "GBP",
+      "locale": "en-GB",
+      "order_amount": 9999,
+      "order_tax_amount": 0,
+      "order_lines": [
+        {
+          "name": "T-shirt",
+          "quantity": 1,
+          "unit_price": 1500,
+          "total_amount": 1500
+        },
+        {
+          "name": "Socks",
+          "quantity": 2,
+          "unit_price": 500,
+          "total_amount": 1000
+        }
+      ]
+    }
+  },
+  {
+    "template": "payments/checkout-com/request-payment",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/checkout-com/payments",
+    "status": 201,
+    "contains": "\"status\": \"Authorized\"",
+    "headers": {
+      "Authorization": "Bearer sk_sbox_test"
+    },
+    "json": {
+      "source": {
+        "type": "card",
+        "number": "4242424242424242",
+        "expiry_month": 6,
+        "expiry_year": 2030,
+        "cvv": "100"
+      },
+      "amount": 6540,
+      "currency": "GBP",
+      "reference": "ORD-5023-4E89"
+    }
+  },
+  {
+    "template": "payments/checkout-com/request-payment",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/checkout-com/payments",
+    "status": 422,
+    "contains": "currency_required",
+    "headers": {
+      "Authorization": "Bearer sk_sbox_test"
+    },
+    "json": {
+      "source": {
+        "type": "card",
+        "number": "4242424242424242",
+        "expiry_month": 6,
+        "expiry_year": 2030,
+        "cvv": "100"
+      },
+      "amount": 6540,
+      "reference": "ORD-5023-4E89"
+    }
+  },
+  {
+    "template": "push/fcm",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v1/projects/demo-app/messages:send",
+    "status": 200,
+    "contains": "projects/demo-app/messages/",
+    "headers": {
+      "Authorization": "Bearer ya29.test"
+    },
+    "json": {
+      "message": {
+        "token": "device-token-1",
+        "notification": {
+          "title": "Hi",
+          "body": "Hello"
+        },
+        "data": {
+          "orderId": "42"
+        }
+      }
+    }
+  },
+  {
+    "template": "push/fcm",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v1/projects/demo-app/messages:send",
+    "status": 400,
+    "contains": "Recipient of the message is not set.",
+    "headers": {
+      "Authorization": "Bearer ya29.test"
+    },
+    "json": {
+      "message": {
+        "notification": {
+          "title": "Hi",
+          "body": "Hello"
+        }
+      }
+    }
+  },
+  {
+    "template": "push/onesignal",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/notifications",
+    "status": 200,
+    "contains": "\"id\": \"",
+    "headers": {
+      "Authorization": "Key os_v2_app_test"
+    },
+    "json": {
+      "app_id": "5eb5a37e-b458-11e3-ac11-000c2940e62c",
+      "contents": {
+        "en": "Hello"
+      },
+      "include_aliases": {
+        "external_id": [
+          "user-1"
+        ]
+      },
+      "target_channel": "push"
+    }
+  },
+  {
+    "template": "push/onesignal",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/notifications",
+    "status": 400,
+    "contains": "You must include which players, segments, or tags",
+    "headers": {
+      "Authorization": "Key os_v2_app_test"
+    },
+    "json": {
+      "app_id": "5eb5a37e-b458-11e3-ac11-000c2940e62c",
+      "contents": {
+        "en": "Hello"
+      }
+    }
+  },
+  {
+    "template": "chat/slack-webhook",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/services/T00000000/B00000000/XXXXXXXXXXXXXXXXXXXXXXXX",
+    "status": 200,
+    "contains": "ok",
+    "headers": {},
+    "json": {
+      "text": "Deploy finished"
+    }
+  },
+  {
+    "template": "chat/slack-webhook",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/services/T00000000/B00000000/XXXXXXXXXXXXXXXXXXXXXXXX",
+    "status": 400,
+    "contains": "no_text",
+    "headers": {},
+    "json": {
+      "username": "bot"
+    }
+  },
+  {
+    "template": "chat/teams-webhook",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/workflows/0a1b2c3d4e5f/triggers/manual/paths/invoke?api-version=2016-06-01&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=test-signature",
+    "status": 202,
+    "contains": "",
+    "headers": {},
+    "json": {
+      "type": "message",
+      "attachments": [
+        {
+          "contentType": "application/vnd.microsoft.card.adaptive",
+          "contentUrl": null,
+          "content": {
+            "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+            "type": "AdaptiveCard",
+            "version": "1.4",
+            "body": [
+              {
+                "type": "TextBlock",
+                "text": "Deploy finished"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "template": "chat/teams-webhook",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/workflows/0a1b2c3d4e5f/triggers/manual/paths/invoke?api-version=2016-06-01",
+    "status": 401,
+    "contains": "DirectApiAuthorizationRequired",
+    "headers": {},
+    "json": {
+      "type": "message",
+      "attachments": [
+        {
+          "contentType": "application/vnd.microsoft.card.adaptive",
+          "contentUrl": null,
+          "content": {
+            "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+            "type": "AdaptiveCard",
+            "version": "1.4",
+            "body": [
+              {
+                "type": "TextBlock",
+                "text": "Deploy finished"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "template": "chat/discord-webhook",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/api/webhooks/1234567890/abcdefTOKEN?wait=true",
+    "status": 200,
+    "contains": "\"content\": \"Deploy finished\"",
+    "headers": {},
+    "json": {
+      "content": "Deploy finished"
+    }
+  },
+  {
+    "template": "chat/discord-webhook",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/api/webhooks/1234567890/abcdefTOKEN",
+    "status": 400,
+    "contains": "Cannot send an empty message",
+    "headers": {},
+    "json": {
+      "username": "bot"
+    }
+  },
+  {
+    "template": "identity/auth0/token",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/oauth/token",
+    "status": 200,
+    "contains": "\"token_type\": \"Bearer\"",
+    "headers": {},
+    "json": {
+      "grant_type": "client_credentials",
+      "client_id": "abc",
+      "client_secret": "secret",
+      "audience": "https://api.example.test"
+    }
+  },
+  {
+    "template": "identity/auth0/token",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/oauth/token",
+    "status": 403,
+    "contains": "Wrong email or password.",
+    "headers": {},
+    "form": {
+      "grant_type": "password",
+      "client_id": "abc",
+      "username": "jane@example.test",
+      "password": "wrong"
+    }
+  },
+  {
+    "template": "identity/auth0/userinfo",
+    "kind": "happy",
+    "method": "GET",
+    "path": "/userinfo",
+    "status": 200,
+    "contains": "\"sub\": \"user-123\"",
+    "headers": {
+      "Authorization": "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiAidXNlci0xMjMiLCAiZW1haWwiOiAiamFuZUBleGFtcGxlLnRlc3QiLCAibmFtZSI6ICJKYW5lIERvZSJ9.sig"
+    }
+  },
+  {
+    "template": "identity/auth0/userinfo",
+    "kind": "failure",
+    "method": "GET",
+    "path": "/userinfo",
+    "status": 401,
+    "contains": "",
+    "headers": {
+      "Authorization": "Bearer opaque-token"
+    }
+  },
+  {
+    "template": "identity/entra-id/token",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/contoso.onmicrosoft.com/oauth2/v2.0/token",
+    "status": 200,
+    "contains": "\"token_type\": \"Bearer\"",
+    "headers": {},
+    "form": {
+      "client_id": "00000000-0000-0000-0000-000000000001",
+      "client_secret": "s3cret",
+      "scope": "api://my-api/.default",
+      "grant_type": "client_credentials"
+    }
+  },
+  {
+    "template": "identity/entra-id/token",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/contoso.onmicrosoft.com/oauth2/v2.0/token",
+    "status": 400,
+    "contains": "AADSTS1002012",
+    "headers": {},
+    "form": {
+      "client_id": "00000000-0000-0000-0000-000000000001",
+      "client_secret": "s3cret",
+      "scope": "openid profile",
+      "grant_type": "client_credentials"
+    }
+  },
+  {
+    "template": "identity/entra-id/userinfo",
+    "kind": "happy",
+    "method": "GET",
+    "path": "/oidc/userinfo",
+    "status": 200,
+    "contains": "\"sub\": \"user-123\"",
+    "headers": {
+      "Authorization": "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiAidXNlci0xMjMiLCAiZW1haWwiOiAiamFuZUBleGFtcGxlLnRlc3QiLCAibmFtZSI6ICJKYW5lIERvZSJ9.sig"
+    }
+  },
+  {
+    "template": "identity/entra-id/userinfo",
+    "kind": "failure",
+    "method": "GET",
+    "path": "/oidc/userinfo",
+    "status": 401,
+    "contains": "",
+    "headers": {
+      "Authorization": "Bearer opaque-token"
+    }
+  },
+  {
+    "template": "identity/okta/token",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/oauth2/default/v1/token",
+    "status": 200,
+    "contains": "\"token_type\": \"Bearer\"",
+    "headers": {
+      "Authorization": "Basic {base64:0oa1client:secret}"
+    },
+    "form": {
+      "grant_type": "client_credentials",
+      "scope": "orders:read"
+    }
+  },
+  {
+    "template": "identity/okta/token",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/oauth2/default/v1/token",
+    "status": 400,
+    "contains": "invalid_scope",
+    "headers": {
+      "Authorization": "Basic {base64:0oa1client:secret}"
+    },
+    "form": {
+      "grant_type": "client_credentials"
+    }
+  },
+  {
+    "template": "identity/okta/userinfo",
+    "kind": "happy",
+    "method": "GET",
+    "path": "/oauth2/default/v1/userinfo",
+    "status": 200,
+    "contains": "\"sub\": \"user-123\"",
+    "headers": {
+      "Authorization": "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiAidXNlci0xMjMiLCAiZW1haWwiOiAiamFuZUBleGFtcGxlLnRlc3QiLCAibmFtZSI6ICJKYW5lIERvZSJ9.sig"
+    }
+  },
+  {
+    "template": "identity/okta/userinfo",
+    "kind": "failure",
+    "method": "GET",
+    "path": "/oauth2/default/v1/userinfo",
+    "status": 401,
+    "contains": "",
+    "headers": {
+      "Authorization": "Bearer opaque-token"
+    }
+  },
+  {
+    "template": "ai/openai-chat-completions",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "status": 200,
+    "contains": "You said: Hello there",
+    "headers": {
+      "Authorization": "Bearer sk-test-1234567890"
+    },
+    "json": {
+      "model": "gpt-4.1-mini",
+      "messages": [
+        {
+          "role": "system",
+          "content": "Be brief."
+        },
+        {
+          "role": "user",
+          "content": "Hello there"
+        }
+      ]
+    }
+  },
+  {
+    "template": "ai/openai-chat-completions",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "status": 400,
+    "contains": "Missing required parameter: 'messages'.",
+    "headers": {
+      "Authorization": "Bearer sk-test-1234567890"
+    },
+    "json": {
+      "model": "gpt-4.1-mini"
+    }
+  },
+  {
+    "template": "ai/openai-embeddings",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v1/embeddings",
+    "status": 200,
+    "contains": "\"object\": \"embedding\"",
+    "headers": {
+      "Authorization": "Bearer sk-test-1234567890"
+    },
+    "json": {
+      "model": "text-embedding-3-small",
+      "input": [
+        "hello",
+        "world"
+      ],
+      "dimensions": 8
+    }
+  },
+  {
+    "template": "ai/openai-embeddings",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v1/embeddings",
+    "status": 400,
+    "contains": "Missing required parameter: 'input'.",
+    "headers": {
+      "Authorization": "Bearer sk-test-1234567890"
+    },
+    "json": {
+      "model": "text-embedding-3-small"
+    }
+  },
+  {
+    "template": "ai/anthropic-messages",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v1/messages",
+    "status": 200,
+    "contains": "You said: Hello, Claude",
+    "headers": {
+      "x-api-key": "sk-ant-test",
+      "anthropic-version": "2023-06-01"
+    },
+    "json": {
+      "model": "claude-opus-5-5",
+      "max_tokens": 1024,
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hello, Claude"
+        }
+      ]
+    }
+  },
+  {
+    "template": "ai/anthropic-messages",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v1/messages",
+    "status": 400,
+    "contains": "max_tokens: Field required",
+    "headers": {
+      "x-api-key": "sk-ant-test",
+      "anthropic-version": "2023-06-01"
+    },
+    "json": {
+      "model": "claude-opus-5-5",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hello, Claude"
+        }
+      ]
+    }
+  },
+  {
+    "template": "ai/azure-openai-chat-completions",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/openai/deployments/gpt-4o/chat/completions?api-version=2024-10-21",
+    "status": 200,
+    "contains": "content_filter_results",
+    "headers": {
+      "api-key": "0123456789abcdef"
+    },
+    "json": {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hello"
+        }
+      ]
+    }
+  },
+  {
+    "template": "ai/azure-openai-chat-completions",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/openai/deployments/gpt-4o/chat/completions?api-version=2024-10-21",
+    "status": 400,
+    "contains": "empty array",
+    "headers": {
+      "api-key": "0123456789abcdef"
+    },
+    "json": {
+      "messages": []
+    }
+  },
+  {
+    "template": "uk/dvla-vehicle-enquiry",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/vehicle-enquiry/v1/vehicles",
+    "status": 200,
+    "contains": "\"registrationNumber\": \"AB12CDE\"",
+    "headers": {
+      "x-api-key": "test-key"
+    },
+    "json": {
+      "registrationNumber": "AB12 CDE"
+    }
+  },
+  {
+    "template": "uk/dvla-vehicle-enquiry",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/vehicle-enquiry/v1/vehicles",
+    "status": 404,
+    "contains": "Vehicle Not Found",
+    "headers": {
+      "x-api-key": "test-key"
+    },
+    "json": {
+      "registrationNumber": "AB12CNF"
+    }
+  },
+  {
+    "template": "uk/postcodes-io",
+    "kind": "happy",
+    "method": "GET",
+    "path": "/postcodes/SW1A2AA",
+    "status": 200,
+    "contains": "\"postcode\": \"SW1A 2AA\"",
+    "headers": {}
+  },
+  {
+    "template": "uk/postcodes-io",
+    "kind": "failure",
+    "method": "GET",
+    "path": "/postcodes/NOTAPOSTCODE",
+    "status": 404,
+    "contains": "Invalid postcode",
+    "headers": {}
+  },
+  {
+    "template": "uk/companies-house",
+    "kind": "happy",
+    "method": "GET",
+    "path": "/company/01234567",
+    "status": 200,
+    "contains": "\"company_status\": \"active\"",
+    "headers": {
+      "Authorization": "Basic {base64:api-key-123:}"
+    }
+  },
+  {
+    "template": "uk/companies-house",
+    "kind": "failure",
+    "method": "GET",
+    "path": "/company/99999999",
+    "status": 404,
+    "contains": "company-profile-not-found",
+    "headers": {
+      "Authorization": "Basic {base64:api-key-123:}"
+    }
+  },
+  {
+    "template": "uk/hmrc-vat-check",
+    "kind": "happy",
+    "method": "GET",
+    "path": "/organisations/vat/check-vat-number/lookup/123456789",
+    "status": 200,
+    "contains": "\"vatNumber\": \"123456789\"",
+    "headers": {
+      "Authorization": "Bearer test-token",
+      "Accept": "application/vnd.hmrc.2.0+json"
+    }
+  },
+  {
+    "template": "uk/hmrc-vat-check",
+    "kind": "failure",
+    "method": "GET",
+    "path": "/organisations/vat/check-vat-number/lookup/12345",
+    "status": 400,
+    "contains": "Vrn parameters should be 9 or 12 digits",
+    "headers": {
+      "Authorization": "Bearer test-token",
+      "Accept": "application/vnd.hmrc.2.0+json"
+    }
+  },
+  {
+    "template": "uk/royal-mail-tracking",
+    "kind": "happy",
+    "method": "GET",
+    "path": "/mailpieces/v2/AB123456789GB/events",
+    "status": 200,
+    "contains": "\"statusCategory\": \"DELIVERED\"",
+    "headers": {
+      "X-IBM-Client-Id": "client-id",
+      "X-IBM-Client-Secret": "client-secret"
+    }
+  },
+  {
+    "template": "uk/royal-mail-tracking",
+    "kind": "failure",
+    "method": "GET",
+    "path": "/mailpieces/v2/NOPE/events",
+    "status": 400,
+    "contains": "E1142",
+    "headers": {
+      "X-IBM-Client-Id": "client-id",
+      "X-IBM-Client-Secret": "client-secret"
+    }
+  },
+  {
+    "template": "uk/dpd-tracking",
+    "kind": "happy",
+    "method": "GET",
+    "path": "/parcels/15501234567890",
+    "status": 200,
+    "contains": "\"parcelStatus\": \"Out for delivery\"",
+    "headers": {}
+  },
+  {
+    "template": "uk/dpd-tracking",
+    "kind": "failure",
+    "method": "GET",
+    "path": "/parcels/00001234567890",
+    "status": 404,
+    "contains": "Parcel not found",
+    "headers": {}
+  },
+  {
+    "template": "uk/credit-check",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/credit-check/v1/consumer",
+    "status": 200,
+    "contains": "\"decision\": \"DECLINE\"",
+    "headers": {
+      "Authorization": "Bearer test"
+    },
+    "json": {
+      "forename": "Jane",
+      "surname": "Decline",
+      "dateOfBirth": "1990-04-01",
+      "address": {
+        "postcode": "SW1A 2AA"
+      }
+    }
+  },
+  {
+    "template": "uk/credit-check",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/credit-check/v1/consumer",
+    "status": 400,
+    "contains": "The applicant must be 18 or older",
+    "headers": {
+      "Authorization": "Bearer test"
+    },
+    "json": {
+      "forename": "Jane",
+      "surname": "Doe",
+      "dateOfBirth": "2020-01-01",
+      "address": {
+        "postcode": "SW1A 2AA"
+      }
+    }
+  },
+  {
+    "template": "uk/truelayer-accounts",
+    "kind": "happy",
+    "method": "GET",
+    "path": "/data/v1/accounts",
+    "status": 200,
+    "contains": "\"status\": \"Succeeded\"",
+    "headers": {
+      "Authorization": "Bearer eyJ.test.token"
+    }
+  },
+  {
+    "template": "uk/truelayer-accounts",
+    "kind": "failure",
+    "method": "GET",
+    "path": "/data/v1/accounts",
+    "status": 401,
+    "contains": "invalid_token",
+    "headers": {}
+  },
+  {
+    "template": "geo/google-geocoding",
+    "kind": "happy",
+    "method": "GET",
+    "path": "/maps/api/geocode/json?address=10+Downing+St,+London&key=test",
+    "status": 200,
+    "contains": "\"status\": \"OK\"",
+    "headers": {}
+  },
+  {
+    "template": "geo/google-geocoding",
+    "kind": "failure",
+    "method": "GET",
+    "path": "/maps/api/geocode/json?address=10+Downing+St",
+    "status": 200,
+    "contains": "\"status\":\"REQUEST_DENIED\"",
+    "headers": {}
+  },
+  {
+    "template": "geo/google-places-text-search",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/v1/places:searchText",
+    "status": 200,
+    "contains": "\"displayName\"",
+    "headers": {
+      "X-Goog-Api-Key": "test",
+      "X-Goog-FieldMask": "places.displayName,places.formattedAddress"
+    },
+    "json": {
+      "textQuery": "Spicy Vegetarian Food in London",
+      "maxResultCount": 2
+    }
+  },
+  {
+    "template": "geo/google-places-text-search",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/v1/places:searchText",
+    "status": 400,
+    "contains": "FieldMask is a required parameter",
+    "headers": {
+      "X-Goog-Api-Key": "test"
+    },
+    "json": {
+      "textQuery": "pizza"
+    }
+  },
+  {
+    "template": "geo/mapbox-geocoding",
+    "kind": "happy",
+    "method": "GET",
+    "path": "/search/geocode/v6/forward?q=10+Downing+Street&access_token=pk.test&limit=2",
+    "status": 200,
+    "contains": "\"type\": \"FeatureCollection\"",
+    "headers": {}
+  },
+  {
+    "template": "geo/mapbox-geocoding",
+    "kind": "failure",
+    "method": "GET",
+    "path": "/search/geocode/v6/forward?q=10+Downing+Street",
+    "status": 401,
+    "contains": "Not Authorized - No Token",
+    "headers": {}
+  },
+  {
+    "template": "geo/getaddress-autocomplete",
+    "kind": "happy",
+    "method": "GET",
+    "path": "/autocomplete/10%20Downing?api-key=test&top=3",
+    "status": 200,
+    "contains": "\"suggestions\"",
+    "headers": {}
+  },
+  {
+    "template": "geo/getaddress-autocomplete",
+    "kind": "failure",
+    "method": "GET",
+    "path": "/autocomplete/10%20Downing",
+    "status": 401,
+    "contains": "Invalid API key",
+    "headers": {}
+  },
+  {
+    "template": "geo/loqate-find",
+    "kind": "happy",
+    "method": "GET",
+    "path": "/Capture/Interactive/Find/v1.10/json3.ws?Key=AA11-AA11-AA11-AA11&Text=10+Downing&Countries=GB",
+    "status": 200,
+    "contains": "\"Type\": \"Address\"",
+    "headers": {}
+  },
+  {
+    "template": "geo/loqate-find",
+    "kind": "failure",
+    "method": "GET",
+    "path": "/Capture/Interactive/Find/v1.10/json3.ws?Key=nope&Text=10+Downing",
+    "status": 200,
+    "contains": "\"Error\":\"2\"",
+    "headers": {}
+  },
+  {
+    "template": "cloud/aws-s3-put-object",
+    "kind": "happy",
+    "method": "PUT",
+    "path": "/uploads/reports/2026/q4.csv?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIDEXAMPLE%2F20991220%2Feu-west-2%2Fs3%2Faws4_request&X-Amz-Date=20991220T000000Z&X-Amz-Expires=3600&X-Amz-SignedHeaders=host&X-Amz-Signature=abc123",
+    "status": 200,
+    "contains": "",
+    "headers": {},
+    "body": "id,total\n1,10\n",
+    "contentType": "text/csv"
+  },
+  {
+    "template": "cloud/aws-s3-put-object",
+    "kind": "failure",
+    "method": "PUT",
+    "path": "/uploads/reports/2026/q4.csv?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIDEXAMPLE%2F20200101%2Feu-west-2%2Fs3%2Faws4_request&X-Amz-Date=20200101T000000Z&X-Amz-Expires=3600&X-Amz-SignedHeaders=host&X-Amz-Signature=abc123",
+    "status": 403,
+    "contains": "Request has expired",
+    "headers": {},
+    "body": "id,total\n1,10\n",
+    "contentType": "text/csv"
+  },
+  {
+    "template": "cloud/azure-blob-put",
+    "kind": "happy",
+    "method": "PUT",
+    "path": "/devstoreaccount1/reports/2026/q4.csv?sv=2025-01-05&se=2099-01-01T00%3A00%3A00Z&sr=b&sp=cw&sig=abc",
+    "status": 201,
+    "contains": "",
+    "headers": {
+      "x-ms-blob-type": "BlockBlob",
+      "x-ms-version": "2025-01-05"
+    },
+    "body": "id,total\n1,10\n",
+    "contentType": "text/csv"
+  },
+  {
+    "template": "cloud/azure-blob-put",
+    "kind": "failure",
+    "method": "PUT",
+    "path": "/devstoreaccount1/reports/2026/q4.csv?sv=2025-01-05&sig=abc",
+    "status": 400,
+    "contains": "x-ms-blob-type",
+    "headers": {
+      "x-ms-version": "2025-01-05"
+    },
+    "body": "id,total\n1,10\n",
+    "contentType": "text/csv"
+  },
+  {
+    "template": "cloud/aws-sqs-send-message",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/aws/sqs",
+    "status": 200,
+    "contains": "\"MessageId\"",
+    "headers": {
+      "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261220/eu-west-2/sqs/aws4_request, SignedHeaders=host, Signature=abc",
+      "X-Amz-Target": "AmazonSQS.SendMessage"
+    },
+    "body": "{\"QueueUrl\": \"https://sqs.eu-west-2.amazonaws.com/123456789012/orders\", \"MessageBody\": \"hello\"}",
+    "contentType": "application/x-amz-json-1.0"
+  },
+  {
+    "template": "cloud/aws-sqs-send-message",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/aws/sqs",
+    "status": 400,
+    "contains": "The request must contain the parameter MessageBody.",
+    "headers": {
+      "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261220/eu-west-2/sqs/aws4_request, SignedHeaders=host, Signature=abc",
+      "X-Amz-Target": "AmazonSQS.SendMessage"
+    },
+    "body": "{\"QueueUrl\": \"https://sqs.eu-west-2.amazonaws.com/123456789012/orders\"}",
+    "contentType": "application/x-amz-json-1.0"
+  },
+  {
+    "template": "devtools/github-create-issue",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/repos/acme/widgets/issues",
+    "status": 201,
+    "contains": "\"state\": \"open\"",
+    "headers": {
+      "Authorization": "Bearer ghp_test",
+      "User-Agent": "my-app",
+      "Accept": "application/vnd.github+json"
+    },
+    "json": {
+      "title": "Found a bug",
+      "body": "It breaks",
+      "labels": [
+        "bug"
+      ]
+    }
+  },
+  {
+    "template": "devtools/github-create-issue",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/repos/acme/widgets/issues",
+    "status": 422,
+    "contains": "wasn't supplied",
+    "headers": {
+      "Authorization": "Bearer ghp_test",
+      "User-Agent": "my-app",
+      "Accept": "application/vnd.github+json"
+    },
+    "json": {
+      "body": "It breaks"
+    }
+  },
+  {
+    "template": "devtools/github-create-webhook",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/repos/acme/widgets/hooks",
+    "status": 201,
+    "contains": "\"name\": \"web\"",
+    "headers": {
+      "Authorization": "Bearer ghp_test",
+      "User-Agent": "my-app",
+      "Accept": "application/vnd.github+json"
+    },
+    "json": {
+      "name": "web",
+      "active": true,
+      "events": [
+        "push",
+        "pull_request"
+      ],
+      "config": {
+        "url": "https://example.test/webhook",
+        "content_type": "json",
+        "insecure_ssl": "0"
+      }
+    }
+  },
+  {
+    "template": "devtools/github-create-webhook",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/repos/acme/widgets/hooks",
+    "status": 422,
+    "contains": "Config must contain URL for webhooks",
+    "headers": {
+      "Authorization": "Bearer ghp_test",
+      "User-Agent": "my-app",
+      "Accept": "application/vnd.github+json"
+    },
+    "json": {
+      "name": "web",
+      "config": {
+        "content_type": "json"
+      }
+    }
+  },
+  {
+    "template": "devtools/jira-create-issue",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/rest/api/3/issue",
+    "status": 201,
+    "contains": "\"key\": \"PROJ-",
+    "headers": {
+      "Authorization": "Basic {base64:dev@example.test:api-token}"
+    },
+    "json": {
+      "fields": {
+        "project": {
+          "key": "PROJ"
+        },
+        "summary": "Login fails",
+        "issuetype": {
+          "name": "Bug"
+        }
+      }
+    }
+  },
+  {
+    "template": "devtools/jira-create-issue",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/rest/api/3/issue",
+    "status": 400,
+    "contains": "You must specify a summary of the issue.",
+    "headers": {
+      "Authorization": "Basic {base64:dev@example.test:api-token}"
+    },
+    "json": {
+      "fields": {
+        "project": {
+          "key": "PROJ"
+        },
+        "issuetype": {
+          "name": "Bug"
+        }
+      }
+    }
+  },
+  {
+    "template": "devtools/sentry-envelope",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/api/1/envelope/",
+    "status": 200,
+    "contains": "9ec79c33ec9942ab8353589fcb2e04dc",
+    "headers": {
+      "X-Sentry-Auth": "Sentry sentry_version=7, sentry_client=sentry.dotnet/5.0.0, sentry_key=public"
+    },
+    "body": "{\"event_id\":\"9ec79c33ec9942ab8353589fcb2e04dc\",\"dsn\":\"http://public@localhost/1\",\"sent_at\":\"2026-12-20T08:00:00Z\"}\n{\"type\":\"event\",\"length\":41}\n{\"message\":\"hello\",\"level\":\"error\"}\n",
+    "contentType": "application/x-sentry-envelope"
+  },
+  {
+    "template": "devtools/sentry-envelope",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/api/1/envelope/",
+    "status": 401,
+    "contains": "missing authorization information",
+    "headers": {},
+    "body": "{\"event_id\":\"9ec79c33ec9942ab8353589fcb2e04dc\",\"dsn\":\"http://public@localhost/1\",\"sent_at\":\"2026-12-20T08:00:00Z\"}\n{\"type\":\"event\",\"length\":41}\n{\"message\":\"hello\",\"level\":\"error\"}\n",
+    "contentType": "application/x-sentry-envelope"
+  },
+  {
+    "template": "other/recaptcha-verify",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/recaptcha/api/siteverify",
+    "status": 200,
+    "contains": "\"success\": true",
+    "headers": {},
+    "form": {
+      "secret": "6LeIxAcTAAAAAGG-vFI1TnRWxMZNFuojJ4WifJWe",
+      "response": "token-from-widget"
+    }
+  },
+  {
+    "template": "other/recaptcha-verify",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/recaptcha/api/siteverify",
+    "status": 200,
+    "contains": "invalid-input-response",
+    "headers": {},
+    "form": {
+      "secret": "s",
+      "response": "fail"
+    }
+  },
+  {
+    "template": "other/hcaptcha-verify",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/siteverify",
+    "status": 200,
+    "contains": "\"success\": true",
+    "headers": {},
+    "form": {
+      "secret": "0x0000000000000000000000000000000000000000",
+      "response": "10000000-aaaa-bbbb-cccc-000000000001"
+    }
+  },
+  {
+    "template": "other/hcaptcha-verify",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/siteverify",
+    "status": 200,
+    "contains": "missing-input-secret",
+    "headers": {},
+    "form": {
+      "response": "abc"
+    }
+  },
+  {
+    "template": "other/openweather-current",
+    "kind": "happy",
+    "method": "GET",
+    "path": "/data/2.5/weather?q=London,uk&appid=test&units=metric",
+    "status": 200,
+    "contains": "\"name\": \"London\"",
+    "headers": {}
+  },
+  {
+    "template": "other/openweather-current",
+    "kind": "failure",
+    "method": "GET",
+    "path": "/data/2.5/weather?q=London,uk",
+    "status": 401,
+    "contains": "Invalid API key",
+    "headers": {}
+  },
+  {
+    "template": "other/exchange-rates-latest",
+    "kind": "happy",
+    "method": "GET",
+    "path": "/api/latest.json?app_id=test&base=GBP&symbols=USD,EUR",
+    "status": 200,
+    "contains": "\"base\": \"GBP\"",
+    "headers": {}
+  },
+  {
+    "template": "other/exchange-rates-latest",
+    "kind": "failure",
+    "method": "GET",
+    "path": "/api/latest.json?app_id=test&base=XYZ",
+    "status": 400,
+    "contains": "invalid_base",
+    "headers": {}
+  },
+  {
+    "template": "commerce/shopify-products",
+    "kind": "happy",
+    "method": "GET",
+    "path": "/shopify/admin/api/2025-10/products.json?limit=3",
+    "status": 200,
+    "contains": "\"title\": \"Canvas Tote\"",
+    "headers": {
+      "X-Shopify-Access-Token": "shpat_test"
+    }
+  },
+  {
+    "template": "commerce/shopify-products",
+    "kind": "failure",
+    "method": "GET",
+    "path": "/shopify/admin/api/2025-10/products.json?limit=999",
+    "status": 400,
+    "contains": "Limit must be between 1 and 250",
+    "headers": {
+      "X-Shopify-Access-Token": "shpat_test"
+    }
+  },
+  {
+    "template": "crm/hubspot-create-contact",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/crm/v3/objects/contacts",
+    "status": 201,
+    "contains": "\"archived\": false",
+    "headers": {
+      "Authorization": "Bearer pat-eu1-test"
+    },
+    "json": {
+      "properties": {
+        "email": "first.contact@example.test",
+        "firstname": "Jane",
+        "lastname": "Doe"
+      }
+    }
+  },
+  {
+    "template": "crm/hubspot-create-contact",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/crm/v3/objects/contacts",
+    "status": 400,
+    "contains": "INVALID_EMAIL",
+    "headers": {
+      "Authorization": "Bearer pat-eu1-test"
+    },
+    "json": {
+      "properties": {
+        "email": "not-an-email",
+        "firstname": "Jane"
+      }
+    }
+  },
+  {
+    "template": "crm/salesforce-create-contact",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/services/data/v62.0/sobjects/Contact/",
+    "status": 201,
+    "contains": "\"success\": true",
+    "headers": {
+      "Authorization": "Bearer 00D000000000001!AQ0AQtest"
+    },
+    "json": {
+      "FirstName": "Jane",
+      "LastName": "Doe",
+      "Email": "jane@example.test"
+    }
+  },
+  {
+    "template": "crm/salesforce-create-contact",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/services/data/v62.0/sobjects/Contact/",
+    "status": 400,
+    "contains": "Required fields are missing: [LastName]",
+    "headers": {
+      "Authorization": "Bearer 00D000000000001!AQ0AQtest"
+    },
+    "json": {
+      "FirstName": "Jane"
+    }
+  },
+  {
+    "template": "crm/zendesk-create-ticket",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/api/v2/tickets.json",
+    "status": 201,
+    "contains": "\"status\": \"new\"",
+    "headers": {
+      "Authorization": "Basic {base64:agent@example.test/token:api-token}"
+    },
+    "json": {
+      "ticket": {
+        "subject": "My printer is on fire!",
+        "comment": {
+          "body": "The smoke is very colorful."
+        },
+        "priority": "urgent"
+      }
+    }
+  },
+  {
+    "template": "crm/zendesk-create-ticket",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/api/v2/tickets.json",
+    "status": 422,
+    "contains": "Description: cannot be blank",
+    "headers": {
+      "Authorization": "Basic {base64:agent@example.test/token:api-token}"
+    },
+    "json": {
+      "ticket": {
+        "subject": "Empty"
+      }
+    }
+  },
+  {
+    "template": "soap/eu-vies-check-vat",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/taxation_customs/vies/services/checkVatService",
+    "status": 200,
+    "contains": "<ns2:valid>true</ns2:valid>",
+    "headers": {},
+    "body": "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:urn=\"urn:ec.europa.eu:taxud:vies:services:checkVat:types\"><soap:Body><urn:checkVat><urn:countryCode>DE</urn:countryCode><urn:vatNumber>123456789</urn:vatNumber></urn:checkVat></soap:Body></soap:Envelope>",
+    "contentType": "text/xml; charset=utf-8"
+  },
+  {
+    "template": "soap/eu-vies-check-vat",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/taxation_customs/vies/services/checkVatService",
+    "status": 200,
+    "contains": "<ns2:name>---</ns2:name>",
+    "headers": {},
+    "body": "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:urn=\"urn:ec.europa.eu:taxud:vies:services:checkVat:types\"><soap:Body><urn:checkVat><urn:countryCode>fr</urn:countryCode><urn:vatNumber>000111222</urn:vatNumber></urn:checkVat></soap:Body></soap:Envelope>",
+    "contentType": "text/xml; charset=utf-8"
+  },
+  {
+    "template": "soap/eu-vies-check-vat",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/taxation_customs/vies/services/checkVatService",
+    "status": 500,
+    "contains": "<faultstring>INVALID_INPUT</faultstring>",
+    "headers": {},
+    "body": "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:urn=\"urn:ec.europa.eu:taxud:vies:services:checkVat:types\"><soap:Body><urn:checkVat><urn:countryCode></urn:countryCode><urn:vatNumber>123</urn:vatNumber></urn:checkVat></soap:Body></soap:Envelope>",
+    "contentType": "text/xml; charset=utf-8"
+  },
+  {
+    "template": "soap/eu-vies-check-vat",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/taxation_customs/vies/services/checkVatService",
+    "status": 500,
+    "contains": "INVALID_INPUT",
+    "headers": {},
+    "body": "<not-soap/>",
+    "contentType": "text/xml; charset=utf-8"
+  },
+  {
+    "template": "soap/calculator-asmx",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/calculator.asmx",
+    "status": 200,
+    "contains": "<AddResult>5</AddResult>",
+    "headers": {
+      "SOAPAction": "\"http://tempuri.org/Add\""
+    },
+    "body": "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\"><soap:Body><Add xmlns=\"http://tempuri.org/\"><intA>2</intA><intB>3</intB></Add></soap:Body></soap:Envelope>",
+    "contentType": "text/xml; charset=utf-8"
+  },
+  {
+    "template": "soap/calculator-asmx",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/calculator.asmx",
+    "status": 200,
+    "contains": "<DivideResult>3</DivideResult>",
+    "headers": {},
+    "body": "<env:Envelope xmlns:env=\"http://www.w3.org/2003/05/soap-envelope\"><env:Body><Divide xmlns=\"http://tempuri.org/\"><intA>7</intA><intB>2</intB></Divide></env:Body></env:Envelope>",
+    "contentType": "application/soap+xml; charset=utf-8"
+  },
+  {
+    "template": "soap/calculator-asmx",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/calculator.asmx",
+    "status": 200,
+    "contains": "<MultiplyResult>-12</MultiplyResult>",
+    "headers": {},
+    "body": "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\"><soap:Body><Multiply xmlns=\"http://tempuri.org/\"><intA>-3</intA><intB>4</intB></Multiply></soap:Body></soap:Envelope>",
+    "contentType": "text/xml; charset=utf-8"
+  },
+  {
+    "template": "soap/calculator-asmx",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/calculator.asmx",
+    "status": 500,
+    "contains": "DivideByZeroException",
+    "headers": {},
+    "body": "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\"><soap:Body><Divide xmlns=\"http://tempuri.org/\"><intA>1</intA><intB>0</intB></Divide></soap:Body></soap:Envelope>",
+    "contentType": "text/xml; charset=utf-8"
+  },
+  {
+    "template": "soap/calculator-asmx",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/calculator.asmx",
+    "status": 500,
+    "contains": "<env:Value>env:Sender</env:Value>",
+    "headers": {},
+    "body": "<env:Envelope xmlns:env=\"http://www.w3.org/2003/05/soap-envelope\"><env:Body><Add xmlns=\"http://tempuri.org/\"><intA>x</intA><intB>1</intB></Add></env:Body></env:Envelope>",
+    "contentType": "application/soap+xml; charset=utf-8"
+  },
+  {
+    "template": "soap/any-operation",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/soap/OrderService.svc",
+    "status": 200,
+    "contains": "<GetOrderResult>",
+    "headers": {},
+    "body": "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:m=\"urn:orders\"><soap:Body><m:GetOrder><m:Id>42</m:Id></m:GetOrder></soap:Body></soap:Envelope>",
+    "contentType": "text/xml; charset=utf-8"
+  },
+  {
+    "template": "soap/any-operation",
+    "kind": "happy",
+    "method": "POST",
+    "path": "/soap/v2/Orders",
+    "status": 200,
+    "contains": "xmlns:m=\"urn:orders\"",
+    "headers": {},
+    "body": "<env:Envelope xmlns:env=\"http://www.w3.org/2003/05/soap-envelope\"><env:Body><m:GetOrder xmlns:m=\"urn:orders\"><m:Id>42</m:Id></m:GetOrder></env:Body></env:Envelope>",
+    "contentType": "application/soap+xml"
+  },
+  {
+    "template": "soap/any-operation",
+    "kind": "failure",
+    "method": "POST",
+    "path": "/soap/OrderService.svc",
+    "status": 500,
+    "contains": "not a SOAP envelope",
+    "headers": {},
+    "body": "{\"id\": 1}",
+    "contentType": "application/json"
+  }
+]

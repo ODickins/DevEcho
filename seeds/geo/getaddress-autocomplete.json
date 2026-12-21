@@ -1,0 +1,156 @@
+[
+  {
+    "name": "getAddress.io: autocomplete",
+    "description": "Mocks getAddress.io's Autocomplete API (https://documentation.getaddress.io/Autocomplete). Needs the api-key query value. Terms need at least 2 characters. Answers 401 { Message } without a key, 400 for a short term, and up to top (default 6, at most 6) repeatable UK address suggestions whose ids you'd pass to /get/{id}.",
+    "method": "GET",
+    "pathTemplate": "/autocomplete/{term}",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Autocomplete",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(((request.query['api-key']) == null || (request.query['api-key']) == '')) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !((request.route.term | string.size) < 2) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "fake-data",
+            "enabled": true,
+            "settings": {
+              "locale": "en_GB",
+              "seed": "{{ request.route.term | string.downcase }}",
+              "saveAs": "fake",
+              "shape": "one",
+              "countMode": "fixed",
+              "count": 1,
+              "values": [
+                {
+                  "name": "street",
+                  "kind": "address.streetName"
+                },
+                {
+                  "name": "city",
+                  "kind": "address.city"
+                },
+                {
+                  "name": "county",
+                  "kind": "address.county"
+                },
+                {
+                  "name": "r",
+                  "kind": "random.double"
+                },
+                {
+                  "name": "lat",
+                  "kind": "random.double"
+                }
+              ]
+            },
+            "name": "Make the data"
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ a = vars.fake\n    top = (request.query.top ?? \"6\") | string.to_int\n    if top > 6; top = 6; end\n    if top < 1; top = 1; end ~}}\n{\n  \"suggestions\": [\n    {{~ for i in 1..top\n         id = (request.route.term + i) | string.md5 | string.slice 0 32 | string.base64_encode | string.replace \"=\" \"\" ~}}\n    {\n      \"address\": {{ (i * 2) + \" \" + a.street + \", \" + a.city + \", \" + a.county | to_json }},\n      \"url\": \"/get/{{ id }}\",\n      \"id\": \"{{ id }}\"\n    }{{ if !for.last }},{{ end }}\n    {{~ end ~}}\n  ]\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Term too short",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ (request.route.term | string.size) < 2 }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(((request.query['api-key']) == null || (request.query['api-key']) == '')) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"Message\": \"Term must be at least 2 characters long\" }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"Message\": \"Invalid API key\" }"
+            }
+          }
+        ]
+      }
+    ],
+    "exampleRequest": {
+      "method": "GET",
+      "path": "/autocomplete/10%20Downing?api-key=test&top=3",
+      "query": [],
+      "headers": [],
+      "body": null
+    }
+  }
+]

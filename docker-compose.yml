@@ -1,0 +1,57 @@
+# DevEcho for local development:
+#   docker compose up --build
+# Mocks:     http://localhost:5080/<any path>
+# Admin UI:  http://localhost:5080/admin/  (API at /admin/api)
+# Mail:      smtp://localhost:2525 (plain, or STARTTLS if the client asks; no sign-in), read it on the Inbox page
+# Proxy:     http://localhost:8888 (set HTTP_PROXY / HTTPS_PROXY to it), watch the calls on the Traffic page
+services:
+  devecho:
+    build:
+      context: .
+      dockerfile: DevEcho.Server/Dockerfile
+    # Ports are published on this machine only (127.0.0.1). The admin API has no sign-in and the proxy forwards
+    # anything, so don't open them to your network unless you mean to: drop "127.0.0.1:" to do that, and see the
+    # "Running" guide for DevEcho__AdminHosts and DevEcho__HttpProxy__AllowedClients.
+    # Other containers in this compose file reach us as devecho:8080, devecho:2525 and devecho:8888 either way.
+    ports:
+      - "127.0.0.1:5080:8080"
+      # SMTP inbox: point your app's mail settings at localhost:2525. Plain or STARTTLS, no sign-in.
+      # STARTTLS uses a certificate from our own development CA (in the data volume). Download the CA from the
+      # Inbox page's Connection settings and trust it once. To use your own certificate instead, mount it and set
+      # DevEcho__Smtp__CertificatePath (and CertificatePassword).
+      - "127.0.0.1:2525:2525"
+      # Debugging HTTP proxy: set your app's HTTP_PROXY and HTTPS_PROXY to http://localhost:8888 and watch its calls on
+      # the Traffic page. HTTPS is passed through untouched unless you turn decryption on there for a few minutes.
+      - "127.0.0.1:8888:8888"
+    environment:
+      DevEcho__AdminPath: /admin
+      # Send "/" to the admin UI (on by default). Set to "false" to mock "/" with a flow.
+      DevEcho__RedirectRootToAdmin: "true"
+      DevEcho__HistoryRetention: "7.00:00:00"
+      DevEcho__HistoryCleanupInterval: "01:00:00"
+      # Flows to add at every start (a file made by Export on the Flows page). Mount it below too.
+      # DevEcho__SeedFile: /seed/flows.json
+      # DevEcho__SeedMode: add   # or replace: the file wins on every start
+      # When apps reach the SMTP inbox by another name or port (a load balancer, a server's DNS name):
+      # DevEcho__Smtp__PublicHost: mail.dev.example.test
+      # DevEcho__Smtp__PublicPort: "25"
+      # Host names you open the admin UI by, besides localhost and IP addresses (DNS rebinding protection):
+      # DevEcho__AdminHosts__0: devecho.local
+      # The same for the HTTP proxy, so the Traffic page shows the address apps should use:
+      # DevEcho__HttpProxy__PublicHost: proxy.dev.example.test
+      # DevEcho__HttpProxy__PublicPort: "8888"
+    # Hardened like the Helm chart: read-only root filesystem (we write only to /data and /tmp), no Linux
+    # capabilities (every port we listen on is above 1024) and no privilege escalation. The image is distroless
+    # and runs as a non-root user.
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - devecho-data:/data
+      # - ./mocks/flows.json:/seed/flows.json:ro
+
+volumes:
+  devecho-data:

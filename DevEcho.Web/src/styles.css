@@ -1,0 +1,605 @@
+/* Layout glue and a few theme tokens. Components come from Radix Themes. */
+html, body, #root {
+  height: 100%;
+  margin: 0;
+}
+
+/* Inter and JetBrains Mono, as in the design (bundled, so they work offline). */
+.radix-themes {
+  --default-font-family: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --heading-font-family: var(--default-font-family);
+  --code-font-family: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, Consolas, monospace;
+  --code-font-size-adjust: 0.92;
+  font-feature-settings: 'cv11', 'ss01';
+  -webkit-font-smoothing: antialiased;
+}
+
+.app-shell {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--gray-1);
+}
+
+.app-main {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* Top bar: logo, the four sections, server info. Content lines up with the page container below. */
+.top-bar {
+  flex-shrink: 0;
+  height: 60px;
+  border-bottom: 1px solid var(--gray-a4);
+  background: var(--color-panel-solid);
+}
+.top-bar-inner {
+  height: 100%;
+  max-width: var(--page-max, 1280px);
+  margin: 0 auto;
+  padding: 0 var(--page-pad-x);
+  box-sizing: border-box;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--gray-12) !important;
+  text-decoration: none !important;
+  flex-shrink: 0;
+}
+.top-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.top-nav-link {
+  gap: 8px !important;
+  height: 36px !important;
+  padding: 0 12px !important;
+  margin: 0 !important;
+  font-weight: 400;
+}
+.top-nav-link[data-active] {
+  font-weight: 500;
+}
+.nav-menu {
+  display: none;
+}
+.theme-switch-box {
+  flex-shrink: 0;
+}
+.theme-switch .rt-SegmentedControlItem {
+  min-width: 32px;
+}
+/* A block-level flex box, so no text line box (and baseline gap) sits under the icon. */
+.theme-switch-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+/* Page container: centred, with responsive side padding. */
+.radix-themes {
+  --page-max: 1280px;
+  --page-pad-x: 40px;
+}
+.page-body {
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 32px var(--page-pad-x) 56px;
+}
+
+/* Large desktop: a little more room. */
+@media (min-width: 1800px) {
+  .radix-themes { --page-max: 1440px; --page-pad-x: 48px; }
+}
+/* Seven sections only leave room for the server info on large desktops (page width 1440). */
+@media (max-width: 1799px) {
+  .server-info { display: none; }
+}
+/* iPad landscape/portrait. */
+@media (max-width: 1024px) {
+  .radix-themes { --page-pad-x: 28px; }
+  .page-body { padding-top: 24px; }
+}
+/* iPad landscape and small laptops: tighten the tab row so the theme switch still fits. */
+@media (max-width: 1100px) {
+  .top-bar-inner { column-gap: 12px !important; }
+  .top-nav { gap: 0; }
+  .top-nav-link { padding: 0 8px !important; gap: 6px !important; }
+}
+/* iPad portrait and narrow windows: words only in the tab row. */
+@media (max-width: 980px) {
+  .top-nav-link > svg { display: none; }
+}
+/* Phones: one menu button instead of the tab row. */
+@media (max-width: 720px) {
+  .radix-themes { --page-pad-x: 16px; }
+  .top-bar { height: 56px; }
+  .top-nav { display: none; }
+  .nav-menu { display: block; }
+  .theme-switch-box { display: none; }
+  .page-body { padding-top: 20px; padding-bottom: 40px; }
+}
+
+.guide-nav-link {
+  justify-content: flex-start !important;
+  box-sizing: border-box;
+  width: 100%;
+  height: auto !important;
+  min-height: 34px;
+  padding: 6px 10px !important;
+  text-align: left;
+  white-space: normal;
+  font-weight: 400;
+}
+
+.crumb-link {
+  text-decoration: none;
+}
+.crumb-link:hover {
+  color: var(--gray-12);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.empty-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 999px;
+  background: var(--accent-a3);
+  color: var(--accent-11);
+}
+.empty-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.code-area textarea {
+  font-family: var(--code-font-family);
+  font-size: var(--font-size-2);
+  white-space: pre;
+  tab-size: 2;
+}
+
+.clickable-row {
+  cursor: pointer;
+}
+.clickable-row:hover {
+  background: var(--gray-a2);
+}
+
+/* Code blocks (step output, template previews): capped height, own scroll bar. */
+.code-block {
+  margin: 0;
+  padding: 12px 14px;
+  background: var(--gray-2);
+  border: 1px solid var(--gray-a4);
+  border-radius: var(--radius-3);
+  font-family: var(--code-font-family);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre;
+  overflow: auto;
+  max-height: 360px;
+  color: var(--gray-12);
+}
+
+/* Processor card header strip, as in the design. */
+.proc-head {
+  padding: 10px 14px;
+  background: var(--gray-2);
+  border-bottom: 1px solid var(--gray-a4);
+}
+
+/* Dashed "Add processor" bar at the end of the list. */
+.add-bar {
+  width: 100%;
+  height: 44px !important;
+  border: 1px dashed var(--gray-a7) !important;
+  background: var(--gray-2) !important;
+  box-shadow: none !important;
+}
+.add-bar:hover {
+  background: var(--accent-a2) !important;
+  border-color: var(--accent-a7) !important;
+}
+
+/* Chart roles (dataviz reference palette). Radix Themes sets .dark / .light on the theme root. */
+.viz-root {
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --status-good: #0aac23;
+  --status-neutral: #8d8d8d;
+  --status-serious: #f18a59;
+  --status-critical: #dc3c3d;
+  --viz-grid: #e7e7e7;
+}
+.dark .viz-root {
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --viz-grid: #303030;
+}
+
+.guide-body img {
+  max-width: 100%;
+}
+.guide-body > *:first-child {
+  margin-top: 0;
+}
+
+/* Radix ScrollArea lays content out as a table, which lets wide tables push the page sideways.
+   Keep page content at the viewport width; tables scroll inside themselves. */
+.page-scroll .rt-ScrollAreaViewport > div {
+  display: block !important;
+  min-width: 0 !important;
+  width: 100% !important;
+}
+
+/* Plain links (inside text, breadcrumbs aside) use the accent colour without the browser default. */
+.radix-themes a:not([class*='rt-']):not(.crumb-link) {
+  color: var(--accent-11);
+  text-decoration: none;
+}
+.radix-themes a:not([class*='rt-']):not(.crumb-link):hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Numbered circles and the Catch-all lock: same fixed-size circle, content centred, no padding to clip "1". */
+.num-badge {
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  padding: 0 !important;
+  justify-content: center;
+  align-items: center;
+  flex-shrink: 0;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  overflow: visible;
+}
+.num-badge-lg {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+}
+.num-badge svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* Every popover stays inside the window and scrolls when its content is taller (Radix measures the room left). */
+.rt-PopoverContent {
+  max-height: calc(var(--radix-popover-content-available-height) - 16px);
+  overflow-y: auto;
+}
+
+/* Monaco editors sit in the same frame as Radix text fields. */
+.code-editor {
+  border: 1px solid var(--gray-a7);
+  border-radius: var(--radius-2);
+  overflow: hidden;
+}
+.code-editor:focus-within {
+  outline: 2px solid var(--focus-8);
+  outline-offset: -1px;
+}
+
+/* Guide search matches (CSS Custom Highlight API, so the Markdown isn't rewritten). */
+::highlight(guide-search) {
+  background-color: var(--amber-a5);
+}
+::highlight(guide-search-current) {
+  background-color: var(--amber-9);
+  color: var(--gray-12);
+}
+
+/* Processor settings: short fields (numbers, choices, switches) share a row, text takes half, editors and tables the full width.
+   Six columns: short = 2 (three a row), medium = 3 (two a row), full = 6. Narrow cards stack everything. */
+.field-grid {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--space-4) var(--space-4);
+  align-items: start;
+}
+.field-cell { min-width: 0; grid-column: span 6; }
+.field-short { grid-column: span 2; }
+.field-medium { grid-column: span 3; }
+/* Switches start a row of their own: their label sits beside the switch, so beside another field's label it looks misaligned. */
+.field-switch { grid-column: 1 / -1; }
+@container (max-width: 520px) {
+  .field-short, .field-medium { grid-column: span 6; }
+}
+
+/* Processor pills while dragging: the picked-up pill leaves an empty dashed slot, and a bar marks where it will land. */
+.proc-pill { position: relative; overflow: visible; white-space: nowrap; }
+.proc-pill-placeholder {
+  background: transparent !important;
+  box-shadow: inset 0 0 0 1px var(--gray-a7) !important;
+  outline: 1px dashed var(--gray-a8);
+  outline-offset: -1px;
+}
+.proc-pill-placeholder { color: transparent !important; }
+.proc-pill-placeholder > * { visibility: hidden; }
+.proc-pill-drop-before::before,
+.proc-pill-drop-after::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent-9);
+}
+.proc-pill-drop-before::before { left: -7px; }
+.proc-pill-drop-after::after { right: -7px; }
+
+/* A Section step starts a group of pills: a thin rule sets it apart from the steps before it. */
+.proc-section { border-left: 1px solid var(--gray-a6); padding-left: var(--space-2); margin-left: var(--space-1); }
+/* The dot on a Breakpoint step's pill, like the pause dots in the debugger. */
+.proc-pill-breakpoint {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--red-9);
+  flex-shrink: 0;
+}
+
+/* A vertical-only ScrollArea whose content may not grow wider than the area (Radix lays the content out as a
+   table, which stretches to the widest line). Wide content then scrolls inside its own box. */
+.fit-width > .rt-ScrollAreaViewport > div {
+  display: block !important;
+  min-width: 0 !important;
+  width: 100%;
+}
+
+/* Template helper: state tree | editor | preview. Narrow windows stack the three. */
+.helper-grid {
+  display: grid;
+  grid-template-columns: minmax(260px, 320px) minmax(0, 1fr) minmax(300px, 400px);
+  min-height: 0;
+}
+.helper-grid-example {
+  grid-template-columns: minmax(280px, 380px) minmax(0, 1fr) minmax(320px, 440px);
+  flex-grow: 1;
+}
+.helper-pane {
+  padding: var(--space-4) var(--space-5);
+  min-height: 0;
+}
+/* The tree is as wide as its longest row; the pane scrolls sideways instead of cutting values off. */
+.helper-tree {
+  width: max-content;
+  min-width: 100%;
+  padding-bottom: var(--space-2);
+}
+/* Radix scroll bars sit on top of the content; keep a gutter so long values never run under them. */
+.helper-tree-scroll > .rt-ScrollAreaViewport {
+  width: calc(100% - 12px) !important;
+  height: calc(100% - 12px) !important;
+}
+.helper-tree-row {
+  justify-content: flex-start;
+  gap: var(--space-2);
+  height: auto;
+  margin: 0 !important;
+  padding: 5px 8px;
+  flex-shrink: 0;
+}
+.helper-tree-toggle {
+  margin: 0 !important;
+  flex-shrink: 0;
+}
+.helper-tree-spacer {
+  width: 24px;
+  flex-shrink: 0;
+}
+.helper-tree-preview {
+  white-space: nowrap;
+}
+.mono {
+  font-family: var(--code-font-family);
+}
+@media (max-width: 1100px) {
+  .helper-grid, .helper-grid-example {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
+  }
+  /* Stacked, each pane takes the height of its content (fixed for the editors) and the dialog scrolls. */
+  .helper-grid {
+    grid-auto-rows: max-content;
+    align-content: start;
+  }
+  .helper-grid > * {
+    min-height: auto !important;
+    border-left: 0 !important;
+    border-right: 0 !important;
+    border-bottom: 1px solid var(--gray-a5);
+  }
+  .helper-tree-scroll { flex-grow: 0 !important; height: 240px; }
+  .helper-editor-box { flex-grow: 0 !important; height: 320px; }
+  .helper-preview-box { flex-grow: 0 !important; height: 220px; }
+}
+
+/* Guides: a sticky list of guides beside the article; below 900px a picker above it instead. */
+.guides-layout {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 48px;
+  align-items: start;
+}
+.guides-side {
+  position: sticky;
+  top: 0;
+  max-height: calc(100vh - 60px - 48px);
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.guides-top { display: none; }
+.guide-body { max-width: 780px; min-width: 0; }
+@media (max-width: 900px) {
+  .guides-layout { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .guides-side { display: none; }
+  .guides-top { display: flex; }
+}
+
+/* Form label above its control, with the same gap for every kind of control. */
+.form-label { display: flex; flex-direction: column; gap: var(--space-2); }
+
+/* Phone: the branch picker takes the whole row, and the move/delete buttons wrap below it. */
+@media (max-width: 600px) {
+  .branch-picker-trigger { flex-basis: 100% !important; }
+}
+
+/* Table columns that give way on smaller screens; their content moves into the main cell (.show-*). */
+.show-sm, .show-md { display: none !important; }
+@media (max-width: 1024px) {
+  .hide-md { display: none !important; }
+  .show-md { display: block !important; }
+}
+@media (max-width: 720px) {
+  .hide-sm { display: none !important; }
+  .show-sm { display: flex !important; }
+  span.show-sm { display: inline !important; }
+}
+.trace-label { width: 120px; flex-shrink: 0; }
+@media (max-width: 600px) { .trace-label { width: auto; } }
+
+/* The path column takes the room that's left and truncates, so Status and View never get pushed off screen. */
+.path-cell { max-width: 380px; }
+@media (max-width: 1024px) { .path-cell { width: 100%; max-width: 0; } }
+
+/* Popovers never run off a phone screen. */
+.rt-PopoverContent { max-width: calc(100vw - 24px) !important; }
+/* Debugger on narrow windows: steps above the state, and the pair scrolls together. */
+@media (max-width: 1023px) {
+  .debug-grid { overflow-y: auto; grid-auto-rows: minmax(320px, auto); }
+}
+/* Vertical lists inside popovers: Radix's table-display scroll wrapper would size to the widest row and push it past the edge. */
+.rt-PopoverContent .rt-ScrollAreaViewport > div { display: block !important; min-width: 0 !important; width: 100% !important; }
+
+/* Ghost buttons: Radix pulls them out with negative margins for optical alignment, so in a row their hover and
+   focus backgrounds overlapped or touched the next button. Keep each one inside its own box. */
+.rt-BaseButton.rt-variant-ghost { margin: 0 !important; }
+
+/* Step title: reads as plain text, renames in place on click. */
+.step-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  min-width: 0;
+  cursor: text;
+  border-radius: var(--radius-1);
+  padding: 1px var(--space-1);
+  margin-left: calc(-1 * var(--space-1));
+}
+.step-title-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-bottom: 1px dashed transparent;
+}
+.step-title-icon { flex-shrink: 0; color: var(--gray-10); opacity: 0; transition: opacity 120ms; }
+.step-title:hover, .step-title:focus-visible { background: var(--gray-a3); }
+.step-title:hover .step-title-text, .step-title:focus-visible .step-title-text { border-bottom-color: var(--gray-a8); }
+.step-title:hover .step-title-icon, .step-title:focus-visible .step-title-icon { opacity: 1; }
+.step-title:focus-visible { outline: 2px solid var(--focus-8); outline-offset: 1px; }
+.step-title-input {
+  font: inherit;
+  font-size: var(--font-size-2);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-2);
+  color: var(--gray-12);
+  background: var(--gray-a3);
+  border: none;
+  border-bottom: 1px solid var(--accent-9);
+  border-radius: var(--radius-1) var(--radius-1) 0 0;
+  padding: 1px var(--space-1);
+  margin-left: calc(-1 * var(--space-1));
+  max-width: 100%;
+  min-width: 0;
+  outline: none;
+}
+.step-title-input::placeholder { color: var(--gray-9); }
+
+/* Flows select mode: the action bar stays in view while scrolling a long page. */
+.selection-bar {
+  position: sticky;
+  top: var(--space-2);
+  z-index: 2;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-4);
+  background: var(--color-panel-solid);
+  box-shadow: 0 0 0 1px var(--accent-a6), var(--shadow-3);
+}
+
+.selected-row td {
+  background: var(--accent-a3);
+}
+
+/* Rows of text buttons (toolbars, action rows) get at least 12px between buttons, so they never look stuck together. */
+.rt-Flex:is(.rt-r-gap-1, .rt-r-gap-2):not([role=tablist], .top-nav):has(> .rt-BaseButton:not(.rt-IconButton) ~ .rt-BaseButton) {
+  column-gap: var(--space-3) !important;
+}
+
+/* Add processor picker: groups on the left, processors with their descriptions on the right. */
+.processor-picker-body {
+  height: 380px;
+}
+.processor-picker-groups {
+  width: 180px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--gray-a5);
+}
+.processor-picker-item {
+  height: auto !important;
+  margin: 0 !important;
+  padding-top: var(--space-2) !important;
+  padding-bottom: var(--space-2) !important;
+  justify-content: flex-start !important;
+  text-align: left;
+  white-space: normal;
+}
+.processor-picker-description {
+  white-space: normal;
+  line-height: 1.4;
+}
+@media (max-width: 640px) {
+  .processor-picker-body {
+    flex-direction: column;
+    height: 60vh;
+  }
+  .processor-picker-groups {
+    width: 100%;
+    max-height: 140px;
+    border-right: none;
+    border-bottom: 1px solid var(--gray-a5);
+  }
+}
+
+/* Clickable badges (Identity check helper). */
+.chip-button { cursor: pointer; border: 0; font-family: inherit; }
+.chip-button:focus-visible { outline: 2px solid var(--focus-8); outline-offset: 1px; }
+
+/* Long unbroken text (URLs, XML names in error messages) must wrap inside
+   callouts and messages instead of growing past their container. */
+.rt-CalloutRoot,
+.wrap-anywhere {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* History tags are buttons (they filter the list) that look like badges. */
+.tag-badge { border: 0; cursor: pointer; font-family: inherit; }

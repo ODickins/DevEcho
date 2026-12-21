@@ -1,0 +1,223 @@
+using System.Diagnostics;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using DevEcho.Server.Echo;
+using DevEcho.Server.Processing;
+using Microsoft.Extensions.Options;
+
+namespace DevEcho.Server.Admin;
+
+/// <param name="Flow">The flow as it stands in the editor (saved or not). Gives the name, method and path.</param>
+/// <param name="Branch">The branch being edited, as in the editor.</param>
+/// <param name="ProcessorIndex">Position of the processor being written in <paramref name="Branch"/>'s list. Every enabled step before it runs first.</param>
+/// <param name="Request">The sample request. Leave it out to use the flow's method and path with no body.</param>
+/// <param name="Template">The template to render. Leave it out to get only the state.</param>
+/// <param name="ContentType">The body's content type; when it says JSON, the output is checked as JSON.</param>
+/// <param name="FakeOutsideCalls">Webhooks, email and proxies pretend instead of calling out. On unless switched off.</param>
+public sealed record TemplatePreviewInput(
+    FlowInput? Flow,
+    BranchDto? Branch,
+    int ProcessorIndex,
+    TestRequestDto? Request,
+    string? Template,
+    string? ContentType,
+    bool FakeOutsideCalls = true,
+    Guid? FlowId = null);
+
+public sealed record TemplateStepDto(string Type, string Name, bool Success, string? Note);
+
+public sealed record TemplateCheckDto(
+    IReadOnlyList<TemplateMessage> ParseErrors,
+    string? Output,
+    string? RenderError,
+    bool? IsJson,
+    string? JsonError,
+    IReadOnlyList<MissingPath> Missing,
+    bool? IsXml = null,
+    string? XmlError = null);
+
+/// <param name="State">What the template sees, as JSON: request, response, previous, steps, flow, branch, vars, store.</param>
+/// <param name="VarSources">For each name in vars, the step that last set it.</param>
+/// <param name="Problem">Set when the steps before could not all run (a step failed or stopped the branch).</param>
+public sealed record TemplatePreviewDto(
+    JsonObject State,
+    IReadOnlyDictionary<string, string> VarSources,
+    IReadOnlyList<TemplateStepDto> Steps,
+    string? Problem,
+    TemplateCheckDto? Check,
+    double DurationMs);
+
+public static partial class AdminApi
+{
+    private const int MaxHelperSteps = 50;
+
+    /// <summary>The Scriban template helper: works out the state a template sees and renders a draft against it.</summary>
+    private static void MapTemplateHelper(RouteGroupBuilder api)
+    {
+        api.MapPost("/templates/preview", async (TemplatePreviewInput input, FlowRunner runner, ScribanRenderer renderer,
+            IOptionsMonitor<DevEchoOptions> options, TimeProvider time, CancellationToken ct) =>
+        {
+            if (input.Flow is null || input.Branch is null)
+            {
+                return ValidationProblem(new Dictionary<string, string[]> { ["flow"] = ["Send the flow and the branch."] });
+            }
+
+            var processors = input.Branch.Processors ?? [];
+            if (input.ProcessorIndex < 0 || input.ProcessorIndex > processors.Count)
+            {
+                return ValidationProblem(new Dictionary<string, string[]> { ["processorIndex"] = ["The processor is not in this branch."] });
+            }
+
+            var watch = Stopwatch.StartNew();
+
+            // Only the steps before the one being written matter, so run a copy of the branch holding just those,
+            // with its conditions left out: the helper is for this branch whatever the sample request looks like.
+            var before = processors.Take(input.ProcessorIndex).ToList();
+            var branch = input.Branch with
+            {
+                Name = string.IsNullOrWhiteSpace(input.Branch.Name) ? "Branch" : input.Branch.Name,
+                Enabled = true,
+                Conditions = [],
+                Processors = before,
+            };
+            var flowInput = input.Flow with
+            {
+                Name = string.IsNullOrWhiteSpace(input.Flow.Name) ? "Flow" : input.Flow.Name,
+                PathTemplate = string.IsNullOrWhiteSpace(input.Flow.PathTemplate) ? "/" : input.Flow.PathTemplate,
+                Branches = [branch],
+            };
+
+            CompiledFlowAndRequest prepared;
+            try
+            {
+                var requestInput = input.Request ?? new TestRequestDto(null, SamplePath(flowInput.PathTemplate!), [], [], null);
+                requestInput = requestInput with { Method = string.IsNullOrWhiteSpace(requestInput.Method) ? SampleMethod(flowInput.Method) : requestInput.Method };
+                var (compiled, request, _, _) = PrepareTest(flowInput, requestInput, input.FlowId, time);
+                prepared = new CompiledFlowAndRequest(compiled, request);
+            }
+            catch (ArgumentException ex)
+            {
+                return ValidationProblem(new Dictionary<string, string[]> { ["pathTemplate"] = [ex.Message] });
+            }
+
+            var run = runner.Start(prepared.Flow, prepared.Request, RunMode.Preview, forceBranchIndex: 0);
+            if (run is null)
+            {
+                return ValidationProblem(new Dictionary<string, string[]> { ["branch"] = ["The branch could not be prepared."] });
+            }
+
+            run.Context.FakeOutsideCalls = input.FakeOutsideCalls;
+            var sources = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            while (!run.Finished && run.Steps.Count < MaxHelperSteps)
+            {
+                var seen = run.Context.Variables.ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.OrdinalIgnoreCase);
+                await runner.StepAsync(run, options.CurrentValue.MaxCapturedBodyLength, ct);
+                var name = run.Steps[^1].Name;
+                foreach (var (key, value) in run.Context.Variables)
+                {
+                    if (!seen.TryGetValue(key, out var old) || !ReferenceEquals(old, value))
+                    {
+                        sources[key] = name;
+                    }
+                }
+            }
+
+            string? problem = null;
+            if (run.Error is not null)
+            {
+                problem = $"A step before this one failed, so later values may be missing. {run.Error}";
+            }
+            else if (run.Context.Stopped)
+            {
+                problem = $"\"{run.Steps[^1].Name}\" stopped the branch with this sample, so later steps did not run: {run.Context.StopReason}";
+            }
+
+            TemplateCheckDto? check = null;
+            if (input.Template is not null)
+            {
+                check = Check(renderer.RenderTraced(input.Template, run.Context), input.ContentType);
+            }
+
+            // Anything held for the store is thrown away: previews never change it.
+            var state = ScribanRenderer.DescribeState(run.Context);
+            run.Context.Store.Rollback();
+
+            return Results.Ok(new TemplatePreviewDto(
+                state,
+                sources,
+                run.Steps.Select(s => new TemplateStepDto(s.Type, s.Name, s.Success, s.Error ?? s.Note)).ToList(),
+                problem,
+                check,
+                Math.Round(watch.Elapsed.TotalMilliseconds, 2)));
+        });
+    }
+
+    private sealed record CompiledFlowAndRequest(Flows.CompiledFlow Flow, Requests.RequestData Request);
+
+    private static TemplateCheckDto Check(TemplateTrace trace, string? contentType)
+    {
+        bool? isJson = null;
+        string? jsonError = null;
+        var output = trace.Output;
+        // A JSON content type is always checked. With none set we check output that looks like JSON. Any other type
+        // (text/plain, XML, CSV...) isn't checked as JSON.
+        var hasType = !string.IsNullOrWhiteSpace(contentType);
+        var wantsJson = hasType && contentType!.Contains("json", StringComparison.OrdinalIgnoreCase);
+        var looksJson = output is not null && (output.TrimStart().StartsWith('{') || output.TrimStart().StartsWith('['));
+        if (output is not null && (wantsJson || (!hasType && looksJson)))
+        {
+            try
+            {
+                using var _ = JsonDocument.Parse(output);
+                isJson = true;
+            }
+            catch (JsonException ex)
+            {
+                isJson = false;
+                jsonError = ex.LineNumber is { } line
+                    ? $"Line {line + 1}, column {(ex.BytePositionInLine ?? 0) + 1}: {FirstSentence(ex.Message)}"
+                    : FirstSentence(ex.Message);
+            }
+        }
+
+        // XML types (text/xml, application/soap+xml...) are checked as XML, and so is output that starts with "<" when no type is set.
+        bool? isXml = null;
+        string? xmlError = null;
+        if (output is not null && (Processing.Xml.XmlTools.IsXmlType(contentType) || (!hasType && output.TrimStart().StartsWith('<'))))
+        {
+            try
+            {
+                Processing.Xml.XmlTools.Parse(output);
+                isXml = true;
+            }
+            catch (System.Xml.XmlException ex)
+            {
+                isXml = false;
+                xmlError = ex.Message;
+            }
+        }
+
+        return new TemplateCheckDto(trace.ParseErrors, output, trace.RenderError, isJson, jsonError, trace.Missing, isXml, xmlError);
+    }
+
+    private static string FirstSentence(string message)
+    {
+        foreach (var marker in new[] { " Path:", " LineNumber:" })
+        {
+            var cut = message.IndexOf(marker, StringComparison.Ordinal);
+            if (cut > 0)
+            {
+                message = message[..cut];
+            }
+        }
+
+        return message.TrimEnd(' ', '|');
+    }
+
+    private static string SampleMethod(string? method) =>
+        string.IsNullOrWhiteSpace(method) || method.Equals("ANY", StringComparison.OrdinalIgnoreCase) ? "GET" : method.Trim().ToUpperInvariant();
+
+    /// <summary>The path template with each {name} filled with "sample", so route values have something in them.</summary>
+    private static string SamplePath(string template) =>
+        System.Text.RegularExpressions.Regex.Replace(template, @"\{[^}]+\}", "sample");
+}

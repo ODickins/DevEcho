@@ -1,0 +1,55 @@
+{{- if .Values.loadBalancer.enabled }}
+{{- $lb := .Values.loadBalancer }}
+{{- if not (or (int $lb.ports.http) (int $lb.ports.smtp) (int $lb.ports.proxy)) }}
+{{- fail "loadBalancer.enabled is true but loadBalancer.ports exposes nothing" }}
+{{- end }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "devecho.fullname" . }}-lb
+  labels:
+    {{- include "devecho.labels" . | nindent 4 }}
+    {{- with $lb.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- with $lb.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: LoadBalancer
+  {{- with $lb.loadBalancerIP }}
+  loadBalancerIP: {{ . }}
+  {{- end }}
+  {{- with $lb.loadBalancerClass }}
+  loadBalancerClass: {{ . }}
+  {{- end }}
+  {{- with $lb.loadBalancerSourceRanges }}
+  loadBalancerSourceRanges:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with $lb.externalTrafficPolicy }}
+  externalTrafficPolicy: {{ . }}
+  {{- end }}
+  selector:
+    {{- include "devecho.selectorLabels" . | nindent 4 }}
+  ports:
+    {{- if int $lb.ports.http }}
+    - name: http
+      port: {{ $lb.ports.http }}
+      targetPort: http
+      protocol: TCP
+    {{- end }}
+    {{- if and .Values.config.smtp.enabled (int $lb.ports.smtp) }}
+    - name: smtp
+      port: {{ $lb.ports.smtp }}
+      targetPort: smtp
+      protocol: TCP
+    {{- end }}
+    {{- if and .Values.config.httpProxy.enabled (int $lb.ports.proxy) }}
+    - name: proxy
+      port: {{ $lb.ports.proxy }}
+      targetPort: proxy
+      protocol: TCP
+    {{- end }}
+{{- end }}

@@ -1,0 +1,61 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <!-- Aspire.Hosting 17 targets net10.0, so this runs in .NET 10 and .NET 11 AppHosts. -->
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <RootNamespace>Aspire.Hosting</RootNamespace>
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
+        <!-- Writes the generated template classes to obj/.../generated, to read them. -->
+        <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+
+        <!-- NuGet package. CI passes -p:Version=1.2.3 (from the v1.2.3 tag) and the image tag to use. -->
+        <IsPackable>true</IsPackable>
+        <PackageId>DevEcho.Aspire.Hosting</PackageId>
+        <Version Condition="'$(Version)' == ''">0.0.0-dev</Version>
+        <Authors>ODickins</Authors>
+        <Description>.NET Aspire hosting integration for DevEcho, a mock HTTP server with an SMTP inbox and a debugging HTTP proxy for development. Adds the DevEcho container with builder.AddDevEcho(), loads ready-made service mocks (Stripe, Twilio, SendGrid and more) or your own exported flows, sets up mock identity providers (Entra ID, Auth0, Okta, Keycloak, Google, Cognito, OIDC, SAML) with people to pick at sign-in, and exposes the mock, SMTP, proxy and sign-in endpoints for your other resources.</Description>
+        <PackageTags>aspire;hosting;mock;mock-server;smtp;proxy;testing;oidc;saml;entra-id;devecho</PackageTags>
+        <PackageLicenseExpression>MIT</PackageLicenseExpression>
+        <PackageProjectUrl>https://github.com/ODickins/DevEcho</PackageProjectUrl>
+        <RepositoryUrl>https://github.com/ODickins/DevEcho</RepositoryUrl>
+        <RepositoryType>git</RepositoryType>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+        <PublishRepositoryUrl>true</PublishRepositoryUrl>
+        <IncludeSymbols>true</IncludeSymbols>
+        <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+        <EmbedUntrackedSources>true</EmbedUntrackedSources>
+        <Deterministic>true</Deterministic>
+        <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+
+        <!--
+          Image tag AddDevEcho() pulls by default: the package's own version, so package 1.2.3 runs image 1.2.3 (CI
+          publishes both from the v1.2.3 tag). Local and CI branch builds pass their own, or fall back to "latest".
+        -->
+        <DevEchoImageTag Condition="'$(DevEchoImageTag)' == '' and '$(Version)' != '0.0.0-dev'">$(Version)</DevEchoImageTag>
+        <DevEchoImageTag Condition="'$(DevEchoImageTag)' == ''">latest</DevEchoImageTag>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Aspire.Hosting" Version="17.0.2" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <AssemblyMetadata Include="DevEchoImageTag" Value="$(DevEchoImageTag)" />
+        <InternalsVisibleTo Include="DevEcho.Aspire.Hosting.Tests" />
+        <None Include="README.md" Pack="true" PackagePath="/" />
+    </ItemGroup>
+
+    <!--
+      The ready-made flow templates (repository root seeds/) become the DevEchoTemplates class at build time. The
+      generator is a build tool only; the package carries the generated code and none of the JSON files.
+    -->
+    <ItemGroup>
+        <AdditionalFiles Include="../seeds/**/*.json" DevEchoTemplateId="%(RecursiveDir)%(Filename)" Link="seeds/%(RecursiveDir)%(Filename)%(Extension)" />
+        <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="DevEchoTemplateId" />
+        <ProjectReference Include="../DevEcho.Aspire.Hosting.Generators/DevEcho.Aspire.Hosting.Generators.csproj"
+                          OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    </ItemGroup>
+
+</Project>

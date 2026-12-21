@@ -1,0 +1,85 @@
+[
+  {
+    "name": "Okta: get user info",
+    "description": "Mocks an Okta authorization server's /userinfo endpoint (https://developer.okta.com/docs/api/openapi/okta-oauth/oauth/tag/CustomAS/#tag/CustomAS/operation/userinfoCustomAS). Needs \"Authorization: Bearer <JWT>\" (the signature isn't checked); otherwise it answers 401 with an empty body and a WWW-Authenticate error, like Okta. Returns the profile built from the token's sub, name and email claims.",
+    "method": "GET",
+    "pathTemplate": "/oauth2/{authServerId}/v1/userinfo",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Get user info",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !((regex.match (request.headers.authorization ?? \"\") `^Bearer [A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*$`).size == 0) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ part = (request.headers.authorization | string.slice 7 | string.split \".\")[1] | string.replace \"-\" \"+\" | string.replace \"_\" \"/\"; part = part + (\"===\" | string.slice 0 ((4 - part.size % 4) % 4)); claims = part | string.base64_decode | parse_json\n    name = claims.name ?? \"Jane Doe\"\n    email = claims.email ?? (claims.sub | string.contains \"@\" ? claims.sub : (claims.sub + \"@example.test\")) ~}}\n{\n  \"sub\": {{ claims.sub | to_json }},\n  \"name\": {{ name | to_json }},\n  \"locale\": \"en-GB\",\n  \"email\": {{ email | to_json }},\n  \"preferred_username\": {{ email | to_json }},\n  \"given_name\": {{ name | string.split \" \" | array.first | to_json }},\n  \"family_name\": {{ name | string.split \" \" | array.last | to_json }},\n  \"zoneinfo\": \"Europe/London\",\n  \"updated_at\": {{ date.now | date.to_string \"%s\" }},\n  \"email_verified\": true\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": [
+                {
+                  "name": "WWW-Authenticate",
+                  "value": "Bearer authorization_uri=\"http://devecho/oauth2/default/v1/authorize\", realm=\"http://devecho/oauth2/default\", scope=\"openid\", error=\"invalid_token\", error_description=\"The access token is invalid.\", resource=\"/oauth2/default/v1/userinfo\""
+                }
+              ]
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "text/plain",
+              "body": ""
+            }
+          }
+        ]
+      }
+    ],
+    "exampleRequest": {
+      "method": "GET",
+      "path": "/oauth2/default/v1/userinfo",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiAidXNlci0xMjMiLCAiZW1haWwiOiAiamFuZUBleGFtcGxlLnRlc3QiLCAibmFtZSI6ICJKYW5lIERvZSJ9.sig"
+        }
+      ],
+      "body": null
+    }
+  }
+]

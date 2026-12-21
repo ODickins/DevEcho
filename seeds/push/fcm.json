@@ -1,0 +1,167 @@
+[
+  {
+    "name": "Firebase Cloud Messaging: send a message",
+    "description": "Mocks the FCM HTTP v1 send API (https://firebase.google.com/docs/reference/fcm/rest/v1/projects.messages/send). Needs \"Authorization: Bearer <OAuth token>\" (any). Checks that the message has exactly one of token, topic or condition and that data values are strings, answering Google's { error: { code, message, status, details } } body. The token \"unregistered\" gets 404 UNREGISTERED, like a device that uninstalled the app. A good request gets 200 with the message name. The FirebaseAdmin SDK has no base URL setting; call the REST API with HttpClient to use this.",
+    "method": "POST",
+    "pathTemplate": "/v1/projects/{projectId}/messages:send",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Send a message",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ request.headers[\"authorization\"] | string.starts_with \"Bearer \" }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; m = j.message; targets = (m.token ? 1 : 0) + (m.topic ? 1 : 0) + (m.condition ? 1 : 0); bad_data = null; for k in (object.keys (m.data ?? {})); if (m.data[k] | object.typeof) != 'string'; bad_data = m.data[k]; end; end; !((j == null || j.message == null) || (targets == 0) || (targets > 1) || (bad_data != null)) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "json",
+            "key": "message.token",
+            "operator": "notEquals",
+            "value": "unregistered",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{ \"name\": \"projects/{{ request.route.projectId }}/messages/0:{{ date.now | date.to_string '%s' }}{{ fake.between 100000 999999 }}%{{ guid | string.replace '-' '' | string.slice 0 16 }}\" }",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Missing access token",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !(request.headers[\"authorization\"] | string.starts_with \"Bearer \") }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 401,
+              "headers": [
+                {
+                  "name": "WWW-Authenticate",
+                  "value": "Bearer realm=\"https://accounts.google.com/\""
+                }
+              ]
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{\n  \"error\": {\n    \"code\": 401,\n    \"message\": \"Request is missing required authentication credential. Expected OAuth 2 access token, login cookie or other valid authentication credential. See https://developers.google.com/identity/sign-in/web/devconsole-project.\",\n    \"status\": \"UNAUTHENTICATED\"\n  }\n}"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Invalid message",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; m = j.message; targets = (m.token ? 1 : 0) + (m.topic ? 1 : 0) + (m.condition ? 1 : 0); bad_data = null; for k in (object.keys (m.data ?? {})); if (m.data[k] | object.typeof) != 'string'; bad_data = m.data[k]; end; end; (j == null || j.message == null) || (targets == 0) || (targets > 1) || (bad_data != null) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 400,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  m = j.message; targets = (m.token ? 1 : 0) + (m.topic ? 1 : 0) + (m.condition ? 1 : 0); bad_data = null; for k in (object.keys (m.data ?? {})); if (m.data[k] | object.typeof) != 'string'; bad_data = m.data[k]; end; end\n  if j == null || j.message == null\n    errs = errs | array.add ({ error: { code: 400, message: \"Request contains an invalid argument.\", status: 'INVALID_ARGUMENT', details: [{ '@type': 'type.googleapis.com/google.firebase.fcm.v1.FcmError', errorCode: 'INVALID_ARGUMENT' }, { '@type': 'type.googleapis.com/google.rpc.BadRequest', fieldViolations: [{ field: \"message\", description: \"Request contains an invalid argument.\" }] }] } })\n  end\n  if targets == 0\n    errs = errs | array.add ({ error: { code: 400, message: \"Recipient of the message is not set.\", status: 'INVALID_ARGUMENT', details: [{ '@type': 'type.googleapis.com/google.firebase.fcm.v1.FcmError', errorCode: 'INVALID_ARGUMENT' }, { '@type': 'type.googleapis.com/google.rpc.BadRequest', fieldViolations: [{ field: \"message\", description: \"Recipient of the message is not set.\" }] }] } })\n  end\n  if targets > 1\n    errs = errs | array.add ({ error: { code: 400, message: \"Exactly one of message.token, message.topic or message.condition must be set.\", status: 'INVALID_ARGUMENT', details: [{ '@type': 'type.googleapis.com/google.firebase.fcm.v1.FcmError', errorCode: 'INVALID_ARGUMENT' }, { '@type': 'type.googleapis.com/google.rpc.BadRequest', fieldViolations: [{ field: \"message\", description: \"Exactly one of message.token, message.topic or message.condition must be set.\" }] }] } })\n  end\n  if bad_data != null\n    errs = errs | array.add ({ error: { code: 400, message: \"Invalid value at 'message.data[0].value' (TYPE_STRING), \" + (bad_data | to_json), status: 'INVALID_ARGUMENT', details: [{ '@type': 'type.googleapis.com/google.firebase.fcm.v1.FcmError', errorCode: 'INVALID_ARGUMENT' }, { '@type': 'type.googleapis.com/google.rpc.BadRequest', fieldViolations: [{ field: \"message.data[0].value\", description: \"Invalid value at 'message.data[0].value' (TYPE_STRING), \" + (bad_data | to_json) }] }] } })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 404,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{\n  \"error\": {\n    \"code\": 404,\n    \"message\": \"Requested entity was not found.\",\n    \"status\": \"NOT_FOUND\",\n    \"details\": [\n      {\n        \"@type\": \"type.googleapis.com/google.firebase.fcm.v1.FcmError\",\n        \"errorCode\": \"UNREGISTERED\"\n      }\n    ]\n  }\n}"
+            }
+          }
+        ]
+      }
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/v1/projects/demo-app/messages:send",
+      "query": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer ya29.test"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": "{\n  \"message\": {\n    \"token\": \"device-token-1\",\n    \"notification\": {\n      \"title\": \"{{ fake.sentence }}\",\n      \"body\": \"Hello\"\n    },\n    \"data\": {\n      \"orderId\": \"42\"\n    }\n  }\n}"
+    }
+  }
+]

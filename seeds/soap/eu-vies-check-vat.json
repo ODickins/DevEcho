@@ -1,0 +1,84 @@
+[
+  {
+    "name": "EU VIES: check a VAT number (SOAP)",
+    "description": "Mocks the European Commission's VIES checkVat SOAP 1.1 service (https://ec.europa.eu/taxation_customs/vies/). Send a checkVat envelope with countryCode and vatNumber. VAT numbers starting \"000\" come back valid false with name and address \"---\"; any other number is valid with a fake company name and address. A missing or malformed countryCode or vatNumber, or anything that isn't a checkVat envelope, answers the INVALID_INPUT SOAP fault with status 500, as VIES does.",
+    "method": "POST",
+    "pathTemplate": "/taxation_customs/vies/services/checkVatService",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Check a VAT number",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ b = request.soap.body; request.soap.operation == 'checkVat' && (string.size (b.countryCode ?? '')) == 2 && (string.size (b.vatNumber ?? '')) > 1 }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  b = request.soap.body\n  cc = b.countryCode | string.upcase\n  num = b.vatNumber | string.replace ' ' ''\n  valid = !(num | string.starts_with '000')\n~}}\n<env:Envelope xmlns:env=\"http://schemas.xmlsoap.org/soap/envelope/\">\n  <env:Header/>\n  <env:Body>\n    <ns2:checkVatResponse xmlns:ns2=\"urn:ec.europa.eu:taxud:vies:services:checkVat:types\">\n      <ns2:countryCode>{{ cc | xml.escape }}</ns2:countryCode>\n      <ns2:vatNumber>{{ num | xml.escape }}</ns2:vatNumber>\n      <ns2:requestDate>{{ date.now | date.to_string '%F' }}+01:00</ns2:requestDate>\n      <ns2:valid>{{ valid }}</ns2:valid>\n      <ns2:name>{{ if valid }}{{ fake.company.company_name | xml.escape }}{{ else }}---{{ end }}</ns2:name>\n      <ns2:address>{{ if valid }}{{ fake.address.full_address | xml.escape }}{{ else }}---{{ end }}</ns2:address>\n    </ns2:checkVatResponse>\n  </env:Body>\n</env:Envelope>",
+              "contentType": "text/xml; charset=utf-8"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 500,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{ soap.fault 'INVALID_INPUT' 'server' }}",
+              "contentType": "text/xml; charset=utf-8"
+            }
+          }
+        ]
+      }
+    ],
+    "exampleRequest": {
+      "method": "POST",
+      "path": "/taxation_customs/vies/services/checkVatService",
+      "query": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "text/xml; charset=utf-8"
+        },
+        {
+          "name": "SOAPAction",
+          "value": "\"\""
+        }
+      ],
+      "body": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:urn=\"urn:ec.europa.eu:taxud:vies:services:checkVat:types\">\n  <soapenv:Header/>\n  <soapenv:Body>\n    <urn:checkVat>\n      <urn:countryCode>DE</urn:countryCode>\n      <urn:vatNumber>123456789</urn:vatNumber>\n    </urn:checkVat>\n  </soapenv:Body>\n</soapenv:Envelope>"
+    }
+  }
+]

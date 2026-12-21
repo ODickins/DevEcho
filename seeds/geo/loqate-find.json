@@ -1,0 +1,102 @@
+[
+  {
+    "name": "Loqate: address capture find",
+    "description": "Mocks Loqate's Address Capture Find (https://www.loqate.com/developers/api/Capture/Interactive/Find/1.1/). Needs the Key query value (in the form AA11-AA11-AA11-AA11) and Text (or Container). Like Loqate it always answers 200, putting errors in Items (2 Unknown key, 1001 Text or Container required). Otherwise it returns repeatable UK addresses, plus a Postcode container row when Text looks like a postcode.",
+    "method": "GET",
+    "pathTemplate": "/Capture/Interactive/Find/v1.10/json3.ws",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Address capture find",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ j = request.json; f = request.form; !(((regex.match (request.query.Key ?? '') `^[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}$`).size == 0) || (((request.query.Text) == null || (request.query.Text) == '') && ((request.query.Container) == null || (request.query.Container) == ''))) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "fake-data",
+            "enabled": true,
+            "settings": {
+              "locale": "en_GB",
+              "seed": "{{ (request.query.Text ?? request.query.Container) | string.downcase }}",
+              "saveAs": "fake",
+              "shape": "one",
+              "countMode": "fixed",
+              "count": 1,
+              "values": [
+                {
+                  "name": "street",
+                  "kind": "address.streetName"
+                },
+                {
+                  "name": "city",
+                  "kind": "address.city"
+                },
+                {
+                  "name": "lat",
+                  "kind": "random.double"
+                }
+              ]
+            },
+            "name": "Make the data"
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ a = vars.fake\n    text = request.query.Text ?? \"\"\n    pcs = ['SW1A 2AA', 'M1 1AE', 'B1 1BB', 'LS1 4DY', 'EH1 1YZ', 'CF10 1EP', 'BS1 4DJ', 'NE1 7RU']; postcode = pcs[vars.fake.lat * 8 | math.floor | object.format '0' | string.to_int] ~}}\n{\n  \"Items\": [\n    {{~ for i in 1..5 ~}}\n    {\n      \"Id\": \"GB|RM|A|{{ 54000000 + ((text + i) | string.md5 | string.slice 0 5 | string.size) * 100000 + i }}\",\n      \"Type\": \"Address\",\n      \"Text\": {{ (i * 2) + \" \" + a.street | to_json }},\n      \"Highlight\": \"{{ if text.size > 0 }}0-{{ text | string.size | math.format '0' }}{{ end }}\",\n      \"Description\": {{ a.city + \", \" + postcode | to_json }}\n    },\n    {{~ end ~}}\n    {\n      \"Id\": \"GB|RM|ENG|{{ postcode | string.replace ' ' '' }}\",\n      \"Type\": \"Postcode\",\n      \"Text\": \"{{ postcode }}\",\n      \"Highlight\": \"\",\n      \"Description\": {{ a.street + \", \" + a.city + \" - 24 Addresses\" | to_json }}\n    }\n  ]\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~\n  errs = []\n  j = request.json\n  f = request.form\n  if (regex.match (request.query.Key ?? '') `^[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}$`).size == 0\n    errs = errs | array.add ({ Items: [{ Error: \"2\", Description: \"Unknown key\", Cause: \"The key you are using to access the service was not found.\", Resolution: \"Please check that the key is correct. It should be in the form AA11-AA11-AA11-AA11.\" }] })\n  end\n  if ((request.query.Text) == null || (request.query.Text) == '') && ((request.query.Container) == null || (request.query.Container) == '')\n    errs = errs | array.add ({ Items: [{ Error: \"1001\", Description: \"Text or Container Required\", Cause: \"The Text or Container parameters were not supplied.\", Resolution: \"Please check that you have supplied the Text or Container parameters.\" }] })\n  end\n~}}\n{{ errs[0] | to_json }}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      }
+    ],
+    "exampleRequest": {
+      "method": "GET",
+      "path": "/Capture/Interactive/Find/v1.10/json3.ws?Key=AA11-AA11-AA11-AA11&Text=10+Downing&Countries=GB",
+      "query": [],
+      "headers": [],
+      "body": null
+    }
+  }
+]

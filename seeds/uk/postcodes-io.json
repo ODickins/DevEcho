@@ -1,0 +1,156 @@
+[
+  {
+    "name": "postcodes.io: look up a postcode",
+    "description": "Mocks postcodes.io's postcode lookup (https://postcodes.io/docs/postcode/lookup). No key needed. A badly formed postcode gets 404 { status, error: \"Invalid postcode\" }, and well formed postcodes starting \"ZZ\" get 404 \"Postcode not found\". Others get a result with made-up but repeatable coordinates and areas (the same postcode always gives the same answer).",
+    "method": "GET",
+    "pathTemplate": "/postcodes/{postcode}",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Look up a postcode",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !((regex.match (request.route.postcode | string.replace ' ' '' | string.replace '%20' '' | string.upcase) `^[A-Z]{1,2}[0-9][A-Z0-9]?[0-9][A-Z]{2}$`).size == 0) }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !((request.route.postcode | string.replace ' ' '' | string.replace '%20' '' | string.upcase) | string.starts_with 'ZZ') }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 200,
+              "headers": []
+            }
+          },
+          {
+            "type": "fake-data",
+            "enabled": true,
+            "settings": {
+              "locale": "en_GB",
+              "seed": "{{ (request.route.postcode | string.replace ' ' '' | string.replace '%20' '' | string.upcase) }}",
+              "saveAs": "fake",
+              "shape": "one",
+              "countMode": "fixed",
+              "count": 1,
+              "values": [
+                {
+                  "name": "district",
+                  "kind": "address.city"
+                },
+                {
+                  "name": "county",
+                  "kind": "address.county"
+                },
+                {
+                  "name": "ward",
+                  "kind": "address.streetName"
+                },
+                {
+                  "name": "lat",
+                  "kind": "random.double"
+                },
+                {
+                  "name": "lng",
+                  "kind": "random.double"
+                }
+              ]
+            },
+            "name": "Same answer for the same postcode"
+          },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "template": "{{~ pc = (request.route.postcode | string.replace ' ' '' | string.replace '%20' '' | string.upcase)\n    pretty = (pc | string.slice 0 (pc.size - 3)) + \" \" + (pc | string.slice (pc.size - 3))\n    outward = pc | string.slice 0 (pc.size - 3)\n    lat = 50.1 + vars.fake.lat * 8.5\n    lng = -5.5 + vars.fake.lng * 7.2 ~}}\n{\n  \"status\": 200,\n  \"result\": {\n    \"postcode\": \"{{ pretty }}\",\n    \"quality\": 1,\n    \"eastings\": {{ 100000 + (vars.fake.lng * 550000 | math.floor) }},\n    \"northings\": {{ 20000 + (vars.fake.lat * 950000 | math.floor) }},\n    \"country\": \"England\",\n    \"nhs_ha\": \"South East Coast\",\n    \"longitude\": {{ lng | math.round 6 }},\n    \"latitude\": {{ lat | math.round 6 }},\n    \"european_electoral_region\": \"South East\",\n    \"primary_care_trust\": {{ vars.fake.district + \" Teaching\" | to_json }},\n    \"region\": \"South East\",\n    \"lsoa\": {{ vars.fake.district + \" 004C\" | to_json }},\n    \"msoa\": {{ vars.fake.district + \" 004\" | to_json }},\n    \"incode\": \"{{ pc | string.slice (pc.size - 3) }}\",\n    \"outcode\": \"{{ outward }}\",\n    \"parliamentary_constituency\": {{ vars.fake.district | to_json }},\n    \"parliamentary_constituency_2024\": {{ vars.fake.district | to_json }},\n    \"admin_district\": {{ vars.fake.district | to_json }},\n    \"parish\": {{ vars.fake.district + \", unparished area\" | to_json }},\n    \"admin_county\": {{ vars.fake.county | to_json }},\n    \"date_of_introduction\": \"198001\",\n    \"admin_ward\": {{ vars.fake.ward | to_json }},\n    \"ced\": null,\n    \"ccg\": {{ \"NHS \" + vars.fake.district | to_json }},\n    \"nuts\": {{ vars.fake.county | to_json }},\n    \"pfa\": {{ vars.fake.county | to_json }},\n    \"codes\": {\n      \"admin_district\": \"E07000{{ 100 + (vars.fake.lat * 899 | math.floor) }}\",\n      \"admin_county\": \"E10000{{ 10 + (vars.fake.lng * 89 | math.floor) }}\",\n      \"admin_ward\": \"E05{{ 100000 + (vars.fake.lat * 899999 | math.floor) }}\",\n      \"parish\": \"E43000{{ 100 + (vars.fake.lng * 899 | math.floor) }}\",\n      \"parliamentary_constituency\": \"E14001{{ 100 + (vars.fake.lat * 899 | math.floor) }}\",\n      \"ccg\": \"E38000{{ 100 + (vars.fake.lng * 899 | math.floor) }}\",\n      \"ccg_id\": \"{{ 10 + (vars.fake.lat * 89 | math.floor) }}A\",\n      \"ced\": \"E99999999\",\n      \"nuts\": \"TLJ{{ 1 + (vars.fake.lng * 8 | math.floor) }}\",\n      \"lsoa\": \"E01{{ 100000 + (vars.fake.lng * 899999 | math.floor) }}\",\n      \"msoa\": \"E02{{ 100000 + (vars.fake.lat * 899999 | math.floor) }}\",\n      \"lau2\": \"E07000{{ 100 + (vars.fake.lat * 899 | math.floor) }}\",\n      \"pfa\": \"E23000{{ 10 + (vars.fake.lng * 89 | math.floor) }}\"\n    }\n  }\n}",
+              "contentType": "application/json"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Postcode not found",
+        "enabled": true,
+        "isCatchAll": false,
+        "conditions": [
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ (request.route.postcode | string.replace ' ' '' | string.replace '%20' '' | string.upcase) | string.starts_with 'ZZ' }}",
+            "ignoreCase": false
+          },
+          {
+            "source": "template",
+            "key": null,
+            "operator": "equals",
+            "value": "{{ !((regex.match (request.route.postcode | string.replace ' ' '' | string.replace '%20' '' | string.upcase) `^[A-Z]{1,2}[0-9][A-Z0-9]?[0-9][A-Z]{2}$`).size == 0) }}",
+            "ignoreCase": false
+          }
+        ],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 404,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"status\": 404, \"error\": \"Postcode not found\" }"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          {
+            "type": "response-setup",
+            "enabled": true,
+            "settings": {
+              "statusCode": 404,
+              "headers": []
+            }
+          },
+          {
+            "type": "static-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "body": "{ \"status\": 404, \"error\": \"Invalid postcode\" }"
+            }
+          }
+        ]
+      }
+    ],
+    "exampleRequest": {
+      "method": "GET",
+      "path": "/postcodes/SW1A2AA",
+      "query": [],
+      "headers": [],
+      "body": null
+    }
+  }
+]

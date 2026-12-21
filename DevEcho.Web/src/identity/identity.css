@@ -1,0 +1,122 @@
+/* Identity pages and the standalone sign-in picker. Colours come from Radix tokens so both themes work. */
+
+.signin-shell {
+  min-height: 100vh;
+  padding: 32px 16px 48px;
+  background: var(--gray-2);
+  gap: 24px;
+}
+
+.signin-brand {
+  width: 100%;
+  max-width: 1120px;
+}
+
+.signin-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 440px) minmax(0, 1fr);
+  gap: 24px;
+  width: 100%;
+  max-width: 1120px;
+  align-items: start;
+}
+
+.signin-narrow { width: 100%; max-width: 520px; }
+
+.signin-card { min-width: 0; }
+
+.signin-user-trigger { width: 100%; }
+
+.signin-preview .claims-scroll { max-height: 520px; }
+
+@media (max-width: 900px) {
+  .signin-grid { grid-template-columns: minmax(0, 1fr); max-width: 560px; }
+  .signin-shell { padding-top: 20px; }
+}
+
+.claims-scroll {
+  max-height: 440px;
+  overflow: auto;
+  border: 1px solid var(--gray-a4);
+  border-radius: var(--radius-3);
+}
+
+.claim-name {
+  width: 1%;
+  white-space: nowrap;
+  vertical-align: top;
+}
+
+.initials {
+  border-radius: 999px;
+  background: var(--indigo-a4);
+  color: var(--indigo-11);
+  font-weight: 600;
+}
+
+.template-tile {
+  all: unset;
+  box-sizing: border-box;
+  cursor: pointer;
+  padding: 16px;
+  border-radius: var(--radius-4);
+  border: 1px solid var(--gray-a5);
+  background: var(--color-panel-solid);
+  transition: border-color 120ms, box-shadow 120ms;
+}
+.template-tile:hover { border-color: var(--indigo-a7); }
+.template-tile:focus-visible { outline: 2px solid var(--focus-8); outline-offset: 2px; }
+.template-tile[data-selected] { border-color: var(--indigo-9); box-shadow: 0 0 0 1px var(--indigo-9); background: var(--indigo-a2); }
+
+.tag-chip { gap: 4px; padding-right: 4px; max-width: 100%; }
+.tag-chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag-chip-remove {
+  all: unset;
+  display: inline-flex;
+  cursor: pointer;
+  border-radius: 999px;
+  padding: 2px;
+  color: var(--gray-11);
+}
+.tag-chip-remove:hover { background: var(--gray-a4); color: var(--gray-12); }
+.tag-chip-remove:focus-visible { outline: 2px solid var(--focus-8); }
+
+.clickable-card { cursor: pointer; }
+.clickable-card:hover { box-shadow: 0 0 0 1px var(--indigo-a6); }
+
+.dialog-scroll {
+  max-height: min(68vh, 760px);
+  overflow-y: auto;
+  padding: 2px 6px 2px 2px;
+  margin-right: -6px;
+}
+
+.provider-tabs { overflow-x: auto; overflow-y: hidden; }
+
+.connect-row {
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--gray-a3);
+}
+.connect-row:last-child { border-bottom: none; }
+.connect-label { width: 220px; flex-shrink: 0; }
+@media (max-width: 720px) {
+  .connect-row { flex-direction: column; gap: 4px; }
+  .connect-label { width: auto; }
+}
+
+
+/* Cards inside a scrolling dialog keep their full height instead of shrinking and clipping their fields. */
+.dialog-scroll .rt-Card { flex-shrink: 0; }
+
+/* Long claim values (ids, URLs, tokens) wrap rather than push the table wider than a phone. */
+.claims-scroll .rt-TableCell { overflow-wrap: anywhere; word-break: break-word; }
+.claims-scroll .claim-name { overflow-wrap: normal; word-break: normal; white-space: nowrap; }
+.claims-scroll .rt-Badge { white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
+@media (max-width: 600px) {
+  .claims-scroll .rt-TableRootTable { table-layout: fixed; width: 100%; }
+  .claims-scroll .claim-name { width: 40%; white-space: normal; overflow-wrap: anywhere; }
+}
+
+.connect-steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 10px; }
+.connect-steps li::marker { color: var(--accent-11); font-weight: 600; }
+.connect-steps .rt-Text { overflow-wrap: anywhere; }
