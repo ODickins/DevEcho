@@ -45,39 +45,39 @@ function ProviderList() {
             </EmptyState>
           </Card>
         ) : (
-          <Card size="1" className="table-card">
-            <Table.Root size="2" variant="ghost">
-              <Table.Header>
-                <Table.Row>
-                  <Table.ColumnHeaderCell>Provider</Table.ColumnHeaderCell>
-                  <Table.ColumnHeaderCell className="hide-md">Address</Table.ColumnHeaderCell>
-                  <Table.ColumnHeaderCell className="hide-sm" justify="end">Users</Table.ColumnHeaderCell>
-                  <Table.ColumnHeaderCell className="hide-sm" justify="end">Groups</Table.ColumnHeaderCell>
-                  <Table.ColumnHeaderCell className="hide-sm" justify="end">Apps</Table.ColumnHeaderCell>
-                </Table.Row>
-              </Table.Header>
-              <Table.Body>
-                {providers.data.map((p) => (
-                  <Table.Row key={p.id} className="clickable-row" onClick={() => navigate(`/identity/${p.id}`)}>
-                    <Table.Cell>
-                      <Flex direction="column" gap="1">
-                        <Flex gap="2" align="center" wrap="wrap">
-                          <Link to={`/identity/${p.id}`} onClick={(e) => e.stopPropagation()}><Text weight="medium">{p.name}</Text></Link>
-                          <Badge variant="soft" color="indigo">{p.templateName}</Badge>
-                          {!p.enabled && <Badge variant="soft" color="gray">Off</Badge>}
-                        </Flex>
-                        <Text size="1" color="gray" className="show-md" style={{ wordBreak: 'break-all' }}>{p.authority}</Text>
+          <Table.Root variant="surface" size="2">
+            <Table.Header>
+              <Table.Row>
+                <Table.ColumnHeaderCell>Provider</Table.ColumnHeaderCell>
+                <Table.ColumnHeaderCell className="hide-md">Address</Table.ColumnHeaderCell>
+                <Table.ColumnHeaderCell className="hide-sm" justify="end">Users</Table.ColumnHeaderCell>
+                <Table.ColumnHeaderCell className="hide-sm" justify="end">Groups</Table.ColumnHeaderCell>
+                <Table.ColumnHeaderCell className="hide-sm" justify="end">Apps</Table.ColumnHeaderCell>
+              </Table.Row>
+            </Table.Header>
+            <Table.Body>
+              {providers.data.map((p) => (
+                <Table.Row key={p.id} align="center" className="clickable-row" onClick={() => navigate(`/identity/${p.id}`)}>
+                  <Table.Cell>
+                    <Flex direction="column" gap="1">
+                      <Flex gap="2" align="center" wrap="wrap">
+                        <Link to={`/identity/${p.id}`} style={{ textDecoration: 'none', color: 'inherit' }} onClick={(e) => e.stopPropagation()}>
+                          <Text weight="medium" color={p.enabled ? undefined : 'gray'} highContrast={p.enabled}>{p.name}</Text>
+                        </Link>
+                        <Badge variant="soft" color="indigo">{p.templateName}</Badge>
+                        {!p.enabled && <Badge variant="soft" color="gray">Off</Badge>}
                       </Flex>
-                    </Table.Cell>
-                    <Table.Cell className="hide-md"><Code size="1" variant="ghost" style={{ wordBreak: 'break-all' }}>{p.authority}</Code></Table.Cell>
-                    <Table.Cell className="hide-sm" justify="end">{p.users}</Table.Cell>
-                    <Table.Cell className="hide-sm" justify="end">{p.groups}</Table.Cell>
-                    <Table.Cell className="hide-sm" justify="end">{p.apps}</Table.Cell>
-                  </Table.Row>
-                ))}
-              </Table.Body>
-            </Table.Root>
-          </Card>
+                      <Text size="1" color="gray" className="show-md" style={{ wordBreak: 'break-all' }}>{p.authority}</Text>
+                    </Flex>
+                  </Table.Cell>
+                  <Table.Cell className="hide-md"><Code size="1" variant="ghost" style={{ wordBreak: 'break-all' }}>{p.authority}</Code></Table.Cell>
+                  <Table.Cell className="hide-sm" justify="end">{p.users}</Table.Cell>
+                  <Table.Cell className="hide-sm" justify="end">{p.groups}</Table.Cell>
+                  <Table.Cell className="hide-sm" justify="end">{p.apps}</Table.Cell>
+                </Table.Row>
+              ))}
+            </Table.Body>
+          </Table.Root>
         )}
     </PageBody>
   )

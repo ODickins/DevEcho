@@ -41,49 +41,47 @@ export function UsersTab({ config, onChange, isEntra }: { config: IdentityConfig
       {config.users.length === 0 ? (
         <Card size="2"><EmptyState compact title="No users yet">Add someone to sign in as.</EmptyState></Card>
       ) : (
-        <Card size="1" className="table-card">
-          <Table.Root size="2" variant="ghost">
-            <Table.Header>
-              <Table.Row>
-                <Table.ColumnHeaderCell>User</Table.ColumnHeaderCell>
-                <Table.ColumnHeaderCell className="hide-sm">Groups</Table.ColumnHeaderCell>
-                <Table.ColumnHeaderCell className="hide-sm">Roles</Table.ColumnHeaderCell>
-                <Table.ColumnHeaderCell width="96px" />
-              </Table.Row>
-            </Table.Header>
-            <Table.Body>
-              {config.users.map((u, i) => (
-                <Table.Row key={u.id || i} className="clickable-row" onClick={() => setEditing({ user: structuredClone(u), index: i })}>
-                  <Table.Cell>
-                    <Flex gap="3" align="center">
-                      <Initials name={u.displayName} size={32} />
-                      <Flex direction="column" style={{ minWidth: 0 }}>
-                        <Flex gap="2" align="center" wrap="wrap">
-                          <Text weight="medium">{u.displayName || 'Unnamed'}</Text>
-                          {u.disabled && <Badge color="red" variant="soft">Disabled</Badge>}
-                          {u.claims.length > 0 && <Badge color="gray" variant="outline">+{u.claims.length} claim{u.claims.length === 1 ? '' : 's'}</Badge>}
-                        </Flex>
-                        <Text size="1" color="gray" truncate>{u.username}</Text>
+        <Table.Root variant="surface" size="2">
+          <Table.Header>
+            <Table.Row>
+              <Table.ColumnHeaderCell>User</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell className="hide-sm">Groups</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell className="hide-sm">Roles</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell width="96px" />
+            </Table.Row>
+          </Table.Header>
+          <Table.Body>
+            {config.users.map((u, i) => (
+              <Table.Row key={u.id || i} className="clickable-row" onClick={() => setEditing({ user: structuredClone(u), index: i })}>
+                <Table.Cell>
+                  <Flex gap="3" align="center">
+                    <Initials name={u.displayName} size={32} />
+                    <Flex direction="column" style={{ minWidth: 0 }}>
+                      <Flex gap="2" align="center" wrap="wrap">
+                        <Text weight="medium">{u.displayName || 'Unnamed'}</Text>
+                        {u.disabled && <Badge color="red" variant="soft">Disabled</Badge>}
+                        {u.claims.length > 0 && <Badge color="gray" variant="outline">+{u.claims.length} claim{u.claims.length === 1 ? '' : 's'}</Badge>}
                       </Flex>
+                      <Text size="1" color="gray" truncate>{u.username}</Text>
                     </Flex>
-                  </Table.Cell>
-                  <Table.Cell className="hide-sm">
-                    <Flex gap="1" wrap="wrap">{u.groups.map((g) => <Badge key={g} variant="soft" color="gray">{groupName(g)}</Badge>)}</Flex>
-                  </Table.Cell>
-                  <Table.Cell className="hide-sm">
-                    <Flex gap="1" wrap="wrap">{u.roles.map((r) => <Badge key={r} variant="soft" color="indigo">{r}</Badge>)}</Flex>
-                  </Table.Cell>
-                  <Table.Cell justify="end" onClick={(e) => e.stopPropagation()}>
-                    <Flex gap="3" justify="end">
-                      <Tooltip content="Edit"><IconButton variant="ghost" color="gray" aria-label="Edit user" onClick={() => setEditing({ user: structuredClone(u), index: i })}><Pencil1Icon /></IconButton></Tooltip>
-                      <Tooltip content="Remove"><IconButton variant="ghost" color="red" aria-label="Remove user" onClick={() => onChange({ ...config, users: config.users.filter((_, j) => j !== i) })}><TrashIcon /></IconButton></Tooltip>
-                    </Flex>
-                  </Table.Cell>
-                </Table.Row>
-              ))}
-            </Table.Body>
-          </Table.Root>
-        </Card>
+                  </Flex>
+                </Table.Cell>
+                <Table.Cell className="hide-sm">
+                  <Flex gap="1" wrap="wrap">{u.groups.map((g) => <Badge key={g} variant="soft" color="gray">{groupName(g)}</Badge>)}</Flex>
+                </Table.Cell>
+                <Table.Cell className="hide-sm">
+                  <Flex gap="1" wrap="wrap">{u.roles.map((r) => <Badge key={r} variant="soft" color="indigo">{r}</Badge>)}</Flex>
+                </Table.Cell>
+                <Table.Cell justify="end" onClick={(e) => e.stopPropagation()}>
+                  <Flex gap="3" justify="end">
+                    <Tooltip content="Edit"><IconButton variant="ghost" color="gray" aria-label="Edit user" onClick={() => setEditing({ user: structuredClone(u), index: i })}><Pencil1Icon /></IconButton></Tooltip>
+                    <Tooltip content="Remove"><IconButton variant="ghost" color="red" aria-label="Remove user" onClick={() => onChange({ ...config, users: config.users.filter((_, j) => j !== i) })}><TrashIcon /></IconButton></Tooltip>
+                  </Flex>
+                </Table.Cell>
+              </Table.Row>
+            ))}
+          </Table.Body>
+        </Table.Root>
       )}
       {editing && (
         <UserDialog user={editing.user} isNew={editing.index < 0} groups={config.groups} isEntra={isEntra}
@@ -219,35 +217,33 @@ export function GroupsTab({ config, onChange, isEntra }: { config: IdentityConfi
       {config.groups.length === 0 ? (
         <Card size="2"><EmptyState compact title="No groups yet">Add a group, then put users in it.</EmptyState></Card>
       ) : (
-        <Card size="1" className="table-card">
-          <Table.Root size="2" variant="ghost">
-            <Table.Header>
-              <Table.Row>
-                <Table.ColumnHeaderCell>Name</Table.ColumnHeaderCell>
-                <Table.ColumnHeaderCell className="hide-sm">{isEntra ? 'Object ID' : 'ID'}</Table.ColumnHeaderCell>
-                <Table.ColumnHeaderCell justify="end">Members</Table.ColumnHeaderCell>
-                <Table.ColumnHeaderCell width="56px" />
+        <Table.Root variant="surface" size="2">
+          <Table.Header>
+            <Table.Row>
+              <Table.ColumnHeaderCell>Name</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell className="hide-sm">{isEntra ? 'Object ID' : 'ID'}</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell justify="end">Members</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell width="56px" />
+            </Table.Row>
+          </Table.Header>
+          <Table.Body>
+            {config.groups.map((g, i) => (
+              <Table.Row key={i} align="center">
+                <Table.Cell><TextField.Root size="2" value={g.name} placeholder="Name" onChange={(e) => setGroup(i, { name: e.target.value })} /></Table.Cell>
+                <Table.Cell className="hide-sm">
+                  <Flex gap="1" align="center">
+                    <Box flexGrow="1"><TextField.Root size="2" className="mono" value={g.id} onChange={(e) => setGroup(i, { id: e.target.value.trim() })} /></Box>
+                    <CopyButton value={g.id} />
+                  </Flex>
+                </Table.Cell>
+                <Table.Cell justify="end">{members(g.id)}</Table.Cell>
+                <Table.Cell justify="end">
+                  <Tooltip content="Remove"><IconButton variant="ghost" color="red" aria-label="Remove group" onClick={() => remove(i)}><TrashIcon /></IconButton></Tooltip>
+                </Table.Cell>
               </Table.Row>
-            </Table.Header>
-            <Table.Body>
-              {config.groups.map((g, i) => (
-                <Table.Row key={i} align="center">
-                  <Table.Cell><TextField.Root size="2" value={g.name} placeholder="Name" onChange={(e) => setGroup(i, { name: e.target.value })} /></Table.Cell>
-                  <Table.Cell className="hide-sm">
-                    <Flex gap="1" align="center">
-                      <Box flexGrow="1"><TextField.Root size="2" className="mono" value={g.id} onChange={(e) => setGroup(i, { id: e.target.value.trim() })} /></Box>
-                      <CopyButton value={g.id} />
-                    </Flex>
-                  </Table.Cell>
-                  <Table.Cell justify="end">{members(g.id)}</Table.Cell>
-                  <Table.Cell justify="end">
-                    <Tooltip content="Remove"><IconButton variant="ghost" color="red" aria-label="Remove group" onClick={() => remove(i)}><TrashIcon /></IconButton></Tooltip>
-                  </Table.Cell>
-                </Table.Row>
-              ))}
-            </Table.Body>
-          </Table.Root>
-        </Card>
+            ))}
+          </Table.Body>
+        </Table.Root>
       )}
     </Flex>
   )
