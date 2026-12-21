@@ -279,6 +279,7 @@ public static partial class AdminApi
             string? search,
             int? status,
             bool? errorsOnly,
+            string? tag,
             Guid? beforeId,
             int? take,
             CancellationToken ct) =>
@@ -313,6 +314,12 @@ public static partial class AdminApi
                 query = query.Where(h => h.Error != null);
             }
 
+            if (!string.IsNullOrWhiteSpace(tag))
+            {
+                var wanted = tag.Trim();
+                query = query.Where(h => h.Tags.Any(t => t.Tag == wanted));
+            }
+
             if (beforeId is { } before)
             {
                 query = query.Where(h => h.Id < before);
@@ -321,7 +328,7 @@ public static partial class AdminApi
             var items = await query
                 .OrderByDescending(h => h.Id)
                 .Take(pageSize + 1)
-                .Select(h => new HistorySummaryDto(h.Id, h.Timestamp, h.FlowId, h.FlowName, h.BranchName, h.Method, h.Path, h.QueryString, h.StatusCode, h.DurationMs, h.Error != null, h.Kind, h.ParentRequestId))
+                .Select(h => new HistorySummaryDto(h.Id, h.Timestamp, h.FlowId, h.FlowName, h.BranchName, h.Method, h.Path, h.QueryString, h.StatusCode, h.DurationMs, h.Error != null, h.Kind, h.ParentRequestId, h.Tags.OrderBy(t => t.Id).Select(t => t.Tag).ToList()))
                 .ToListAsync(ct);
 
             var hasMore = items.Count > pageSize;
@@ -349,7 +356,7 @@ public static partial class AdminApi
                 : await db.History.AsNoTracking()
                     .Where(x => x.ParentRequestId == h.RequestId)
                     .OrderBy(x => x.Id)
-                    .Select(x => new HistorySummaryDto(x.Id, x.Timestamp, x.FlowId, x.FlowName, x.BranchName, x.Method, x.Path, x.QueryString, x.StatusCode, x.DurationMs, x.Error != null, x.Kind, x.ParentRequestId))
+                    .Select(x => new HistorySummaryDto(x.Id, x.Timestamp, x.FlowId, x.FlowName, x.BranchName, x.Method, x.Path, x.QueryString, x.StatusCode, x.DurationMs, x.Error != null, x.Kind, x.ParentRequestId, x.Tags.OrderBy(t => t.Id).Select(t => t.Tag).ToList()))
                     .ToListAsync(ct);
 
             // Newer/Older stay within the same flow filter the list was showing.
@@ -370,7 +377,8 @@ public static partial class AdminApi
                 h.Id, h.Timestamp, h.FlowId, h.FlowName, h.BranchName, h.Method, h.Path, h.QueryString, h.RemoteIp,
                 ParseOrNull(h.RequestHeaders), new BodyDto(h.RequestBodyData, h.RequestBodySize, h.RequestContentType, h.RequestBodyTruncated),
                 h.StatusCode, ParseOrNull(h.ResponseHeaders), new BodyDto(h.ResponseBodyData, h.ResponseBodySize, h.ResponseContentType, h.ResponseBodyTruncated),
-                h.DurationMs, h.Error, ParseOrNull(h.Steps), newerId, olderId, h.Kind, h.RequestId, parentId, callbacks));
+                h.DurationMs, h.Error, ParseOrNull(h.Steps), newerId, olderId, h.Kind, h.RequestId, parentId, callbacks,
+                await db.HistoryTags.Where(t => t.HistoryId == h.Id).OrderBy(t => t.Id).Select(t => t.Tag).ToListAsync(ct)));
         });
 
         // Raw stored body, for Download and for previews (images, HTML) in the UI.

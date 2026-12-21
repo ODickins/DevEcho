@@ -83,6 +83,12 @@ export interface ProcessorField {
 
 export type ProcessorCategory = 'setup' | 'body' | 'calls' | 'checks' | 'data' | 'timing' | 'protocols' | 'response' | 'other'
 
+/** Steps in the Other group that the editor treats specially. */
+export const SECTION = 'section'
+export const TODO = 'todo'
+export const BREAKPOINT = 'breakpoint'
+export const LINK = 'link'
+
 export interface ProcessorType {
   type: string
   name: string
@@ -114,6 +120,8 @@ export interface HistorySummary {
   /** 'request' for incoming calls, 'callback' for calls DevEcho made later. */
   kind: 'request' | 'callback'
   parentRequestId: string | null
+  /** Labels from Tag request steps. */
+  tags: string[]
 }
 
 export interface HistoryPage {
@@ -134,6 +142,8 @@ export interface StepLog {
   headers: Record<string, string> | null
   contentType: string | null
   body: string | null
+  /** What a Snapshot step saved: vars, response and (optionally) store. */
+  snapshot?: JsonObject | null
 }
 
 /** A body kept in history. `data` is base64 and holds at most MaxCapturedBodyLength bytes; `size` is the full size. */
@@ -169,6 +179,7 @@ export interface HistoryDetail {
   /** For a callback: the history entry of the request that scheduled it. */
   parentId: string | null
   callbacks: HistorySummary[]
+  tags: string[]
 }
 
 export interface ServerInfo {
@@ -189,6 +200,8 @@ export interface HistoryFilter {
   search?: string
   status?: number
   errorsOnly?: boolean
+  /** Only requests a Tag request step gave this tag (any case). */
+  tag?: string
   beforeId?: string
   take?: number
 }
@@ -269,6 +282,8 @@ export interface DebugSession {
   steps: StepLog[]
   state: JsonObject
   elapsedMs: number
+  /** The step that just ran was a Breakpoint that asked to pause. */
+  paused: boolean
 }
 
 export interface DebugStateInput {
@@ -718,7 +733,7 @@ export const PROCESSOR_GROUPS: { category: ProcessorCategory; label: string; hin
   { category: 'checks', label: 'Checks', hint: 'Check the request, or fail on purpose.' },
   { category: 'data', label: 'Data', hint: 'Variables, stores, tokens, fake data and logging.' },
   { category: 'timing', label: 'Timing', hint: 'Delays.' },
-  { category: 'other', label: 'Other', hint: 'Everything else, such as notes for whoever reads the branch next.' },
+  { category: 'other', label: 'Other', hint: 'Help for whoever works on the flow: notes, to dos, links, sections, breakpoints, tags and snapshots.' },
 ]
 
 export const CONDITION_SOURCES: { value: ConditionSource; label: string; keyLabel?: string }[] = [

@@ -192,6 +192,15 @@ public sealed class ProcessorContext
     /// <summary>Position of the running processor in its branch, from 0.</summary>
     public int StepIndex { get; set; }
 
+    /// <summary>Set by Breakpoint: the debugger's Run to next pause stops after the current step.</summary>
+    public bool PauseRequested { get; set; }
+
+    /// <summary>State saved by the current step (Snapshot), kept with that step in History.</summary>
+    public JsonObject? StepSnapshot { get; set; }
+
+    /// <summary>Labels for the request's History entry (Tag request), in the order they were added, without repeats.</summary>
+    public List<string> Tags { get; } = [];
+
     public void Stop(string reason) => StopReason = reason;
 
     /// <summary>
@@ -270,4 +279,5 @@ public sealed record StepLog(
     IReadOnlyDictionary<string, string>? Headers = null,
     string? ContentType = null,
     string? Body = null,
-    string? Note = null);
+    string? Note = null,
+    JsonObject? Snapshot = null);

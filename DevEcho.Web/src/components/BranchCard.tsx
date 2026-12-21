@@ -3,7 +3,7 @@ import {
 } from '@radix-ui/themes'
 import { ArrowLeftIcon, ArrowRightIcon, LockClosedIcon, PlusIcon } from '@radix-ui/react-icons'
 import { useEffect, useState } from 'react'
-import { RESPONSE_SETUP, type Branch, type Condition, type ProcessorStep, type ProcessorType } from '../api'
+import { RESPONSE_SETUP, SECTION, type Branch, type Condition, type ProcessorStep, type ProcessorType } from '../api'
 import { ConditionRow } from './ConditionRow'
 import { ProcessorCard } from './ProcessorCard'
 import { ProcessorPills } from './ProcessorPills'
@@ -89,8 +89,11 @@ export function BranchCard({ branch, index, processorTypes, errors, jumpStep, on
     const p = `${prefix}.processors[${i}]`
     return Object.keys(errors).some((k) => (k === p || k.startsWith(p + '.')) && errors[k]?.length)
   }
-  const stepName = (i: number) => branch.processors[i]?.name?.trim()
-    || typesByName.get(branch.processors[i]?.type)?.name || branch.processors[i]?.type
+  const stepName = (i: number) => {
+    const step = branch.processors[i]
+    const title = step?.type === SECTION && typeof step.settings?.title === 'string' ? step.settings.title.trim() : ''
+    return step?.name?.trim() || title || typesByName.get(step?.type)?.name || step?.type
+  }
 
   return (
     <Card

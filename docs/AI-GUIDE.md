@@ -247,6 +247,12 @@ The ones you will use most when mocking an upstream:
 | `record-replay` | Calls the real API once, replays after. | `baseUrl`, `mode`, `matchOn`, `storeName` |
 | `expectations` | Counts calls for test assertions. | `name`, `value` (template recorded per call) |
 | `note` | Does nothing; a comment for people reading the branch. Use it to explain why a branch or step exists. | `text` (plain text, up to 4000 characters, never a template) |
+| `todo` | Does nothing; a reminder of unfinished work. The flow gets a "to do" badge on the Flows page. | `text` (plain text, up to 4000 characters) |
+| `link` | Does nothing; a link to a spec, ticket or the real API's docs, opened from the editor. | `url` (http or https, not a template), `label` (optional) |
+| `section` | Does nothing; a heading for the steps after it, up to the next section. The editor can fold them. | `title` (up to 60 characters) |
+| `breakpoint` | Does nothing for real requests or in Test. In Debug, Run to next pause stops right after it. | `when` (optional expression; pause only when true) |
+| `tag-request` | Adds labels to the request's History entry; `GET {admin}/api/history?tag=x` filters by one (any case). | `tags` (comma-separated, templates allowed; up to 10 per request, 40 characters each) |
+| `snapshot` | Saves `vars`, the response so far and (optionally) the store with this step in History. Changes nothing. | `includeStore` (switch, default on) |
 
 Other types: `async-job`, `capture-upload`, `cold-start`, `compress`, `conditional-response`, `cors`, `file-download`, `freeze-clock`, `graphql`, `grpc`, `idempotency-key`, `load-latency`, `log`, `multipart-response`, `oauth-server`, `redirect`, `server-sent-events`, `set-cookie`, `slow-stream`, `soap-xml`, `static-file`, `time-window`, `transform-json`, `verify-signature`, `webhook-signature`, `websocket`, `weighted-random`. The human guides in [`docs/guides`](guides) explain each one.
 

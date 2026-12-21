@@ -15,7 +15,7 @@ partial class DevEchoDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261220122836_FlowExampleRequest";
+    public override string LastMigrationId => "20261221092350_HistoryTags";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -338,6 +338,30 @@ partial class DevEchoDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("History");
             });
 
+        modelBuilder.Entity("DevEcho.Server.Data.HistoryTag", b =>
+            {
+                b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid>("HistoryId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Tag")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("TEXT")
+                    .UseCollation("NOCASE");
+
+                b.HasKey("Id");
+
+                b.HasIndex("HistoryId");
+
+                b.HasIndex("Tag", "HistoryId");
+
+                b.ToTable("HistoryTags");
+            });
+
         modelBuilder.Entity("DevEcho.Server.Data.StoreEntry", b =>
             {
                 b.Property<long>("Id")
@@ -428,6 +452,15 @@ partial class DevEchoDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("DevEcho.Server.Data.HistoryTag", b =>
+            {
+                b.HasOne("DevEcho.Server.Data.HistoryEntry", null)
+                    .WithMany("Tags")
+                    .HasForeignKey("HistoryId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("DevEcho.Server.Data.Flow", b =>
             {
                 b.Navigation("Branches");
@@ -436,6 +469,11 @@ partial class DevEchoDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("DevEcho.Server.Data.FlowBranch", b =>
             {
                 b.Navigation("Processors");
+            });
+
+        modelBuilder.Entity("DevEcho.Server.Data.HistoryEntry", b =>
+            {
+                b.Navigation("Tags");
             });
 #pragma warning restore 612, 618
     }

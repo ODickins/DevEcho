@@ -19,7 +19,8 @@ public sealed record FlowRunResult(
     IReadOnlyList<StepLog> Steps,
     string? Error,
     IReadOnlyList<ScheduledCallback> Callbacks,
-    string? StoreOutcome = null);
+    string? StoreOutcome = null,
+    IReadOnlyList<string>? Tags = null);
 
 /// <summary>
 /// One branch being run, one processor at a time. Live requests run it to the end in one go;
@@ -45,6 +46,9 @@ public sealed class BranchRun
 
     /// <summary>True when the changes held in a transaction couldn't be saved at the end (lost lock, bad value).</summary>
     public bool StoreFailed { get; set; }
+    /// <summary>True when the step that just ran asked the debugger to pause (Breakpoint).</summary>
+    public bool Paused { get; internal set; }
+
     public bool Finished => Error is not null || Context.Stopped || Position >= Processors.Count;
 
     /// <summary>The response to send: the one built so far, or an error response once something failed.</summary>
@@ -63,7 +67,7 @@ public sealed class BranchRun
     public FlowRunResult ToResult() =>
         new(Response, Branch?.Branch, BranchIndex, Steps,
             Error ?? (StoreFailed ? StoreOutcome : null),
-            Error is null ? Context.Callbacks : [], StoreOutcome);
+            Error is null ? Context.Callbacks : [], StoreOutcome, [.. Context.Tags]);
 }
 
 /// <summary>
@@ -261,6 +265,9 @@ public sealed class FlowRunner(
         var step = run.Processors[run.Position];
         context.StepIndex = run.Position;
         context.StepNote = null;
+        context.PauseRequested = false;
+        context.StepSnapshot = null;
+        run.Paused = false;
         run.Position++;
 
         var stepWatch = Stopwatch.StartNew();
@@ -286,7 +293,9 @@ public sealed class FlowRunner(
                 step.Type, name, true, stepWatch.Elapsed.TotalMilliseconds, null,
                 output.StatusCode, output.Headers, output.ContentType,
                 Truncate(output.Body, maxCapturedBodyLength).Value,
-                context.StopReason ?? context.StepNote));
+                context.StopReason ?? context.StepNote,
+                context.StepSnapshot));
+            run.Paused = context.PauseRequested;
             activity?.SetTag(DevEchoTelemetry.StepNote, context.StopReason ?? context.StepNote);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

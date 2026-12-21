@@ -5,7 +5,7 @@ import { useLiveHead } from '../liveList'
 import {
   Dialog, Badge, Box, Button, Card, Code, Flex, IconButton, Select, Switch, Table, Text, TextField, Tooltip,
 } from '@radix-ui/themes'
-import { CounterClockwiseClockIcon, MagnifyingGlassIcon, ReloadIcon, TrashIcon } from '@radix-ui/react-icons'
+import { Cross2Icon, CounterClockwiseClockIcon, MagnifyingGlassIcon, ReloadIcon, TrashIcon } from '@radix-ui/react-icons'
 import { EmptyState, ErrorCallout, LoadingState, PageBody, PageHeader } from '../components/Page'
 import { api, type HistoryFilter } from '../api'
 import { formatTime, formatTimeSpan, methodColor, statusColor } from '../format'
@@ -22,6 +22,14 @@ export function HistoryPage() {
   const [autoRefresh, setAutoRefresh] = useState(true)
 
   const flowParam = params.get('flowId') ?? ALL
+  const tagParam = params.get('tag')?.trim() || undefined
+  // Flow and tag live in the address, so a filtered list can be shared or bookmarked.
+  const setFilterParams = (flowId: string, tag: string | undefined) => {
+    const next: Record<string, string> = {}
+    if (flowId !== ALL) next.flowId = flowId
+    if (tag) next.tag = tag
+    setParams(next)
+  }
   const flows = useQuery({ queryKey: ['flows'], queryFn: api.flows })
   const info = useQuery({ queryKey: ['info'], queryFn: api.info })
 
@@ -31,6 +39,7 @@ export function HistoryPage() {
     search: search.trim() || undefined,
     status: statusClass === ALL ? undefined : Number(statusClass),
     errorsOnly: errorsOnly || undefined,
+    tag: tagParam,
     take: 50,
   }
 
@@ -54,7 +63,7 @@ export function HistoryPage() {
   const rows = history.data?.pages.flatMap((p) => p.items) ?? []
   const selectedFlowName = flows.data?.find((f) => f.id === filter.flowId)?.name
 
-  const filtered = flowParam !== ALL || !!search.trim() || statusClass !== ALL || errorsOnly
+  const filtered = flowParam !== ALL || !!search.trim() || statusClass !== ALL || errorsOnly || !!tagParam
 
   return (
     <PageBody>
@@ -96,7 +105,7 @@ export function HistoryPage() {
       />
 
       <Flex gap="3" align="center" wrap="wrap" mb="4">
-        <Select.Root value={flowParam} onValueChange={(v) => setParams(v === ALL ? {} : { flowId: v })}>
+        <Select.Root value={flowParam} onValueChange={(v) => setFilterParams(v, tagParam)}>
           <Select.Trigger placeholder="Flow" style={{ minWidth: 220 }} aria-label="Flow" />
           <Select.Content position="popper">
             <Select.Item value={ALL}>All flows</Select.Item>
@@ -126,6 +135,15 @@ export function HistoryPage() {
             <Switch checked={errorsOnly} onCheckedChange={setErrorsOnly} /> Processor errors only
           </Flex>
         </Text>
+        {tagParam && (
+          <Badge size="2" color="cyan" variant="soft" radius="full">
+            Tag: {tagParam}
+            <IconButton size="1" variant="ghost" color="cyan" radius="full" aria-label="Stop filtering by tag"
+              onClick={() => setFilterParams(flowParam, undefined)}>
+              <Cross2Icon />
+            </IconButton>
+          </Badge>
+        )}
       </Flex>
 
       {history.isError && <ErrorCallout mb="4">{history.error.message}</ErrorCallout>}
@@ -137,7 +155,7 @@ export function HistoryPage() {
         <Card size="3">
           {filtered ? (
             <EmptyState icon={<MagnifyingGlassIcon />} title="Nothing matches these filters"
-              action={<Button variant="soft" color="gray" onClick={() => { setParams({}); setSearch(''); setStatusClass(ALL); setErrorsOnly(false) }}>Clear filters</Button>}>
+              action={<Button variant="soft" color="gray" onClick={() => { setFilterParams(ALL, undefined); setSearch(''); setStatusClass(ALL); setErrorsOnly(false) }}>Clear filters</Button>}>
               Try another flow, status or search term.
             </EmptyState>
           ) : (
@@ -172,6 +190,17 @@ export function HistoryPage() {
                     {row.kind === 'callback' && <Badge color="purple" variant="soft">Callback</Badge>}
                     <Code variant="ghost" size="2" truncate>{row.path}{row.queryString ?? ''}</Code>
                   </Flex>
+                  {row.tags.length > 0 && (
+                    <Flex gap="1" wrap="wrap" mt="1">
+                      {row.tags.map((tag) => (
+                        <Tooltip key={tag} content={`Show only requests tagged ${tag}`}>
+                          <Badge asChild size="1" color="cyan" variant="soft" radius="full">
+                            <button type="button" className="tag-badge" onClick={() => setFilterParams(flowParam, tag)}>{tag}</button>
+                          </Badge>
+                        </Tooltip>
+                      ))}
+                    </Flex>
+                  )}
                   {/* Phone and tablet: time, duration and flow move under the path, as their columns are hidden. */}
                   <Text as="div" size="1" color="gray" mt="1" className="show-md" truncate>
                     <span className="show-sm">{formatTime(row.timestamp)} · {row.durationMs.toFixed(1)} ms · </span>

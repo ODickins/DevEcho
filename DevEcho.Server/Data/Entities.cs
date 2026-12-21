@@ -119,6 +119,9 @@ public sealed class HistoryEntry
     public double DurationMs { get; set; }
     public string? Error { get; set; }
 
+    /// <summary>Labels from Tag request steps, in the order they were added. Kept in their own table, so filtering by one never reads bodies.</summary>
+    public List<HistoryTag> Tags { get; set; } = [];
+
     /// <summary>JSON array of <see cref="DevEcho.Server.Processing.StepLog"/>.</summary>
     public string Steps { get; set; } = "[]";
 
@@ -130,6 +133,14 @@ public sealed class HistoryEntry
 
     /// <summary>For a callback: the RequestId of the request that scheduled it.</summary>
     public string? ParentRequestId { get; set; }
+}
+
+/// <summary>One label a Tag request step put on a History entry.</summary>
+public sealed class HistoryTag
+{
+    public long Id { get; set; }
+    public Guid HistoryId { get; set; }
+    public string Tag { get; set; } = string.Empty;
 }
 
 public static class HistoryKinds

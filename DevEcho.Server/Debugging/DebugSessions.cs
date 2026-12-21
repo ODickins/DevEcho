@@ -118,21 +118,57 @@ public static class DebugSnapshot
         };
     }
 
-    public static JsonObject Capture(BranchRun run)
+    private static JsonObject VarsView(ProcessorContext context)
     {
-        var context = run.Context;
         var vars = new JsonObject();
         foreach (var (key, value) in context.Variables.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase))
         {
             vars[key] = ScribanRenderer.ToJsonNode(value);
         }
 
-        var response = run.Response;
+        return vars;
+    }
+
+    private static JsonObject ResponseView(ResponseData response)
+    {
         var headers = new JsonObject();
         foreach (var (name, value) in response.Headers)
         {
             headers[name] = value;
         }
+
+        return new JsonObject
+        {
+            ["status_code"] = response.StatusCode,
+            ["headers"] = headers,
+            ["content_type"] = response.ContentType,
+            ["body"] = response.TextBody,
+            ["json"] = ScribanRenderer.ToJsonNode(ScribanRenderer.ParseJson(response.Body)),
+        };
+    }
+
+    /// <summary>
+    /// What a Snapshot step keeps in History: vars, the response so far and, when asked, the store. The request is
+    /// left out because History already holds it.
+    /// </summary>
+    public static JsonObject State(ProcessorContext context, bool includeStore)
+    {
+        var state = new JsonObject
+        {
+            ["vars"] = VarsView(context),
+            ["response"] = ResponseView(context.Response),
+        };
+        if (includeStore)
+        {
+            state["store"] = StoreView(context);
+        }
+
+        return state;
+    }
+
+    public static JsonObject Capture(BranchRun run)
+    {
+        var context = run.Context;
 
         var request = context.Request;
         var requestHeaders = new JsonObject();
@@ -155,15 +191,8 @@ public static class DebugSnapshot
 
         return new JsonObject
         {
-            ["vars"] = vars,
-            ["response"] = new JsonObject
-            {
-                ["status_code"] = response.StatusCode,
-                ["headers"] = headers,
-                ["content_type"] = response.ContentType,
-                ["body"] = response.TextBody,
-                ["json"] = ScribanRenderer.ToJsonNode(ScribanRenderer.ParseJson(response.Body)),
-            },
+            ["vars"] = VarsView(context),
+            ["response"] = ResponseView(run.Response),
             ["request"] = new JsonObject
             {
                 ["id"] = request.Id,
