@@ -118,7 +118,6 @@ function NewProviderDialog({ label = 'New provider' }: { label?: string }) {
                 <Flex direction="column" gap="2">
                   <Flex gap="2" align="center" wrap="wrap">
                     <Text weight="bold">{t.name}</Text>
-                    {t.featured && <Badge color="indigo">Most used</Badge>}
                   </Flex>
                   <Text size="2" color="gray">{t.description}</Text>
                   <Flex gap="1">

@@ -61,7 +61,6 @@ export interface IdentityTemplate {
   id: string
   name: string
   description: string
-  featured: boolean
   oidc: boolean
   saml: boolean
   tenantLabel: string | null

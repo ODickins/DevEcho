@@ -19,7 +19,6 @@ public sealed class EntraIdTemplate : IdentityTemplate
     public override string Id => TemplateId;
     public override string Name => "Microsoft Entra ID";
     public override string Description => "Azure AD / Entra ID: v1 and v2 endpoints, MSAL and Microsoft.Identity.Web, object ids for groups, app roles, SAML.";
-    public override bool Featured => true;
     public override bool SupportsSaml => true;
     public override string DefaultSlug => "entra";
     public override string DefaultTenant => "00000000-0000-0000-0000-000000000000";
