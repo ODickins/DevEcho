@@ -37,7 +37,7 @@ Everything is kept in the `devecho-data` volume, so it survives restarts.
 
 `docker-compose.yml` publishes our ports on `127.0.0.1` only, so other machines on your network can't reach them. To share DevEcho with your team, change `127.0.0.1:5080:8080` to `5080:8080` (and the same for 2525 and 8888) on purpose.
 
-The admin UI and API answer only when the browser asked for a host we know: `localhost`, an IP address, this machine's name, the `PublicHost` settings, or a name in `DevEcho__AdminHosts`. This stops a web page you visit from reaching the admin API through DNS tricks. If you open the UI on another name (an ingress, say) and get "We don't answer admin requests for this host", add that name to `DevEcho__AdminHosts`. `*` turns the check off.
+The admin UI and API answer only when the browser asked for a host we know: `localhost`, an IP address, this machine's name, the `PublicHost` settings, or a name in `DevEcho__AdminHosts`. This stops a web page you visit from reaching the admin API through DNS tricks. If you open the UI on another name (an ingress or a Gateway, say) and get "We don't answer admin requests for this host", add that name to `DevEcho__AdminHosts` (the Helm chart adds its ingress and HTTPRoute host names for you). `*` turns the check off.
 
 Changes made from another site in your browser (a form on some page posting to `/admin/api/...`) are refused. Scripts and tools such as curl, PowerShell and Postman aren't affected.
 

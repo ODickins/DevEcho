@@ -69,12 +69,15 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- if .Values.seed.existingConfigMap }}{{ .Values.seed.existingConfigMap }}{{ else if .Values.seed.flows }}{{ include "devecho.fullname" . }}-seed{{ end }}
 {{- end }}
 
-{{/* Admin host names: config.adminHosts plus every ingress host. */}}
+{{/* Admin host names: config.adminHosts plus every ingress host and exact HTTPRoute host name. */}}
 {{- define "devecho.adminHosts" -}}
 {{- $hosts := list }}
 {{- range .Values.config.adminHosts }}{{ $hosts = append $hosts . }}{{ end }}
 {{- if .Values.ingress.enabled }}
 {{- range .Values.ingress.hosts }}{{ if .host }}{{ $hosts = append $hosts .host }}{{ end }}{{ end }}
+{{- end }}
+{{- if .Values.httpRoute.enabled }}
+{{- range .Values.httpRoute.hostnames }}{{ if and . (not (hasPrefix "*" .)) }}{{ $hosts = append $hosts . }}{{ end }}{{ end }}
 {{- end }}
 {{- toJson (uniq $hosts) }}
 {{- end }}
