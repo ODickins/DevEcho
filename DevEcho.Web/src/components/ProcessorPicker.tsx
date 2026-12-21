@@ -14,21 +14,21 @@ interface Props {
  * Add processor: pick a group on the left, then a processor on the right, or search across all of them.
  * Same two-step shape as the Fake data picker.
  */
+/** The group a processor shows in. One in a category the UI doesn't know yet still shows, under Other. */
+const categoryOf = (t: ProcessorType): ProcessorCategory =>
+  PROCESSOR_GROUPS.some((g) => g.category === t.category) ? t.category : 'other'
+
 export function ProcessorPicker({ processorTypes, bodyWriter, onPick }: Props) {
   const types = useMemo(() => processorTypes.filter((t) => t.type !== RESPONSE_SETUP), [processorTypes])
-  const groups = useMemo(() => {
-    const known = PROCESSOR_GROUPS.filter((g) => types.some((t) => t.category === g.category))
-    // A processor in a category the UI doesn't know yet still shows, under Other.
-    const other = types.some((t) => !PROCESSOR_GROUPS.some((g) => g.category === t.category))
-    return other ? [...known, { category: 'other' as const, label: 'Other', hint: undefined as string | undefined }] : known
-  }, [types])
+  const groups = useMemo(
+    () => PROCESSOR_GROUPS.filter((g) => types.some((t) => categoryOf(t) === g.category)),
+    [types])
 
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
-  const [group, setGroup] = useState<ProcessorCategory | 'other'>(groups[0]?.category ?? 'body')
+  const [group, setGroup] = useState<ProcessorCategory>(groups[0]?.category ?? 'body')
   const term = search.trim().toLowerCase()
-  const inGroup = (t: ProcessorType, category: ProcessorCategory | 'other') =>
-    category === 'other' ? !PROCESSOR_GROUPS.some((g) => g.category === t.category) : t.category === category
+  const inGroup = (t: ProcessorType, category: ProcessorCategory) => categoryOf(t) === category
   const groupOf = (t: ProcessorType) => groups.find((g) => inGroup(t, g.category))?.label ?? 'Other'
 
   const matches = term
