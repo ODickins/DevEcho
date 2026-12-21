@@ -9,6 +9,7 @@ using DevEcho.Server.Echo;
 using DevEcho.Server.Flows;
 using DevEcho.Server.Health;
 using DevEcho.Server.History;
+using DevEcho.Server.Hosting;
 using DevEcho.Server.Identity;
 using DevEcho.Server.Mail;
 using DevEcho.Server.Processing;
@@ -147,6 +148,9 @@ builder.Services.AddIdentityProviders();
 // Debugging HTTP proxy: a third port apps send their outgoing calls through, shown on the Traffic page.
 builder.Services.AddTrafficProxy(builder.Configuration);
 
+// Behind a reverse proxy that terminates TLS: X-Forwarded-Proto/Host/For (DevEcho:ForwardedHeaders, off by default).
+builder.Services.AddDevEchoForwardedHeaders();
+
 builder.Services.AddCors(cors => cors.AddPolicy(AdminApi.CorsPolicy, policy =>
 {
     var origins = builder.Configuration.GetSection($"{DevEchoOptions.SectionName}:{nameof(DevEchoOptions.CorsOrigins)}").Get<string[]>() ?? [];
@@ -178,6 +182,9 @@ using (DevEchoTelemetry.StartRoot("startup"))
 
 var settings = app.Services.GetRequiredService<IOptions<DevEchoOptions>>().Value;
 var adminPath = settings.NormalizedAdminPath;
+
+// First, so everything after sees the scheme, host name and client address the caller used, not the proxy's.
+app.UseDevEchoForwardedHeaders(settings);
 
 // Traces: spans for flows, steps, mail and the proxy, picked up by OpenTelemetry auto-instrumentation when it is injected.
 app.UseDevEchoTracing(settings);

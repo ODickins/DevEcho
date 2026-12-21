@@ -50,6 +50,7 @@ $variants = [ordered]@{
         '--set-json', 'httpRoute.annotations={"example.com/owner":"dev"}',
         '--set-json', 'httpRoute.rules=[{"name":"mocks","matches":[{"path":{"type":"PathPrefix","value":"/api"}},{"headers":[{"name":"x-env","value":"dev"}]}],"timeouts":{"request":"60s"}},{"filters":[{"type":"RequestHeaderModifier","requestHeaderModifier":{"set":[{"name":"x-via","value":"gateway"}]}}]}]',
         '--set-json', 'config.adminHosts=["devecho.example.test"]',
+        '--set-json', 'forwardedHeaders.knownNetworks=["10.42.0.0/16"]', '--set-json', 'forwardedHeaders.knownProxies=["10.42.0.15"]',
         '--set-json', 'config.httpProxy.allowedClients=["10.0.0.0/8"]',
         '--set-json', 'seed.flows=[{"name":"Hello","method":"GET","path":"/hello"}]',
         '--set-json', 'extraEnv=[{"name":"DevEcho__DiagnosticHeaders","value":"false"}]',
@@ -66,12 +67,14 @@ $variants = [ordered]@{
         '--set', 'seed.existingConfigMap=my-flows',
         '--set', 'persistence.whenDeleted=Delete',
         '--set', 'openTelemetry.autoInstrumentation.enabled=true', '--set', 'openTelemetry.serviceName=mocks',
-        '--set', 'networkPolicy.enabled=true', '--set', 'config.smtp.enabled=false')
+        '--set', 'networkPolicy.enabled=true', '--set', 'config.smtp.enabled=false',
+        '--set', 'forwardedHeaders.enabled=false')
     'everything-off'         = @(
         '--set', 'persistence.enabled=false',
         '--set', 'config.smtp.enabled=false', '--set', 'config.httpProxy.enabled=false',
         '--set', 'serviceAccount.create=false',
-        '--set', 'probes.startup.enabled=false', '--set', 'probes.readiness.enabled=false', '--set', 'probes.liveness.enabled=false')
+        '--set', 'probes.startup.enabled=false', '--set', 'probes.readiness.enabled=false', '--set', 'probes.liveness.enabled=false',
+        '--set', 'forwardedHeaders.enabled=true')
     'singleton-no-storage'   = @('--set', 'workload.kind=Singleton', '--set', 'persistence.enabled=false', '--set', 'config.adminPath=tools/')
 }
 
@@ -88,6 +91,18 @@ foreach ($name in $variants.Keys) {
         Out-Host
 }
 
+# forwardedHeaders.enabled=auto: on behind the chart's ingress or HTTPRoute, off without them.
+Write-Host '==> forwardedHeaders.enabled=auto follows ingress and httpRoute' -ForegroundColor Cyan
+$envName = 'DevEcho__ForwardedHeaders__Enabled'
+$out = (helm template devecho $chart --kube-version $KubernetesVersion --set httpRoute.enabled=true --set-json 'httpRoute.parentRefs=[{"name":"gateway"}]') -join "`n"
+if (-not $out.Contains($envName)) { throw "httpRoute.enabled=true should render $envName." }
+$out = (helm template devecho $chart --kube-version $KubernetesVersion --set ingress.enabled=true) -join "`n"
+if (-not $out.Contains($envName)) { throw "ingress.enabled=true should render $envName." }
+$out = (helm template devecho $chart --kube-version $KubernetesVersion) -join "`n"
+if ($out.Contains($envName)) { throw "With ingress and httpRoute off, $envName should not render." }
+$out = (helm template devecho $chart --kube-version $KubernetesVersion --set ingress.enabled=true --set forwardedHeaders.enabled=false) -join "`n"
+if ($out.Contains($envName)) { throw "forwardedHeaders.enabled=false should not render $envName." }
+
 # A wrong workload.kind must fail loudly, not render nothing.
 Write-Host '==> workload.kind is checked' -ForegroundColor Cyan
 $PSNativeCommandUseErrorActionPreference = $false
@@ -100,6 +115,12 @@ Write-Host '==> httpRoute.parentRefs is checked' -ForegroundColor Cyan
 $out = helm template devecho $chart --kube-version $KubernetesVersion --set httpRoute.enabled=true 2>&1
 if ($LASTEXITCODE -eq 0) { throw 'httpRoute.enabled without parentRefs rendered; it should fail.' }
 if (-not ($out -match 'httpRoute.parentRefs must name at least one Gateway')) { throw "Unexpected error: $out" }
+
+# forwardedHeaders.enabled takes auto, true or false only.
+Write-Host '==> forwardedHeaders.enabled is checked' -ForegroundColor Cyan
+$out = helm template devecho $chart --kube-version $KubernetesVersion --set forwardedHeaders.enabled=yes 2>&1
+if ($LASTEXITCODE -eq 0) { throw 'forwardedHeaders.enabled=yes rendered; it should fail.' }
+if (-not ($out -match 'forwardedHeaders.enabled must be auto, true or false')) { throw "Unexpected error: $out" }
 $PSNativeCommandUseErrorActionPreference = $true
 
 Remove-Item -Recurse -Force $schemas

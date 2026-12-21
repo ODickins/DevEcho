@@ -58,6 +58,8 @@ public static class RequestReader
             BodyBytes = bytes,
             Form = form,
             RemoteIp = context.Connection.RemoteIpAddress?.ToString(),
+            Scheme = request.Scheme,
+            Host = request.Host.HasValue ? request.Host.Value : "localhost",
         };
     }
 }

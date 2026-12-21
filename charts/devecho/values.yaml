@@ -81,6 +81,21 @@ config:
     # Who may use the proxy. Empty: our default (this machine and private networks).
     allowedClients: []
 
+# Behind a reverse proxy that terminates TLS (an ingress, a Gateway): read X-Forwarded-Proto, X-Forwarded-Host
+# and X-Forwarded-For, so the URLs we build (identity provider discovery documents, OAuth issuer, SAML) say
+# https:// and the host name the browser used, and history shows the real client address.
+forwardedHeaders:
+  # auto: on when ingress.enabled or httpRoute.enabled, off otherwise. Or true / false.
+  enabled: auto
+  # Whose X-Forwarded-* headers we believe: the ingress controller's or Gateway's pod network (CIDR) or
+  # addresses. Both empty: any sender, which is fine while the proxy is the only way in (no loadBalancer.http,
+  # networkPolicy limiting who reaches port http). Anyone else who can reach the pod could otherwise claim any
+  # host name or scheme, including one in config.adminHosts.
+  knownNetworks: []
+  #  - 10.42.0.0/16
+  knownProxies: []
+  #  - 10.42.0.15
+
 # Flows to seed, mounted at /seed/flows.json.
 seed:
   # Inline: a list of flows exactly as Export writes them. Example:
