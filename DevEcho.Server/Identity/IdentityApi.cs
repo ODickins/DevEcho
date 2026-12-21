@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace DevEcho.Server.Identity;
 
 public sealed record IdentityTemplateDto(
-    string Id, string Name, string Description, bool Featured, bool Oidc, bool Saml, string? TenantLabel, string DefaultSlug);
+    string Id, string Name, string Description, bool Oidc, bool Saml, string? TenantLabel, string DefaultSlug);
 
 public sealed record IdentityProviderSummaryDto(
     Guid Id, string Name, string Slug, string Template, string TemplateName, bool Enabled, int Users, int Groups, int Apps,
@@ -64,7 +64,7 @@ public static partial class IdentityApi
         var api = app.MapGroup(adminPath + "/api/identity");
 
         api.MapGet("/templates", () => IdentityTemplates.All.Select(t =>
-            new IdentityTemplateDto(t.Id, t.Name, t.Description, t.Featured, t.SupportsOidc, t.SupportsSaml, t.TenantLabel, t.DefaultSlug)));
+            new IdentityTemplateDto(t.Id, t.Name, t.Description, t.SupportsOidc, t.SupportsSaml, t.TenantLabel, t.DefaultSlug)));
 
         api.MapGet("/providers", async (IdentityDbContext db, IdentityStore store, HttpRequest request, CancellationToken ct) =>
         {

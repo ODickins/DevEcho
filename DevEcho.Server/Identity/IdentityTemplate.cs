@@ -87,9 +87,6 @@ public abstract class IdentityTemplate
     public abstract string Name { get; }
     public abstract string Description { get; }
 
-    /// <summary>Shown first in the picker and marked as most used.</summary>
-    public virtual bool Featured => false;
-
     public virtual bool SupportsOidc => true;
     public virtual bool SupportsSaml => false;
 
