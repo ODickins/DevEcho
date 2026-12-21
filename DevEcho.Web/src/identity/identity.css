@@ -104,7 +104,6 @@
   .connect-label { width: auto; }
 }
 
-.table-card { padding: 0; overflow: hidden; }
 
 /* Cards inside a scrolling dialog keep their full height instead of shrinking and clipping their fields. */
 .dialog-scroll .rt-Card { flex-shrink: 0; }

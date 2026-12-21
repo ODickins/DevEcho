@@ -441,29 +441,27 @@ function ActivityTab({ providerId }: { providerId: string }) {
     return <Card size="2"><EmptyState compact title="Nothing yet">Sign-ins and token requests show up here as they happen (kept in memory until a restart).</EmptyState></Card>
   }
   return (
-    <Card size="1" className="table-card">
-      <Table.Root size="2" variant="ghost">
-        <Table.Header>
-          <Table.Row>
-            <Table.ColumnHeaderCell>When</Table.ColumnHeaderCell>
-            <Table.ColumnHeaderCell>What</Table.ColumnHeaderCell>
-            <Table.ColumnHeaderCell className="hide-sm">User</Table.ColumnHeaderCell>
-            <Table.ColumnHeaderCell className="hide-sm">App</Table.ColumnHeaderCell>
-            <Table.ColumnHeaderCell className="hide-md">Detail</Table.ColumnHeaderCell>
+    <Table.Root variant="surface" size="2">
+      <Table.Header>
+        <Table.Row>
+          <Table.ColumnHeaderCell>When</Table.ColumnHeaderCell>
+          <Table.ColumnHeaderCell>What</Table.ColumnHeaderCell>
+          <Table.ColumnHeaderCell className="hide-sm">User</Table.ColumnHeaderCell>
+          <Table.ColumnHeaderCell className="hide-sm">App</Table.ColumnHeaderCell>
+          <Table.ColumnHeaderCell className="hide-md">Detail</Table.ColumnHeaderCell>
+        </Table.Row>
+      </Table.Header>
+      <Table.Body>
+        {activity.data.map((a, i) => (
+          <Table.Row key={i}>
+            <Table.Cell><Text size="2" color="gray" style={{ whiteSpace: 'nowrap' }}>{new Date(a.at).toLocaleTimeString()}</Text></Table.Cell>
+            <Table.Cell><Badge color={a.failed ? 'red' : 'green'} variant="soft">{a.kind}</Badge></Table.Cell>
+            <Table.Cell className="hide-sm">{a.user ?? '–'}</Table.Cell>
+            <Table.Cell className="hide-sm">{a.app ?? '–'}</Table.Cell>
+            <Table.Cell className="hide-md"><Text size="1" color="gray" style={{ wordBreak: 'break-word' }}>{a.detail}</Text></Table.Cell>
           </Table.Row>
-        </Table.Header>
-        <Table.Body>
-          {activity.data.map((a, i) => (
-            <Table.Row key={i}>
-              <Table.Cell><Text size="2" color="gray" style={{ whiteSpace: 'nowrap' }}>{new Date(a.at).toLocaleTimeString()}</Text></Table.Cell>
-              <Table.Cell><Badge color={a.failed ? 'red' : 'green'} variant="soft">{a.kind}</Badge></Table.Cell>
-              <Table.Cell className="hide-sm">{a.user ?? '–'}</Table.Cell>
-              <Table.Cell className="hide-sm">{a.app ?? '–'}</Table.Cell>
-              <Table.Cell className="hide-md"><Text size="1" color="gray" style={{ wordBreak: 'break-word' }}>{a.detail}</Text></Table.Cell>
-            </Table.Row>
-          ))}
-        </Table.Body>
-      </Table.Root>
-    </Card>
+        ))}
+      </Table.Body>
+    </Table.Root>
   )
 }
