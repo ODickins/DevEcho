@@ -29,6 +29,9 @@ public static class AdminGuard
         var adminPath = settings.NormalizedAdminPath;
         var apiPath = adminPath + "/api";
         var healthPath = adminPath + "/health";
+
+        // Mock identity providers: apps call these by any host name (a container's service name), from any origin.
+        var identityPath = adminPath + "/idp";
         var hosts = AllowedHosts.Create(
             settings,
             app.Services.GetService<IOptions<MailOptions>>()?.Value.PublicHost,
@@ -37,7 +40,7 @@ public static class AdminGuard
         app.Use(async (context, next) =>
         {
             var request = context.Request;
-            if (!request.Path.StartsWithSegments(adminPath))
+            if (!request.Path.StartsWithSegments(adminPath) || request.Path.StartsWithSegments(identityPath))
             {
                 await next(context);
                 return;

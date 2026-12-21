@@ -15,6 +15,7 @@ public static partial class BranchRules
     {
         [ValidateRequestProcessor.TypeName] = ["validation"],
         [AuthCheckProcessor.TypeName] = ["auth"],
+        [IdentityCheckProcessor.TypeName] = ["identity"],
         [VerifySignatureProcessor.TypeName] = ["signature"],
         [RateLimitProcessor.TypeName] = ["rate_limit"],
         [GraphQlProcessor.TypeName] = ["graphql"],

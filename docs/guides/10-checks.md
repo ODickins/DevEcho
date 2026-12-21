@@ -16,6 +16,19 @@ To write a schema quickly, press **Build from a sample** above the Schema box. P
 
 It returns 401 when the check fails, or carries on and saves the result.
 
+## Identity check
+Accepts only Bearer tokens issued by one of the mock identity providers on the **Identity** page, and can require more of the person:
+
+- **Identity provider**: the provider's slug, such as `entra`. Under the step, click a provider, then click its groups, roles, scopes and audiences to require them.
+- **Audience**: the app the token must be for (client ID or identifier URI). Empty accepts any.
+- **Groups**, **Roles**, **Scopes**: comma separated. Groups can be names even when the token carries ids (Entra ID) or paths (Keycloak). Roles include Keycloak realm and client roles; scopes read `scp`, `scope` and `permissions`.
+- **Match**: at least one from each list, or every one.
+- **Claims**: claims that must be there, optionally with a value (a list claim passes when it contains it).
+
+A missing, expired or foreign token gets 401; a good token without what's needed gets 403 with the reason (for example `Missing group: App Admins`). Choose **Carry on** to decide in later branches or steps instead: `vars.identity` holds `ok`, `status`, `error`, `name`, `username`, `subject`, `object_id`, `groups` (as names), `roles`, `scopes` and every `claims` value.
+
+Get a token to test with from the provider's **Try sign-in**, or from its token endpoint with `grant_type=password` (any password).
+
 ## Verify signature
 Checks that a webhook really came from who it says, the way the sender signs it: an HMAC of the raw body with a shared secret.
 

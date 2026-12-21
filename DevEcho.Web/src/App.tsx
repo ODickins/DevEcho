@@ -1,6 +1,6 @@
 import { Navigate, Route, Routes, useLocation, Link } from 'react-router'
 import { Badge, Box, Button, Code, DropdownMenu, Flex, Text } from '@radix-ui/themes'
-import { ActivityLogIcon, CounterClockwiseClockIcon, DashboardIcon, EnvelopeClosedIcon, HamburgerMenuIcon, Share1Icon, ReaderIcon } from '@radix-ui/react-icons'
+import { ActivityLogIcon, CounterClockwiseClockIcon, DashboardIcon, EnvelopeClosedIcon, HamburgerMenuIcon, IdCardIcon, Share1Icon, ReaderIcon } from '@radix-ui/react-icons'
 import { useQuery } from '@tanstack/react-query'
 import { api } from './api'
 import { formatTimeSpan } from './format'
@@ -13,6 +13,8 @@ import { GuidesPage } from './pages/GuidesPage'
 import { InboxPage } from './mail/InboxPage'
 import { InboxNavBadge } from './mail/InboxNavBadge'
 import { TrafficPage } from './traffic/TrafficPage'
+import { IdentityPage } from './identity/IdentityPage'
+import { SignInPage } from './identity/SignInPage'
 import { ThemeMenuItems, ThemeSwitch } from './components/ThemeSwitch'
 
 const NAV = [
@@ -21,6 +23,7 @@ const NAV = [
   { to: '/history', label: 'History', icon: <CounterClockwiseClockIcon /> },
   { to: '/inbox', label: 'Inbox', icon: <EnvelopeClosedIcon /> },
   { to: '/traffic', label: 'Traffic', icon: <ActivityLogIcon /> },
+  { to: '/identity', label: 'Identity', icon: <IdCardIcon /> },
   { to: '/guides', label: 'Guides', icon: <ReaderIcon /> },
 ]
 
@@ -29,6 +32,15 @@ export function App() {
   const info = useQuery({ queryKey: ['info'], queryFn: api.info })
   const isActive = (to: string) => location.pathname.startsWith(to)
   const current = NAV.find((n) => isActive(n.to))
+
+  // The sign-in picker stands in for a provider's own page, so it has no admin top bar.
+  if (location.pathname.startsWith('/sign-in/')) {
+    return (
+      <Routes>
+        <Route path="/sign-in/:requestId" element={<SignInPage />} />
+      </Routes>
+    )
+  }
 
   return (
     <Flex className="app-shell" direction="column">
@@ -119,6 +131,9 @@ export function App() {
           <Route path="/inbox/:id" element={<InboxPage />} />
           <Route path="/traffic" element={<TrafficPage />} />
           <Route path="/traffic/:id" element={<TrafficPage />} />
+          <Route path="/identity" element={<IdentityPage />} />
+          <Route path="/identity/:providerId" element={<IdentityPage />} />
+          <Route path="/identity/:providerId/:sub" element={<IdentityPage />} />
           <Route path="/guides" element={<GuidesPage />} />
           <Route path="/guides/:slug" element={<GuidesPage />} />
           <Route path="*" element={<Navigate to="/dashboard" replace />} />

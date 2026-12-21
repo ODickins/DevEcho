@@ -42,6 +42,7 @@ Useful admin endpoints (all under the admin path):
 | `GET /admin/api/expectations/{name}/verify?times=N` | Call-count assertions (`200` or `417`). |
 | `GET /admin/api/mail?search=...&field=recipient` | Mail the SMTP inbox caught. |
 | `GET /admin/api/history` | Recorded requests and responses. |
+| `GET /admin/api/identity/providers` | Mock identity providers; each answers at `/admin/idp/<slug>`. |
 
 ## The flow model
 
@@ -50,7 +51,7 @@ Useful admin endpoints (all under the admin path):
 - A flow has an ordered list of **branches**. The first **enabled** branch whose **conditions all pass** answers the request.
 - Every flow ends with exactly one **Catch-all** branch: no conditions, always last, answers whatever the branches above it didn't. If you leave it out, DevEcho adds one that answers `200` with an empty body. Switch it off (`"enabled": false`) only if unmatched requests should fall through to another flow.
 - A branch runs its **processors** in order. The first is always **Response setup** (status code and headers). Each later step can write the body, check the request, call out, wait, or save values for later steps.
-- A check that fails (Validate request, Auth check, Verify signature, Rate limit, Fault injection) answers and stops the branch.
+- A check that fails (Validate request, Auth check, Identity check, Verify signature, Rate limit, Fault injection) answers and stops the branch.
 - If a step throws, DevEcho answers `500` with `{ "errorMessage": "...", "flow": "...", "processor": "..." }` and an `X-DevEcho-Error` header. Write your own error bodies with an `errorMessage` field too, so callers see one shape.
 
 Use branches for **scenarios**. A good mock of an upstream has a happy path in the Catch-all and one branch per failure the consuming service has to handle (missing auth, not found, declined, validation error, timeout, rate limited). Trigger scenarios with data the caller already sends (a magic card number, an id prefix) or with a test-only header such as `X-Mock-Scenario`.
@@ -377,6 +378,32 @@ services:
     volumes:
       - ./mocks/flows.json:/seed/flows.json:ro
 ```
+
+## Mock sign-in (identity providers)
+
+For sign-in and API tokens, don't build an OAuth flow by hand: DevEcho has mock identity providers (Identity page) for Microsoft Entra ID, Auth0, Okta, Keycloak, Google, Amazon Cognito, plain OpenID Connect and plain SAML 2.0. Each answers at `/admin/idp/<slug>` with the real provider's paths, issuer and claim shapes, and its own signing keys. Nobody types a password: the sign-in page lists the configured people and the developer picks one. `docs/guides/03-identity.md` has the details.
+
+From an AppHost:
+
+```csharp
+var devEcho = builder.AddDevEcho()
+    .WithEntraId(entra => entra
+        .WithUser("alex@contoso.onmicrosoft.com", "Alex Admin", u => u.WithGroupMembership("App Admins").WithRoles("Admin"))
+        .WithApp("web", app => app.WithRedirectUri(web))
+        .WithApp("api", app => app.WithScopes("access_as_user")));
+
+web.WithDevEchoEntraId(devEcho, app: "web");      // AzureAd__* for Microsoft.Identity.Web
+api.WithDevEchoEntraId(devEcho, app: "api");
+other.WithDevEchoIdentity(devEcho, "keycloak", "web"); // Authentication__Authority, ClientId, ...
+```
+
+Things that trip agents up:
+
+- DevEcho is plain HTTP. Microsoft.Identity.Web needs `AzureAd:RequireHttpsMetadata=false` and `AzureAd:TokenValidationParameters:ValidIssuers` (both set by `WithDevEchoEntraId`); a web app (`AddMicrosoftIdentityWebApp`) also needs `Configure<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme, o => o.RequireHttpsMetadata = false)` in code. Don't set `AzureAd:Audience` for v2 APIs.
+- Without `WithStrictApps()`, any client id and redirect URI is accepted, so apps work before they're registered.
+- Tests can get tokens without a browser: the token endpoint takes `grant_type=password` (password ignored) and `client_credentials`.
+- To protect a mocked API with one of these providers, add an `identity-check` step: `{ "type": "identity-check", "settings": { "provider": "entra", "groups": "App Admins", "roles": "Admin", "match": "any", "onFailure": "stop" } }` (401 for a bad token, 403 for missing groups/roles/scopes/claims; result in `vars.identity`).
+- Outside Aspire, providers load from a JSON array at `DevEcho__IdentitySeedFile` (export format from the Identity page).
 
 ## Assert what happened from tests
 

@@ -53,28 +53,50 @@ public static class DevEchoBuilderExtensions
             .WithEnvironment("DevEcho__AdminHosts__0", name)
             .WithEnvironment(context =>
             {
+                var identity = resource.Annotations.OfType<DevEchoIdentityAnnotation>().FirstOrDefault();
                 if (seed.Sources.Count > 0)
                 {
                     context.EnvironmentVariables["DevEcho__SeedFile"] = DevEchoSeedFile.ContainerPath;
+                }
+
+                if (identity is { Providers.Count: > 0 })
+                {
+                    context.EnvironmentVariables["DevEcho__IdentitySeedFile"] = DevEchoIdentityAnnotation.ContainerPath;
+                }
+
+                if (seed.Sources.Count > 0 || identity is { Providers.Count: > 0 })
+                {
                     context.EnvironmentVariables["DevEcho__SeedMode"] = seed.Mode == DevEchoSeedMode.Add ? "add" : "replace";
                 }
             })
             .WithContainerFiles(DevEchoSeedFile.ContainerFolder, async (_, cancellationToken) =>
             {
-                if (seed.Sources.Count == 0)
+                const UnixFileMode mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
+                var files = new List<ContainerFileSystemItem>();
+                if (seed.Sources.Count > 0)
                 {
-                    return [];
-                }
-
-                return
-                [
-                    new ContainerFile
+                    files.Add(new ContainerFile
                     {
                         Name = DevEchoSeedFile.FileName,
                         Contents = await DevEchoSeedFile.BuildAsync(seed.Sources, cancellationToken).ConfigureAwait(false),
-                        Mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead,
-                    },
-                ];
+                        Mode = mode,
+                    });
+                }
+
+                var identity = resource.Annotations.OfType<DevEchoIdentityAnnotation>().FirstOrDefault();
+                if (identity is { Providers.Count: > 0 })
+                {
+                    // The address browsers use becomes the issuer, so apps in containers still see the browser's one.
+                    var hostUrl = await resource.HttpEndpoint.GetValueAsync(cancellationToken).ConfigureAwait(false);
+                    files.Add(new ContainerFile
+                    {
+                        Name = DevEchoIdentityAnnotation.FileName,
+                        Contents = await identity.BuildAsync(hostUrl?.TrimEnd('/'), cancellationToken).ConfigureAwait(false),
+                        Mode = mode,
+                    });
+                }
+
+                return files;
             })
             .WithHttpHealthCheck(resource.AdminPath + "/health/ready", endpointName: DevEchoResource.HttpEndpointName)
             .WithUrls(context =>

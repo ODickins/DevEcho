@@ -9,6 +9,7 @@ using DevEcho.Server.Echo;
 using DevEcho.Server.Flows;
 using DevEcho.Server.Health;
 using DevEcho.Server.History;
+using DevEcho.Server.Identity;
 using DevEcho.Server.Mail;
 using DevEcho.Server.Processing;
 using DevEcho.Server.Processing.Processors;
@@ -77,6 +78,7 @@ builder.Services.AddSingleton<IProcessor, RateLimitProcessor>();
 builder.Services.AddSingleton<IProcessor, SequenceProcessor>();
 builder.Services.AddSingleton<IProcessor, FakeDataProcessor>();
 builder.Services.AddSingleton<IProcessor, AuthCheckProcessor>();
+builder.Services.AddSingleton<IProcessor, IdentityCheckProcessor>();
 builder.Services.AddSingleton<IProcessor, CorsProcessor>();
 builder.Services.AddSingleton<IProcessor, StaticFileProcessor>();
 builder.Services.AddSingleton<IProcessor, PaginateProcessor>();
@@ -139,6 +141,9 @@ builder.Services.AddSingleton<SeedStatus>();
 // SMTP inbox: a second port that accepts any mail, shown on the Inbox page.
 builder.Services.AddMailInbox(builder.Configuration);
 
+// Mock identity providers (Entra ID, Auth0, Keycloak, SAML ...) with a user picker instead of passwords.
+builder.Services.AddIdentityProviders();
+
 // Debugging HTTP proxy: a third port apps send their outgoing calls through, shown on the Traffic page.
 builder.Services.AddTrafficProxy(builder.Configuration);
 
@@ -168,6 +173,7 @@ using (DevEchoTelemetry.StartRoot("startup"))
     await app.Services.GetRequiredService<StateStore>().LoadAsync(
         app.Services.GetRequiredService<IDbContextFactory<DevEchoDbContext>>(), CancellationToken.None);
     await app.Services.SeedFlowsAsync();
+    await app.Services.InitializeIdentityAsync();
 }
 
 var settings = app.Services.GetRequiredService<IOptions<DevEchoOptions>>().Value;
@@ -190,6 +196,7 @@ app.MapAdminApi(settings);
 app.MapDevEchoHealthChecks(adminPath);
 app.MapMailInbox(settings);
 app.MapTrafficProxy(settings);
+app.MapIdentityProviders(settings);
 
 // Everything else is a mock request. WebSocket steps need the upgrade support switched on.
 app.UseWebSockets();

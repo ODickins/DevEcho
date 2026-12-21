@@ -7,12 +7,14 @@ import { api, expectationVerifyUrl, uploadContentUrl, type ProcessorStep } from 
 import { formatSize } from '../body'
 import { formatTime } from '../format'
 import { FixtureFiles } from './FixtureFiles'
+import { IdentityCheckHelper } from './IdentityCheckHelper'
 
 /** Buttons that only some processors have: Send test email, a store's current values, kept uploads and recorded calls. */
 export function ProcessorExtras({ step, onSetting }: { step: ProcessorStep; onSetting?: (key: string, value: unknown) => void }) {
   if (step.type === 'send-email') return <TestEmail step={step} />
   if (step.type === 'store') return <StoreValues name={String(step.settings?.storeName ?? 'default')} />
   if (step.type === 'record-replay') return <StoreValues name={String(step.settings?.storeName ?? 'recordings').trim() || 'recordings'} />
+  if (step.type === 'identity-check') return <IdentityCheckHelper settings={step.settings ?? {}} onSetting={onSetting} />
   if (step.type === 'static-file') return <FixtureFiles onUse={(path) => onSetting?.('path', path)} />
   if (step.type === 'oauth-server') return <OAuthEndpoints basePath={String(step.settings?.issuerPath ?? '/oauth')} />
   if (step.type === 'capture-upload') return <KeptUploads bucket={String(step.settings?.bucket ?? '').trim()} />

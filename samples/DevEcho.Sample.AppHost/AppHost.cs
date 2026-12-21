@@ -6,7 +6,13 @@ var devEcho = builder.AddDevEcho(httpPort: 5080)
     // A ready-made mock: DevEchoTemplates lists them all, grouped like the "New from template" picker.
     .WithTemplates(DevEchoTemplates.Sms.Twilio)
     // Our own flows, exported from the Flows page (Select, Export selected) and saved next to the AppHost.
-    .WithFlows("mocks/flows.json");
+    .WithFlows("mocks/flows.json")
+    // A mock Entra ID tenant: pick who to sign in as, no passwords. Shows on the Identity page.
+    .WithEntraId(entra => entra
+        .WithUser("alex.admin@contoso.onmicrosoft.com", "Alex Admin", user => user.WithGroupMembership("App Admins").WithRoles("Admin"))
+        .WithUser("sam.developer@contoso.onmicrosoft.com", "Sam Developer", user => user.WithGroupMembership("Developers"))
+        .WithUser("casey.blocked@contoso.onmicrosoft.com", "Casey Blocked", user => user.Disabled())
+        .WithApp("Sample API", app => app.WithScopes("access_as_user")));
 
 builder.AddDotnetProject("api", "../DevEcho.Sample.Api/DevEcho.Sample.Api.csproj")
     // Base URLs for the mocked services.
@@ -18,6 +24,8 @@ builder.AddDotnetProject("api", "../DevEcho.Sample.Api/DevEcho.Sample.Api.csproj
     .WithDevEchoSmtp(devEcho)
     // Other outgoing HTTP calls go through DevEcho's proxy and show on the Traffic page.
     .WithDevEchoProxy(devEcho)
+    // AzureAd__Instance, TenantId, ClientId and Audience for Microsoft.Identity.Web, pointing at the mock tenant.
+    .WithDevEchoEntraId(devEcho, app: "Sample API")
     .WaitFor(devEcho);
 
 builder.Build().Run();
