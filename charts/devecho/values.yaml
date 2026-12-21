@@ -54,7 +54,8 @@ config:
   # Send "/" to the admin UI. Set to false to mock "/" with a flow.
   redirectRootToAdmin: true
   # Host names you open the admin UI by, besides localhost and IP addresses (DNS rebinding protection).
-  # The ingress hosts below are added for you. "*" turns the check off.
+  # The ingress and httpRoute host names below are added for you (wildcards such as *.example.com are not:
+  # list the names you use here). "*" turns the check off.
   adminHosts: []
   historyRetention: "7.00:00:00"
   historyCleanupInterval: "01:00:00"
@@ -103,7 +104,7 @@ extraVolumeMounts: []
 #    mountPath: /data/fixtures
 #    readOnly: true
 
-# The main Service, used by apps inside the cluster and by the ingress.
+# The main Service, used by apps inside the cluster and by the ingress or HTTPRoute.
 service:
   type: ClusterIP
   annotations: {}
@@ -144,6 +145,34 @@ ingress:
   tls: []
   #  - secretName: devecho-tls
   #    hosts: [devecho.local]
+
+# A Gateway API HTTPRoute (https://gateway-api.sigs.k8s.io), instead of or as well as the ingress. Needs the
+# Gateway API CRDs and a Gateway in the cluster. Like the ingress, it reaches the mocks and admin UI (port http)
+# only: SMTP and the proxy are not HTTP routes, so use the loadBalancer above for those.
+httpRoute:
+  enabled: false
+  apiVersion: gateway.networking.k8s.io/v1
+  annotations: {}
+  labels: {}
+  # The Gateway (or Gateways) to attach to. Required when enabled. Example:
+  #   parentRefs:
+  #     - name: shared-gateway
+  #       namespace: gateway-system
+  #       sectionName: https
+  parentRefs: []
+  # Each exact host name is added to config.adminHosts. Empty: the Gateway listener's host names.
+  hostnames: []
+  #  - devecho.local
+  # Empty: one rule sending every path (PathPrefix /) to DevEcho. Each rule takes matches, filters, timeouts and
+  # an optional name, as in the HTTPRoute spec; its backend is always the main Service. Example:
+  #   rules:
+  #     - matches:
+  #         - path:
+  #             type: PathPrefix
+  #             value: /
+  #       timeouts:
+  #         request: 60s
+  rules: []
 
 # Paths are under config.adminPath.
 probes:

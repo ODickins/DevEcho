@@ -23,6 +23,11 @@ From your machine:
 
 Ingress: {{ range .Values.ingress.hosts }}http{{ if $.Values.ingress.tls }}s{{ end }}://{{ .host }}{{ $admin }}/ {{ end }}
 {{- end }}
+{{- if .Values.httpRoute.enabled }}
+
+HTTPRoute: {{ if .Values.httpRoute.hostnames }}{{ range .Values.httpRoute.hostnames }}{{ . }}{{ $admin }}/ {{ end }}{{ else }}the Gateway's host names, path {{ $admin }}/{{ end }}
+  Check it was accepted: kubectl get httproute -n {{ .Release.Namespace }} {{ include "devecho.fullname" . }}
+{{- end }}
 {{- if .Values.loadBalancer.enabled }}
 
 LoadBalancer: kubectl get svc -n {{ .Release.Namespace }} {{ $name }}-lb

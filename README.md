@@ -317,7 +317,29 @@ helm install devecho ./charts/devecho --namespace devecho --create-namespace --s
 
 Pods are hardened by default, in line with the CIS Kubernetes Benchmark and the Pod Security Standards' `restricted` profile: non-root (UID 1654), every capability dropped, no privilege escalation, `RuntimeDefault` seccomp, a read-only root filesystem with an emptyDir at `/tmp`, and no service account token. The image is Microsoft's chiseled (distroless) ASP.NET image: no shell, no package manager, no setuid binaries. `networkPolicy.enabled` adds a NetworkPolicy that limits who may connect to each port.
 
-The Service exposes `5080` (mocks and admin UI), `2525` (SMTP) and `8888` (proxy) inside the cluster. [`values.yaml`](charts/devecho/values.yaml) covers an ingress (its hosts are added to `AdminHosts`), an extra `LoadBalancer` Service for SMTP and the proxy (its address becomes their `PublicHost`), `config.adminHosts`, seed flows (inline or from a ConfigMap), the startup, readiness and liveness probes, and storage. `./build/lint-chart.ps1` lints and validates the chart, as CI does.
+The Service exposes `5080` (mocks and admin UI), `2525` (SMTP) and `8888` (proxy) inside the cluster. [`values.yaml`](charts/devecho/values.yaml) covers an ingress or a Gateway API `HTTPRoute` (their host names are added to `AdminHosts`), an extra `LoadBalancer` Service for SMTP and the proxy (its address becomes their `PublicHost`), `config.adminHosts`, seed flows (inline or from a ConfigMap), the startup, readiness and liveness probes, and storage. `./build/lint-chart.ps1` lints and validates the chart, as CI does.
+
+### Gateway API (HTTPRoute)
+
+If your cluster routes with the [Gateway API](https://gateway-api.sigs.k8s.io/) instead of an ingress controller, the chart can add an `HTTPRoute` (off by default). It needs the Gateway API CRDs (v1.0 or later) and a Gateway to attach to:
+
+```yaml
+# values-gateway.yaml
+httpRoute:
+  enabled: true
+  parentRefs:
+    - name: shared-gateway
+      namespace: gateway-system
+      sectionName: https
+  hostnames:
+    - devecho.example.com
+```
+
+```powershell
+helm upgrade --install devecho ./charts/devecho --namespace devecho -f values-gateway.yaml
+```
+
+Every path goes to the Service's `http` port (mocks and admin UI). Set `httpRoute.rules` to match only some paths or headers, or to add `filters` and `timeouts`; each rule's backend is always DevEcho. Exact host names in `hostnames` are added to `AdminHosts`; wildcard ones (`*.example.com`) aren't, so list the names you open the UI by in `config.adminHosts`. SMTP and the proxy aren't HTTP routes: use `loadBalancer` for those. If the Gateway is in another namespace, its listener must allow routes from DevEcho's namespace (`allowedRoutes.namespaces`).
 
 ### Tracing (OpenTelemetry)
 
