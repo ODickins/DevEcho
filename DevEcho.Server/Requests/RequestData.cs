@@ -25,4 +25,13 @@ public sealed class RequestData
     public IReadOnlyDictionary<string, string[]>? Form { get; init; }
 
     public string? RemoteIp { get; init; }
+
+    /// <summary>
+    /// "http" or "https" as the caller sees it. Behind a reverse proxy this is the proxy's X-Forwarded-Proto when
+    /// DevEcho:ForwardedHeaders is on, otherwise the scheme of the connection to us.
+    /// </summary>
+    public string Scheme { get; init; } = "http";
+
+    /// <summary>Host name (and port, when not the default) as the caller sees it; X-Forwarded-Host under the same rule.</summary>
+    public string Host { get; init; } = "localhost";
 }

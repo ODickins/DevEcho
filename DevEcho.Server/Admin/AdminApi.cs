@@ -508,6 +508,7 @@ public static partial class AdminApi
             BodyBytes = System.Text.Encoding.UTF8.GetBytes(body),
             Form = form,
             RemoteIp = "test",
+            Host = headers.TryGetValue("host", out var host) && host.Length > 0 ? host : "localhost",
         };
     }
 

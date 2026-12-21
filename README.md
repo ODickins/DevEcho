@@ -249,6 +249,9 @@ Set in `appsettings.json` under `DevEcho`, or as environment variables such as `
 | `SeedFile` | none | JSON file of flows (the format Export makes) added at every start. See the "Seed flows and use with Aspire" guide (docs/guides/02-seed-and-aspire.md). |
 | `SeedMode` | `add` | `add` leaves flows whose method and path already exist alone (UI edits survive restarts); `replace` overwrites them with the file's version. |
 | `TemplatesPath` | `seeds` (`/app/seeds` in Docker) | Folder the "New from template" picker lists. Sub-folders are categories; each `*.json` file is one flow. |
+| `ForwardedHeaders:Enabled` | `false` | Behind a reverse proxy that terminates TLS (an ingress, a Gateway, nginx, Traefik): take the scheme, host name and client address from `X-Forwarded-Proto`, `X-Forwarded-Host` and `X-Forwarded-For`. URLs we build (identity provider discovery documents, the OAuth / OIDC server's issuer, SAML) then say `https://` and the name the browser used, and the `AdminHosts` check applies to the forwarded host name. Off, those headers are ignored. |
+| `ForwardedHeaders:KnownNetworks` | none | Address ranges (CIDR, e.g. `DevEcho__ForwardedHeaders__KnownNetworks__0=10.42.0.0/16`) of proxies whose forwarded headers we believe. Loopback is always believed. |
+| `ForwardedHeaders:KnownProxies` | none | Single proxy addresses (e.g. `10.42.0.15`) whose forwarded headers we believe. With `KnownNetworks` and `KnownProxies` both empty, any sender is believed, like `ASPNETCORE_FORWARDEDHEADERS_ENABLED`. That's fine when the proxy is the only way to reach DevEcho; otherwise anyone who can reach it directly could claim any host name (one in `AdminHosts`, say) or scheme, so list your proxies. |
 
 ## SMTP inbox
 
@@ -318,6 +321,20 @@ helm install devecho ./charts/devecho --namespace devecho --create-namespace --s
 Pods are hardened by default, in line with the CIS Kubernetes Benchmark and the Pod Security Standards' `restricted` profile: non-root (UID 1654), every capability dropped, no privilege escalation, `RuntimeDefault` seccomp, a read-only root filesystem with an emptyDir at `/tmp`, and no service account token. The image is Microsoft's chiseled (distroless) ASP.NET image: no shell, no package manager, no setuid binaries. `networkPolicy.enabled` adds a NetworkPolicy that limits who may connect to each port.
 
 The Service exposes `5080` (mocks and admin UI), `2525` (SMTP) and `8888` (proxy) inside the cluster. [`values.yaml`](charts/devecho/values.yaml) covers an ingress or a Gateway API `HTTPRoute` (their host names are added to `AdminHosts`), an extra `LoadBalancer` Service for SMTP and the proxy (its address becomes their `PublicHost`), `config.adminHosts`, seed flows (inline or from a ConfigMap), the startup, readiness and liveness probes, and storage. `./build/lint-chart.ps1` lints and validates the chart, as CI does.
+
+### Behind an ingress or Gateway (https)
+
+An ingress controller or Gateway usually ends TLS and forwards plain HTTP to the pod with `X-Forwarded-Proto: https` and `X-Forwarded-Host`. The chart turns on `DevEcho__ForwardedHeaders__Enabled` whenever `ingress.enabled` or `httpRoute.enabled` is set (`forwardedHeaders.enabled: auto`), so the URLs DevEcho builds (identity provider token, keys and user info endpoints, the OAuth server's issuer, the SAML reply address) use `https://` and the host name the browser used. Without it the browser is sent to `http://` addresses, which the admin UI's Content Security Policy blocks.
+
+```yaml
+forwardedHeaders:
+  enabled: auto          # or true / false
+  # Whose X-Forwarded-* headers to believe. Both empty: any sender.
+  knownNetworks: []      # e.g. [10.42.0.0/16], the ingress controller's or Gateway's pod network
+  knownProxies: []       # e.g. [10.42.0.15]
+```
+
+With both lists empty, DevEcho believes forwarded headers from anyone who can reach the pod. That's fine while the ingress or Gateway is the only way in. If other pods or a `loadBalancer` reach port `http` directly, set `knownNetworks` (or limit who connects with `networkPolicy`): otherwise a caller could claim any host name, including one in `AdminHosts`, or scheme. If you set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` in `extraEnv` as a workaround, you can drop it; it only reads the scheme and client address, not the host name.
 
 ### Gateway API (HTTPRoute)
 

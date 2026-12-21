@@ -69,6 +69,19 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- if .Values.seed.existingConfigMap }}{{ .Values.seed.existingConfigMap }}{{ else if .Values.seed.flows }}{{ include "devecho.fullname" . }}-seed{{ end }}
 {{- end }}
 
+{{/* "true" when DevEcho should read X-Forwarded-* headers: forwardedHeaders.enabled, where "auto" means
+     "behind the chart's ingress or HTTPRoute". */}}
+{{- define "devecho.forwardedHeaders" -}}
+{{- $setting := .Values.forwardedHeaders.enabled | toString -}}
+{{- if eq $setting "auto" -}}
+{{- or .Values.ingress.enabled .Values.httpRoute.enabled | toString -}}
+{{- else if has $setting (list "true" "false") -}}
+{{- $setting -}}
+{{- else -}}
+{{- fail "forwardedHeaders.enabled must be auto, true or false" -}}
+{{- end -}}
+{{- end }}
+
 {{/* Admin host names: config.adminHosts plus every ingress host and exact HTTPRoute host name. */}}
 {{- define "devecho.adminHosts" -}}
 {{- $hosts := list }}
@@ -146,6 +159,18 @@ spec:
           value: {{ $admin | quote }}
         - name: DevEcho__RedirectRootToAdmin
           value: {{ .Values.config.redirectRootToAdmin | toString | quote }}
+        {{- if eq (include "devecho.forwardedHeaders" .) "true" }}
+        - name: DevEcho__ForwardedHeaders__Enabled
+          value: "true"
+        {{- range $i, $n := .Values.forwardedHeaders.knownNetworks }}
+        - name: DevEcho__ForwardedHeaders__KnownNetworks__{{ $i }}
+          value: {{ $n | quote }}
+        {{- end }}
+        {{- range $i, $p := .Values.forwardedHeaders.knownProxies }}
+        - name: DevEcho__ForwardedHeaders__KnownProxies__{{ $i }}
+          value: {{ $p | quote }}
+        {{- end }}
+        {{- end }}
         - name: DevEcho__HistoryRetention
           value: {{ .Values.config.historyRetention | quote }}
         - name: DevEcho__HistoryCleanupInterval

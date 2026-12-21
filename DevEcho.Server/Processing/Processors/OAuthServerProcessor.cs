@@ -57,7 +57,7 @@ public sealed class OAuthServerProcessor(
         Field.Text("issuerPath", "Base path", "/oauth",
             "The flow's path without the {**endpoint} part. Endpoints live under it: /.well-known/openid-configuration, /authorize, /token, /jwks, /userinfo, /introspect, /revoke, /logout.") with { Required = true },
         Field.Text("issuerUrl", "Issuer URL", "",
-            "Optional. Empty: worked out from the request, e.g. http://localhost:5080/oauth. Set it when apps reach us by another name, such as a Docker service name."),
+            "Optional. Empty: worked out from the request, e.g. http://localhost:5080/oauth. Behind a reverse proxy, turn on DevEcho:ForwardedHeaders to use the https address callers see. Set it when apps reach us by another name, such as a Docker service name."),
         new ProcessorField("clients", "Clients", ProcessorFieldKinds.Rows, new JsonArray(),
             "Empty accepts any client id and redirect URI. With rows, only these clients can sign in; redirect URIs are comma separated (empty allows any).",
             Columns: [Field.Text("clientId", "Client id", ""), Field.Text("redirectUris", "Redirect URIs", "")]),
@@ -132,12 +132,8 @@ public sealed class OAuthServerProcessor(
             return settings.IssuerUrl.Trim().TrimEnd('/');
         }
 
-        var headers = context.Request.Headers;
-        var scheme = headers.GetValueOrDefault("x-forwarded-proto")?.Split(',')[0].Trim() is { Length: > 0 } proto ? proto : "http";
-        var host = headers.GetValueOrDefault("x-forwarded-host")?.Split(',')[0].Trim() is { Length: > 0 } forwarded
-            ? forwarded
-            : headers.GetValueOrDefault("host") ?? "localhost";
-        return $"{scheme}://{host}{basePath}";
+        // Request.Scheme/Host already reflect X-Forwarded-Proto/Host when DevEcho:ForwardedHeaders is on.
+        return $"{context.Request.Scheme}://{context.Request.Host}{basePath}";
     }
 
     private static void Discovery(ProcessorContext context, OAuthServerSettings settings, string issuer)

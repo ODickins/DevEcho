@@ -99,6 +99,12 @@ public sealed class DevEchoOptions
     /// </summary>
     public string TemplatesPath { get; set; } = "seeds";
 
+    /// <summary>
+    /// Reading X-Forwarded-Proto, X-Forwarded-Host and X-Forwarded-For from a reverse proxy that terminates TLS
+    /// (an ingress, a Gateway, Traefik, nginx). Off by default.
+    /// </summary>
+    public ForwardedHeadersSettings ForwardedHeaders { get; set; } = new();
+
     public string NormalizedAdminPath => NormalizeAdminPath(AdminPath);
 
     public static string NormalizeAdminPath(string? path)
@@ -130,4 +136,25 @@ public sealed class DevEchoOptions
     }
 
     public string ResolveFixturesPath(string contentRoot) => Path.GetFullPath(FixturesPath, contentRoot);
+}
+
+/// <summary>Settings for DevEcho:ForwardedHeaders.</summary>
+public sealed class ForwardedHeadersSettings
+{
+    /// <summary>
+    /// Takes the scheme, host name and client address from X-Forwarded-Proto, X-Forwarded-Host and X-Forwarded-For,
+    /// so URLs we build (identity provider discovery documents, OAuth issuer, SAML ACS) say https:// and the name the
+    /// browser used. The admin host check (AdminHosts) then applies to the forwarded host name.
+    /// </summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>
+    /// Address ranges (CIDR, e.g. "10.0.0.0/8") of proxies whose X-Forwarded-* headers we believe.
+    /// With this and <see cref="KnownProxies"/> both empty, headers from any address are believed: only do that when
+    /// DevEcho can be reached through the proxy alone. Loopback is always believed.
+    /// </summary>
+    public string[] KnownNetworks { get; set; } = [];
+
+    /// <summary>Addresses (e.g. "10.1.2.3") of proxies whose X-Forwarded-* headers we believe. See <see cref="KnownNetworks"/>.</summary>
+    public string[] KnownProxies { get; set; } = [];
 }
