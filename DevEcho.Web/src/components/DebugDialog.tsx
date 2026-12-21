@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Badge, Box, Button, Callout, Code, Dialog, Flex, Grid, IconButton, ScrollArea, Switch, Tabs, Text,
+  Badge, Box, Button, Callout, Code, Dialog, Flex, Grid, IconButton, Kbd, ScrollArea, Switch, Tabs, Text,
   TextField, Tooltip,
 } from '@radix-ui/themes'
 import {
@@ -134,6 +134,36 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
     return next
   })
 
+  // Visual Studio keys: F5 starts or continues, F10 steps over, Shift+F5 stops, Ctrl+Shift+F5 restarts.
+  // A ref keeps the listener on the latest state without re-binding it on every render.
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {})
+  keys.current = (e) => {
+    if (!['F5', 'F10'].includes(e.key) || e.altKey || e.metaKey) return
+    // Always swallow these while the dialog is open, so F5 never reloads the page and loses the session.
+    e.preventDefault()
+    e.stopPropagation()
+    if (busy || editing !== null || e.repeat) return
+    const canStep = !!session?.sessionId && !session.finished
+    if (e.key === 'F10') {
+      if (!e.shiftKey && !e.ctrlKey && canStep) advance(false)
+      return
+    }
+    if (e.ctrlKey && e.shiftKey) {
+      start()
+    } else if (e.shiftKey) {
+      if (session) { end(); setSession(null); setSnapshots([]) }
+    } else if (!e.ctrlKey) {
+      if (!session) start()
+      else if (canStep) advance(true)
+    }
+  }
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => keys.current(e)
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [open])
+
   const live = snapshots.length - 1
   const shown = viewing ?? live
   const state = snapshots[shown]
@@ -181,13 +211,17 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
           )}
           {session ? (
             <>
-              <Button size="3" variant="soft" color="gray" disabled={busy} onClick={() => { end(); setSession(null); setSnapshots([]) }}>
-                <Pencil1Icon /> Edit request
-              </Button>
-              <Button size="3" variant="soft" disabled={busy} onClick={start}><ReloadIcon /> Restart</Button>
+              <Tooltip content={<>Stop and edit the request <Kbd>Shift+F5</Kbd></>}>
+                <Button size="3" variant="soft" color="gray" disabled={busy} onClick={() => { end(); setSession(null); setSnapshots([]) }}>
+                  <Pencil1Icon /> Edit request
+                </Button>
+              </Tooltip>
+              <Tooltip content={<>Restart from the first step <Kbd>Ctrl+Shift+F5</Kbd></>}>
+                <Button size="3" variant="soft" disabled={busy} onClick={start}><ReloadIcon /> Restart</Button>
+              </Tooltip>
             </>
           ) : (
-            <Button size="3" loading={busy} onClick={start}><PlayIcon /> Start debugging</Button>
+            <Button size="3" loading={busy} onClick={start}><PlayIcon /> Start debugging <ShortcutKey>F5</ShortcutKey></Button>
           )}
         </Flex>
 
@@ -207,10 +241,10 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
             <Flex direction="column" gap="3" style={{ minHeight: 0 }}>
               <Flex gap="2">
                 <Button style={{ flexGrow: 1 }} disabled={busy || session.finished || editing !== null} onClick={() => advance(false)}>
-                  <TrackNextIcon /> Step
+                  <TrackNextIcon /> Step <ShortcutKey>F10</ShortcutKey>
                 </Button>
                 <Button style={{ flexGrow: 1 }} variant="soft" disabled={busy || session.finished || editing !== null} onClick={() => advance(true)}>
-                  <ResumeIcon /> Run to next pause
+                  <ResumeIcon /> Run to next pause <ShortcutKey>F5</ShortcutKey>
                 </Button>
               </Flex>
               <Box style={{ flexGrow: 1, minHeight: 0, border: '1px solid var(--gray-a4)', borderRadius: 'var(--radius-3)' }}>
@@ -305,6 +339,11 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
       </Dialog.Content>
     </Dialog.Root>
   )
+}
+
+/** Small key cap inside a button, so people can see the keyboard shortcut. */
+function ShortcutKey({ children }: { children: string }) {
+  return <Kbd size="1" aria-hidden style={{ marginLeft: 2 }}>{children}</Kbd>
 }
 
 function editableResponse(state: JsonObject | undefined) {
