@@ -356,10 +356,10 @@ function AppDialog({ app, isNew, isEntra, oidc, saml, onCancel, onSave }: {
           {oidc && (
             <>
               <Field label="Client secret" help="Leave empty to accept any secret, or none. Set it to make the token endpoint check it.">
-                <Flex gap="2">
+                <Flex gap="2" align="center">
                   <Box flexGrow="1"><TextField.Root size="2" className="mono" value={draft.clientSecret ?? ''} onChange={(e) => set({ clientSecret: nullIfEmpty(e.target.value) })} /></Box>
                   <Button size="2" variant="soft" color="gray" onClick={() => set({ clientSecret: randomSecret() })}>Generate</Button>
-                  {draft.clientSecret && <CopyButton value={draft.clientSecret} label="Copy secret" />}
+                  {draft.clientSecret && <CopyButton value={draft.clientSecret} label="Copy secret" look="field" />}
                 </Flex>
               </Field>
               <Field label="Redirect URIs" help="Empty: any address is allowed. Press Enter after each.">
