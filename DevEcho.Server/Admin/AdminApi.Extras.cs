@@ -285,7 +285,8 @@ public static partial class AdminApi
             context.FakeOutsideCalls,
             run.Steps,
             DebugSnapshot.Capture(run),
-            Math.Round(session.Elapsed.TotalMilliseconds, 2));
+            Math.Round(session.Elapsed.TotalMilliseconds, 2),
+            run.Paused);
     }
 
     /// <summary>Builds the flow (unsaved changes included) and the request for Test and Debug.</summary>

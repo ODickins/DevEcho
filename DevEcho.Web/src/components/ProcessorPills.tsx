@@ -1,12 +1,33 @@
-import { Button, Flex, Text, Tooltip } from '@radix-ui/themes'
-import { DragHandleDots2Icon, LockClosedIcon } from '@radix-ui/react-icons'
+import { Badge, Button, Flex, IconButton, Text, Tooltip } from '@radix-ui/themes'
+import { ChevronDownIcon, ChevronRightIcon, DragHandleDots2Icon, LockClosedIcon } from '@radix-ui/react-icons'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
   closestCenter, DndContext, DragOverlay, KeyboardSensor, PointerSensor, useDraggable, useDroppable, useSensor, useSensors,
   type DragOverEvent, type DragStartEvent,
 } from '@dnd-kit/core'
-import type { ProcessorStep, ProcessorType } from '../api'
+import { BREAKPOINT, SECTION, TODO, type ProcessorStep, type ProcessorType } from '../api'
+
+/** Steps whose pill looks different: a Section heads the pills after it, a To do is amber, a Breakpoint has a red dot. */
+type PillKind = 'section' | 'todo' | 'breakpoint' | undefined
+
+const kindOf = (step: ProcessorStep): PillKind =>
+  step.type === SECTION ? 'section' : step.type === TODO ? 'todo' : step.type === BREAKPOINT ? 'breakpoint' : undefined
+
+/**
+ * For each step, the index of the Section it sits under (the nearest one before it), or -1.
+ * A section's own entry is -1, so folding it never hides itself.
+ */
+export function sectionOf(steps: ProcessorStep[]): number[] {
+  let current = -1
+  return steps.map((step, i) => {
+    if (step.type === SECTION) {
+      current = i
+      return -1
+    }
+    return current
+  })
+}
 
 interface Props {
   steps: ProcessorStep[]
@@ -42,6 +63,8 @@ export function ProcessorPills({ steps, typesByName, selected, lockedIndex, hasE
   )
   const [activeId, setActiveId] = useState<string | null>(null)
   const [overId, setOverId] = useState<string | null>(null)
+  // Folded sections, by step id. Only for this editor session: folding doesn't change the flow.
+  const [folded, setFolded] = useState<Set<string>>(new Set())
   const nodes = useRef(new Map<string, HTMLElement>())
   const before = useRef<Map<string, DOMRect> | null>(null)
   const dropped = useRef<string | null>(null)
@@ -84,37 +107,75 @@ export function ProcessorPills({ steps, typesByName, selected, lockedIndex, hasE
     clear()
   }
 
-  // A step's own name wins; otherwise the processor type's name.
+  // A step's own name wins; otherwise a section's title, then the processor type's name.
   const typeOf = (step: ProcessorStep) => typesByName.get(step.type)?.name ?? step.type
-  const nameOf = (step: ProcessorStep) => step.name?.trim() || typeOf(step)
+  const titleOf = (step: ProcessorStep) =>
+    step.type === SECTION && typeof step.settings?.title === 'string' ? step.settings.title.trim() : ''
+  const nameOf = (step: ProcessorStep) => step.name?.trim() || titleOf(step) || typeOf(step)
+
+  const sections = sectionOf(steps)
+  // The open step stays visible even inside a folded section (Previous / Next can land there).
+  const hidden = (i: number) => sections[i] >= 0 && folded.has(stepIds[sections[i]]) && i !== selected
+  const hiddenUnder = (i: number) => sections.filter((s, j) => s === i && j !== selected).length
+  const toggleFold = (id: string) => setFolded((was) => {
+    const next = new Set(was)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    return next
+  })
 
   return (
     <DndContext sensors={sensors} collisionDetection={closestCenter}
       onDragStart={handleStart} onDragOver={handleOver} onDragEnd={handleEnd} onDragCancel={clear}>
       <Flex gap="2" wrap="wrap" align="center" role="tablist" aria-label="Processors">
-        {steps.map((step, i) => (
-          <Pill
-            key={stepIds[i]}
-            id={stepIds[i]}
-            index={i}
-            name={nameOf(step)}
-            title={step.name?.trim() ? `${typeOf(step)}: ${step.name.trim()}` : undefined}
-            locked={i === lockedIndex}
-            enabled={step.enabled}
-            selected={i === selected}
-            error={hasErrors(i)}
-            placeholder={i === from}
-            drop={i === target && target !== from ? (target < from ? 'before' : 'after') : null}
-            register={(node) => { if (node) nodes.current.set(stepIds[i], node); else nodes.current.delete(stepIds[i]) }}
-            onSelect={() => onSelect(i)}
-          />
-        ))}
+        {steps.map((step, i) => {
+          if (hidden(i)) return null
+          const kind = kindOf(step)
+          const pill = (
+            <Pill
+              key={stepIds[i]}
+              id={stepIds[i]}
+              index={i}
+              name={nameOf(step)}
+              kind={kind}
+              title={nameOf(step) !== typeOf(step) ? `${typeOf(step)}: ${nameOf(step)}` : undefined}
+              locked={i === lockedIndex}
+              enabled={step.enabled}
+              selected={i === selected}
+              error={hasErrors(i)}
+              placeholder={i === from}
+              drop={i === target && target !== from ? (target < from ? 'before' : 'after') : null}
+              register={(node) => { if (node) nodes.current.set(stepIds[i], node); else nodes.current.delete(stepIds[i]) }}
+              onSelect={() => onSelect(i)}
+            />
+          )
+          if (kind !== 'section') return pill
+          const isFolded = folded.has(stepIds[i])
+          const count = hiddenUnder(i)
+          return (
+            <Flex key={stepIds[i]} gap="1" align="center" className="proc-section">
+              {pill}
+              {sections.some((s) => s === i) && (
+                <Tooltip content={isFolded ? 'Show the steps in this section' : 'Hide the steps in this section'}>
+                  <IconButton size="1" variant="ghost" color="gray" aria-expanded={!isFolded}
+                    aria-label={isFolded ? `Show the steps in ${nameOf(step)}` : `Hide the steps in ${nameOf(step)}`}
+                    onClick={() => toggleFold(stepIds[i])}>
+                    {isFolded ? <ChevronRightIcon /> : <ChevronDownIcon />}
+                  </IconButton>
+                </Tooltip>
+              )}
+              {isFolded && count > 0 && (
+                <Badge size="1" color="gray" variant="soft" radius="full">{count} hidden</Badge>
+              )}
+            </Flex>
+          )
+        })}
         {children}
       </Flex>
       {/* Portalled to the theme root: a transformed or scrolling ancestor would otherwise offset the floating copy. */}
       {createPortal(<DragOverlay style={{ width: 'auto', height: 'auto' }} dropAnimation={{ duration: 200, easing: 'cubic-bezier(0.2, 0, 0, 1)' }}>
         {from >= 0 && (
-          <PillFace index={target >= 0 ? target : from} name={nameOf(steps[from])} locked={false}
+          <PillFace index={target >= 0 ? target : from} name={nameOf(steps[from])} kind={kindOf(steps[from])} locked={false}
             enabled={steps[from].enabled} selected error={hasErrors(from)} dragging />
         )}
       </DragOverlay>, document.querySelector('.radix-themes') ?? document.body)}
@@ -128,6 +189,7 @@ interface PillProps {
   title?: string
   index: number
   name: string
+  kind: PillKind
   locked: boolean
   enabled: boolean
   selected: boolean
@@ -138,7 +200,7 @@ interface PillProps {
   onSelect: () => void
 }
 
-function Pill({ id, title, index, name, locked, enabled, selected, error, placeholder, drop, register, onSelect }: PillProps) {
+function Pill({ id, title, index, name, kind, locked, enabled, selected, error, placeholder, drop, register, onSelect }: PillProps) {
   const drag = useDraggable({ id, disabled: locked })
   const dropZone = useDroppable({ id })
   const setRef = (node: HTMLButtonElement | null) => {
@@ -156,6 +218,7 @@ function Pill({ id, title, index, name, locked, enabled, selected, error, placeh
       {...drag.listeners}
       index={index}
       name={name}
+      kind={kind}
       locked={locked}
       enabled={enabled}
       selected={selected}
@@ -173,6 +236,7 @@ function Pill({ id, title, index, name, locked, enabled, selected, error, placeh
 interface FaceProps extends Omit<React.ComponentPropsWithoutRef<'button'>, 'color'> {
   index: number
   name: string
+  kind?: PillKind
   locked: boolean
   enabled: boolean
   selected: boolean
@@ -184,7 +248,7 @@ interface FaceProps extends Omit<React.ComponentPropsWithoutRef<'button'>, 'colo
 }
 
 /** How a pill looks; used both in the row and for the copy that follows the pointer while dragging. */
-function PillFace({ index, name, locked, enabled, selected, error, placeholder, dragging, drop, ref, className, ...rest }: FaceProps) {
+function PillFace({ index, name, kind, locked, enabled, selected, error, placeholder, dragging, drop, ref, className, ...rest }: FaceProps) {
   const classes = ['proc-pill', placeholder && 'proc-pill-placeholder', drop && `proc-pill-drop-${drop}`, className].filter(Boolean).join(' ')
   return (
     <Button
@@ -194,8 +258,9 @@ function PillFace({ index, name, locked, enabled, selected, error, placeholder, 
       aria-selected={selected}
       size="2"
       radius="full"
-      variant={selected ? 'solid' : 'soft'}
-      color={error ? 'red' : enabled ? undefined : 'gray'}
+      variant={selected ? 'solid' : kind === 'section' ? 'outline' : 'soft'}
+      color={error ? 'red' : !enabled ? 'gray' : kind === 'todo' ? 'amber' : kind === 'section' ? 'gray' : undefined}
+      highContrast={kind === 'section' && !selected && enabled && !error}
       className={classes}
       style={{
         cursor: locked ? 'pointer' : dragging ? 'grabbing' : 'grab',
@@ -206,6 +271,7 @@ function PillFace({ index, name, locked, enabled, selected, error, placeholder, 
     >
       {locked ? <LockClosedIcon /> : <DragHandleDots2Icon style={{ opacity: 0.6 }} />}
       <Text weight="bold">{index + 1}</Text>
+      {kind === 'breakpoint' && <span className="proc-pill-breakpoint" aria-label="Breakpoint" />}
       {name}
     </Button>
   )

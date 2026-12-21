@@ -1,9 +1,9 @@
 import { Link, useNavigate, useParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Badge, Box, Button, Card, Checkbox, Code, Flex, Switch, Table, Text, TextField } from '@radix-ui/themes'
+import { Badge, Box, Button, Card, Checkbox, Code, Flex, Switch, Table, Text, TextField, Tooltip } from '@radix-ui/themes'
 import { ChevronLeftIcon, ChevronRightIcon, MagnifyingGlassIcon, PlusIcon, Share1Icon } from '@radix-ui/react-icons'
 import { useEffect, useMemo, useState } from 'react'
-import { api, flowToInput, type Flow } from '../api'
+import { api, flowToInput, TODO, type Flow } from '../api'
 import { DeleteFlowsDialog, ExportedCallout, ImportFlowsDialog, saveFile, SelectionBar } from '../components/FlowTransfer'
 import { methodColor } from '../format'
 import { FlowEditor } from '../components/FlowEditor'
@@ -226,12 +226,15 @@ function FlowList() {
                     )}
                   </Table.Cell>
                   <Table.Cell>
-                    <Link to={`/flows/${flow.id}`} style={{ textDecoration: 'none', color: 'inherit' }}
-                      onClick={(e) => { e.stopPropagation(); if (selecting) { e.preventDefault(); toggleOne(flow.id) } }}>
-                      <Text weight="medium" color={flow.enabled ? undefined : 'gray'} highContrast={flow.enabled}>
-                        {flow.name || 'Unnamed flow'}
-                      </Text>
-                    </Link>
+                    <Flex gap="2" align="center" wrap="wrap">
+                      <Link to={`/flows/${flow.id}`} style={{ textDecoration: 'none', color: 'inherit' }}
+                        onClick={(e) => { e.stopPropagation(); if (selecting) { e.preventDefault(); toggleOne(flow.id) } }}>
+                        <Text weight="medium" color={flow.enabled ? undefined : 'gray'} highContrast={flow.enabled}>
+                          {flow.name || 'Unnamed flow'}
+                        </Text>
+                      </Link>
+                      <TodoBadge flow={flow} />
+                    </Flex>
                     {flow.description && (
                       <Text as="div" size="1" color="gray" truncate style={{ maxWidth: 280 }}>{flow.description}</Text>
                     )}
@@ -282,5 +285,22 @@ function FlowList() {
         </Flex>
       )}
     </PageBody>
+  )
+}
+
+/** "2 to do" when the flow has To do steps, with what's left on hover. */
+function TodoBadge({ flow }: { flow: Flow }) {
+  const todos = flow.branches.flatMap((b) => b.processors).filter((p) => p.type === TODO)
+  if (todos.length === 0) return null
+  const lines = todos.map((p) => String(p.settings?.text ?? '').trim()).filter(Boolean)
+  return (
+    <Tooltip content={
+      <span style={{ whiteSpace: 'pre-line' }}>
+        {lines.slice(0, 5).map((t) => `• ${t.length > 120 ? `${t.slice(0, 120)}…` : t}`).join('\n')}
+        {lines.length > 5 ? `\n and ${lines.length - 5} more` : ''}
+      </span>
+    }>
+      <Badge size="1" color="amber" variant="soft">{todos.length} to do</Badge>
+    </Tooltip>
   )
 }

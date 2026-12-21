@@ -9,6 +9,7 @@ public sealed class DevEchoDbContext(DbContextOptions<DevEchoDbContext> options)
     public DbSet<FlowBranch> FlowBranches => Set<FlowBranch>();
     public DbSet<FlowProcessor> FlowProcessors => Set<FlowProcessor>();
     public DbSet<HistoryEntry> History => Set<HistoryEntry>();
+    public DbSet<HistoryTag> HistoryTags => Set<HistoryTag>();
     public DbSet<StoredFile> Files => Set<StoredFile>();
     public DbSet<CapturedUpload> CapturedUploads => Set<CapturedUpload>();
     public DbSet<StoreEntry> StoreEntries => Set<StoreEntry>();
@@ -53,6 +54,16 @@ public sealed class DevEchoDbContext(DbContextOptions<DevEchoDbContext> options)
             e.HasIndex(x => new { x.BranchId, x.Order });
         });
 
+        modelBuilder.Entity<HistoryTag>(e =>
+        {
+            e.ToTable("HistoryTags");
+            e.HasKey(x => x.Id);
+            // NOCASE: filtering by "Happy path" finds "happy path" too, and still uses the index.
+            e.Property(x => x.Tag).HasMaxLength(Processing.Processors.TagRequestProcessor.MaxTagLength).UseCollation("NOCASE");
+            e.HasIndex(x => new { x.Tag, x.HistoryId });
+            e.HasIndex(x => x.HistoryId);
+        });
+
         modelBuilder.Entity<HistoryEntry>(e =>
         {
             e.ToTable("History");
@@ -71,6 +82,7 @@ public sealed class DevEchoDbContext(DbContextOptions<DevEchoDbContext> options)
             // History detail looks up a callback's parent request, and a request's callbacks.
             e.HasIndex(x => x.RequestId);
             e.HasIndex(x => x.ParentRequestId);
+            e.HasMany(x => x.Tags).WithOne().HasForeignKey(t => t.HistoryId).OnDelete(DeleteBehavior.Cascade);
 
             // SQLite stores a row's columns in order and has to walk a large value's overflow pages to reach
             // any column after it. Small columns the list, filters and dashboard read go first; headers,

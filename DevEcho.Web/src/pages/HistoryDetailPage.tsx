@@ -116,6 +116,16 @@ export function HistoryDetailPage() {
                   {data.branchName && <><span aria-hidden>·</span><span>Branch {data.branchName}</span></>}
                   <span aria-hidden>·</span>
                   <span>From <Code size="1" variant="ghost">{data.remoteIp ?? 'unknown'}</Code></span>
+                  {data.tags.length > 0 && (
+                    <>
+                      <span aria-hidden>·</span>
+                      {data.tags.map((tag) => (
+                        <Badge key={tag} asChild size="1" color="cyan" variant="soft" radius="full">
+                          <Link to={`/history?tag=${encodeURIComponent(tag)}`} style={{ textDecoration: 'none' }}>{tag}</Link>
+                        </Badge>
+                      ))}
+                    </>
+                  )}
                 </Flex>
               }
               actions={actions}
@@ -242,6 +252,14 @@ function StepRow({ index, step }: { index: number; step: StepLog }) {
                 <Box mb="2"><HeaderTable headers={step.headers} maxHeight={200} /></Box>
               )}
               <BodyBlock body={step.body} />
+              {step.snapshot && (
+                <>
+                  <Text as="div" size="2" weight="medium" color="gray" mt="4" mb="2">
+                    Snapshot: <Code size="1">vars</Code>, the response so far{'store' in step.snapshot && <> and the store</>}
+                  </Text>
+                  <pre className="code-block">{JSON.stringify(step.snapshot, null, 2)}</pre>
+                </>
+              )}
             </Box>
           </Collapsible.Content>
         )}

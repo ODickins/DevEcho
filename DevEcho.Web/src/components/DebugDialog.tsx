@@ -7,7 +7,7 @@ import {
   CheckCircledIcon, CrossCircledIcon, ExclamationTriangleIcon, LockClosedIcon, MagicWandIcon, Pencil1Icon, PlayIcon, ReloadIcon,
   ResumeIcon, TargetIcon, TrackNextIcon,
 } from '@radix-ui/react-icons'
-import { api, type DebugSession, type FlowInput, type JsonObject } from '../api'
+import { api, BREAKPOINT, type DebugSession, type FlowInput, type JsonObject } from '../api'
 import { CodeEditor } from './code/CodeEditor'
 import { statusColor } from '../format'
 import { blankDraft, RequestEditor, toRequest, useExample, type Draft } from './TestDialog'
@@ -90,7 +90,8 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
     do {
       current = await api.debugStep(current.sessionId!)
       added.push(current.state)
-    } while (untilPause && !current.finished && !breakpoints.has(current.position))
+      // A red dot pauses before its step; a Breakpoint step that asked to pause stops straight after it.
+    } while (untilPause && !current.finished && !current.paused && !breakpoints.has(current.position))
     setSession(current)
     setSnapshots((s) => [...s, ...added])
     setViewing(null)
@@ -259,7 +260,7 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
                       </Text>
                     )}
                     {session.processors.map((p, i) => (
-                      <StepRow key={i} index={i} name={p.name} session={session}
+                      <StepRow key={i} index={i} name={p.name} isBreakpointStep={p.type === BREAKPOINT} session={session}
                         breakpoint={breakpoints.has(i)} selected={viewing !== null && shown === i + 1}
                         onToggleBreakpoint={() => toggleBreakpoint(i)}
                         onView={() => setViewing(Math.min(i + 1, snapshots.length - 1))} />
@@ -351,9 +352,11 @@ function editableResponse(state: JsonObject | undefined) {
   return { status_code: r.status_code, headers: r.headers, content_type: r.content_type, body: r.body }
 }
 
-function StepRow({ index, name, session, breakpoint, selected, onToggleBreakpoint, onView }: {
+function StepRow({ index, name, isBreakpointStep, session, breakpoint, selected, onToggleBreakpoint, onView }: {
   index: number
   name: string
+  /** A Breakpoint step: Run to next pause stops after it. */
+  isBreakpointStep: boolean
   session: DebugSession
   breakpoint: boolean
   selected: boolean
@@ -388,7 +391,10 @@ function StepRow({ index, name, session, breakpoint, selected, onToggleBreakpoin
             log.success ? <CheckCircledIcon color="var(--green-9)" /> : <CrossCircledIcon color="var(--red-9)" />
           ) : isNext ? <PlayIcon color="var(--accent-9)" /> : <span style={{ width: 15 }} />}
           <Box flexGrow="1" style={{ textAlign: 'left', minWidth: 0 }}>
-            <Text as="div" size="2" truncate>{index + 1}. {name}</Text>
+            <Flex gap="2" align="center" style={{ minWidth: 0 }}>
+              <Text as="div" size="2" truncate>{index + 1}. {name}</Text>
+              {isBreakpointStep && <Badge size="1" color="red" variant="soft" style={{ flexShrink: 0 }}>Pauses</Badge>}
+            </Flex>
             {log?.note && <Text as="div" size="1" color="gray" truncate>{log.note}</Text>}
             {log?.error && <Text as="div" size="1" color="red" truncate>{log.error}</Text>}
             {skipped && <Text as="div" size="1" color="gray">Skipped</Text>}
@@ -402,7 +408,7 @@ function StepRow({ index, name, session, breakpoint, selected, onToggleBreakpoin
 
 function Summary({ session }: { session: DebugSession }) {
   if (!session.finished) {
-    return <Text size="1" color="gray">Click a finished step to see the state it left. Red dots pause Run to next pause.</Text>
+    return <Text size="1" color="gray">Click a finished step to see the state it left. Red dots pause Run to next pause before their step; Breakpoint steps pause after themselves.</Text>
   }
   const response = session.state.response as Record<string, unknown> | undefined
   const status = typeof response?.status_code === 'number' ? response.status_code : null

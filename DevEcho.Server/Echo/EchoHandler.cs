@@ -50,6 +50,7 @@ public sealed class EchoHandler(
         IReadOnlyList<FlowMatch> candidates = [];
 
         IReadOnlyList<StepLog> steps = [];
+        IReadOnlyList<string>? tags = null;
         string? error = null;
         ResponseData? response = null;
         IReadOnlyList<ScheduledCallback> scheduled = [];
@@ -74,6 +75,7 @@ public sealed class EchoHandler(
                 matchedBranch = result.Branch;
                 response = result.Response;
                 steps = result.Steps;
+                tags = result.Tags;
                 error = result.Error;
                 scheduled = result.Callbacks;
                 break;
@@ -226,6 +228,7 @@ public sealed class EchoHandler(
             ResponseBodyTruncated = max > 0 && responseBytes.Length > max,
             DurationMs = Math.Round(stopwatch.Elapsed.TotalMilliseconds, 2),
             Error = error,
+            Tags = tags?.Select(t => new HistoryTag { Tag = t }).ToList() ?? [],
             Steps = JsonSerializer.Serialize(steps, JsonOptions),
             Kind = HistoryKinds.Request,
             RequestId = request.Id,

@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { Link as RouterLink } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Dialog, Box, Button, Callout, Code, Flex, IconButton, Link, ScrollArea, Table, Text, Tooltip } from '@radix-ui/themes'
-import { CopyIcon, DownloadIcon, EnvelopeClosedIcon, ReloadIcon, TrashIcon } from '@radix-ui/react-icons'
-import { api, expectationVerifyUrl, uploadContentUrl, type ProcessorStep } from '../api'
+import { CopyIcon, DownloadIcon, ExternalLinkIcon, EnvelopeClosedIcon, ReloadIcon, TrashIcon } from '@radix-ui/react-icons'
+import { api, expectationVerifyUrl, LINK, uploadContentUrl, type ProcessorStep } from '../api'
 import { formatSize } from '../body'
 import { formatTime } from '../format'
 import { FixtureFiles } from './FixtureFiles'
@@ -19,7 +19,28 @@ export function ProcessorExtras({ step, onSetting }: { step: ProcessorStep; onSe
   if (step.type === 'oauth-server') return <OAuthEndpoints basePath={String(step.settings?.issuerPath ?? '/oauth')} />
   if (step.type === 'capture-upload') return <KeptUploads bucket={String(step.settings?.bucket ?? '').trim()} />
   if (step.type === 'expectations') return <RecordedCalls name={String(step.settings?.name ?? '').trim()} />
+  if (step.type === LINK) return <OpenLink url={String(step.settings?.url ?? '').trim()} label={String(step.settings?.label ?? '').trim()} />
   return null
+}
+
+/** Opens a Link step's address in a new tab. Only plain http(s) addresses are offered, never javascript: and the like. */
+function OpenLink({ url, label }: { url: string; label: string }) {
+  let safe: string | null = null
+  try {
+    const parsed = new URL(url)
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') safe = parsed.href
+  } catch {
+    // Not a full address yet; the field shows why.
+  }
+  if (!safe) return <Text size="2" color="gray">Enter a full http:// or https:// address to open it from here.</Text>
+  return (
+    <Box>
+      <Button asChild variant="soft">
+        <a href={safe} target="_blank" rel="noopener noreferrer"><ExternalLinkIcon /> {label || 'Open link'}</a>
+      </Button>
+      <Text as="div" size="1" color="gray" mt="1" truncate>{safe}</Text>
+    </Box>
+  )
 }
 
 function TestEmail({ step }: { step: ProcessorStep }) {

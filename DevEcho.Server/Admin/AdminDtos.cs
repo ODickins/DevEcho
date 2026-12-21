@@ -76,7 +76,8 @@ public sealed record HistorySummaryDto(
     double DurationMs,
     bool HasError,
     string Kind,
-    string? ParentRequestId);
+    string? ParentRequestId,
+    IReadOnlyList<string> Tags);
 
 public sealed record HistoryPageDto(IReadOnlyList<HistorySummaryDto> Items, Guid? NextBeforeId);
 
@@ -103,7 +104,8 @@ public sealed record HistoryDetailDto(
     string Kind,
     string? RequestId,
     Guid? ParentId,
-    IReadOnlyList<HistorySummaryDto> Callbacks);
+    IReadOnlyList<HistorySummaryDto> Callbacks,
+    IReadOnlyList<string> Tags);
 
 public sealed record ServerInfoDto(
     string AdminPath,
@@ -179,7 +181,8 @@ public sealed record DebugSessionDto(
     bool FakeOutsideCalls,
     IReadOnlyList<DevEcho.Server.Processing.StepLog> Steps,
     JsonObject State,
-    double ElapsedMs);
+    double ElapsedMs,
+    bool Paused = false);
 
 /// <summary>A stored body. <see cref="Data"/> is serialized as base64; it holds at most MaxCapturedBodyLength bytes.</summary>
 public sealed record BodyDto(byte[]? Data, long Size, string? ContentType, bool Truncated);
