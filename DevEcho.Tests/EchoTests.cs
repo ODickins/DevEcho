@@ -461,7 +461,7 @@ public sealed class EchoTests : IDisposable
         Assert.Equal(404, (int)wrongResult["statusCode"]!);
 
         var history = await _client.WaitForHistoryAsync(3);
-        Assert.Equal([404, 403, 200], history.Items.Select(i => i.StatusCode));
+        Assert.Equal([200, 403, 404], history.Items.Select(i => i.StatusCode).Order()); // Ids made in the same millisecond sort either way.
         Assert.Empty((await _client.GetFromJsonAsync<FlowDto[]>("/admin/api/flows", cancellationToken: TestContext.Current.CancellationToken))!);
     }
 
