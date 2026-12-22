@@ -1,10 +1,11 @@
+using DevEcho.Server.Messages;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using DevEcho.Server.Telemetry;
 
 namespace DevEcho.Server.Mail;
 
-/// <summary>Deletes inbox mail older than DevEcho:Smtp:Retention, on history cleanup's interval.</summary>
+/// <summary>Deletes inbox mail and posted messages older than DevEcho:Smtp:Retention, on history cleanup's interval.</summary>
 public sealed class MailCleaner(IDbContextFactory<MailDbContext> dbFactory, IOptionsMonitor<MailOptions> options, TimeProvider timeProvider)
 {
     private const int DeleteBatchSize = 500;
@@ -19,13 +20,17 @@ public sealed class MailCleaner(IDbContextFactory<MailDbContext> dbFactory, IOpt
 
         var cutoff = timeProvider.GetUtcNow().UtcDateTime - retention;
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        return await CleanupAsync(db.Messages, cutoff, cancellationToken) + await CleanupAsync(db.PostedMessages, cutoff, cancellationToken);
+    }
 
+    private static async Task<int> CleanupAsync<T>(DbSet<T> items, DateTime cutoff, CancellationToken cancellationToken) where T : class, IInboxItem
+    {
         // Batches, so one big delete never holds SQLite's write lock long enough to time out other writers.
         var total = 0;
         int deleted;
         do
         {
-            deleted = await db.Messages
+            deleted = await items
                 .Where(m => m.ReceivedAt < cutoff)
                 .OrderBy(m => m.ReceivedAt)
                 .Take(DeleteBatchSize)
@@ -38,7 +43,7 @@ public sealed class MailCleaner(IDbContextFactory<MailDbContext> dbFactory, IOpt
     }
 
     /// <summary>
-    /// Deletes the oldest mail until the inbox is within <see cref="MailOptions.MaxStoredMessages"/> and
+    /// Deletes the oldest mail, then the oldest posted messages, until each is within <see cref="MailOptions.MaxStoredMessages"/> and
     /// <see cref="MailOptions.MaxStoredBytes"/>. Returns how many messages were deleted.
     /// </summary>
     public async Task<int> TrimAsync(CancellationToken cancellationToken)
@@ -50,19 +55,24 @@ public sealed class MailCleaner(IDbContextFactory<MailDbContext> dbFactory, IOpt
         }
 
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        return await TrimAsync(db.Messages, settings, cancellationToken) + await TrimAsync(db.PostedMessages, settings, cancellationToken);
+    }
+
+    private static async Task<int> TrimAsync<T>(DbSet<T> items, MailOptions settings, CancellationToken cancellationToken) where T : class, IInboxItem
+    {
         var total = 0;
         while (true)
         {
-            var count = await db.Messages.CountAsync(cancellationToken);
+            var count = await items.CountAsync(cancellationToken);
             var excess = settings.MaxStoredMessages > 0 ? Math.Max(0, count - settings.MaxStoredMessages) : 0;
             if (excess == 0 && settings.MaxStoredBytes > 0 && count > 1)
             {
-                var bytes = await db.Messages.SumAsync(m => m.Size, cancellationToken);
+                var bytes = await items.SumAsync(m => m.Size, cancellationToken);
                 if (bytes > settings.MaxStoredBytes)
                 {
                     // Walk the oldest until enough bytes are freed, always keeping the newest message.
                     var over = bytes - settings.MaxStoredBytes;
-                    var sizes = await db.Messages.OrderBy(m => m.Id).Select(m => m.Size).Take(Math.Min(DeleteBatchSize, count - 1)).ToListAsync(cancellationToken);
+                    var sizes = await items.OrderBy(m => m.Id).Select(m => m.Size).Take(Math.Min(DeleteBatchSize, count - 1)).ToListAsync(cancellationToken);
                     long freed = 0;
                     foreach (var size in sizes)
                     {
@@ -82,7 +92,7 @@ public sealed class MailCleaner(IDbContextFactory<MailDbContext> dbFactory, IOpt
             }
 
             // Ids are UUIDv7, so ordering by id is ordering by arrival.
-            var deleted = await db.Messages.OrderBy(m => m.Id).Take(Math.Min(excess, DeleteBatchSize)).ExecuteDeleteAsync(cancellationToken);
+            var deleted = await items.OrderBy(m => m.Id).Take(Math.Min(excess, DeleteBatchSize)).ExecuteDeleteAsync(cancellationToken);
             total += deleted;
             if (deleted == 0)
             {
@@ -127,6 +137,7 @@ public sealed class MailCleaner(IDbContextFactory<MailDbContext> dbFactory, IOpt
 public sealed class MailCleanupService(
     MailCleaner cleaner,
     MailInbox inbox,
+    MessageInbox messages,
     IOptionsMonitor<DevEchoOptions> devEchoOptions,
     TimeProvider timeProvider,
     ILogger<MailCleanupService> logger) : BackgroundService
@@ -139,10 +150,15 @@ public sealed class MailCleanupService(
             interval = TimeSpan.FromHours(1);
         }
 
-        // New mail can take the inbox past its limits; trim shortly after it arrives rather than on the next tick.
+        // New mail and messages can take the inbox past its limits; trim shortly after they arrive rather than on the next tick.
         void OnReceived(Guid _) => cleaner.TrimSoon(logger);
         inbox.Received += OnReceived;
-        stoppingToken.Register(() => inbox.Received -= OnReceived);
+        messages.Received += OnReceived;
+        stoppingToken.Register(() =>
+        {
+            inbox.Received -= OnReceived;
+            messages.Received -= OnReceived;
+        });
 
         using var timer = new PeriodicTimer(interval, timeProvider);
         do

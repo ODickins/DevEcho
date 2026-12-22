@@ -15,6 +15,7 @@ import {
   displayName, initials, mailApi, mailUrls, shortTime, type MailFilter, type MailInfo, type SearchField,
 } from './mailApi'
 import { MessageView } from './MessageView'
+import { InboxTabs } from './InboxTabs'
 import './inbox.css'
 
 const FIELDS: { value: SearchField; label: string; placeholder: string }[] = [
@@ -108,6 +109,8 @@ export function InboxPage() {
       {mail.isError && <ErrorCallout>{mail.error.message}</ErrorCallout>}
       {(clear.error ?? sample.error) && <ErrorCallout>{(clear.error ?? sample.error)!.message}</ErrorCallout>}
 
+      <InboxTabs />
+
       <div className="inbox-client">
         <div className="inbox-toolbar">
           <Flex gap="2" style={{ flex: '1 1 420px', minWidth: 0, maxWidth: 620 }}>
@@ -125,9 +128,9 @@ export function InboxPage() {
               </TextField.Root>
             </Box>
           </Flex>
-          <Flex gap="3" align="center" ml="auto">
+          <Flex gap="3" align="center" ml="auto" wrap="wrap" justify="end" className="inbox-tools">
             {first && (
-              <Text size="2" color="gray" style={{ whiteSpace: 'nowrap' }}>
+              <Text size="2" color="gray" className="inbox-count" style={{ whiteSpace: 'nowrap' }}>
                 {filtered ? `${first.total} found` : `${first.total} message${first.total === 1 ? '' : 's'}`}
                 {first.unread > 0 && <> · <Text color="indigo" weight="medium">{first.unread} unread</Text></>}
               </Text>

@@ -9,6 +9,7 @@ namespace DevEcho.Server.Processing.Validation.Validators;
 /// <summary>
 /// Per broker, checks what's written out (not templates or stored secrets): the AMQP URI, Kafka servers and topic name,
 /// the Service Bus connection string, the SQS queue URL, region and FIFO group. Timeout 1 s–5 min; SQS takes 10 attributes.
+/// For our Inbox, the connection settings are hidden and not checked, and an SQS queue can be a plain name.
 /// </summary>
 public sealed partial class PublishMessageValidator : IProcessorValidator
 {
@@ -16,10 +17,11 @@ public sealed partial class PublishMessageValidator : IProcessorValidator
 
     public void Validate(SettingsScope s, StepContext step)
     {
+        var toInbox = s.Value("deliverTo") == "inbox";
         switch (s.Value("broker"))
         {
             case QueueBrokers.RabbitMq:
-                if (Plain(s, "amqpUri") is { } uri && (!Uri.TryCreate(uri, UriKind.Absolute, out var parsed) || parsed.Scheme is not ("amqp" or "amqps") || parsed.Host.Length == 0))
+                if (!toInbox && Plain(s, "amqpUri") is { } uri && (!Uri.TryCreate(uri, UriKind.Absolute, out var parsed) || parsed.Scheme is not ("amqp" or "amqps") || parsed.Host.Length == 0))
                 {
                     s.Error("amqpUri", "Write it as amqp://user:password@host:5672/vhost, or amqps:// for TLS.");
                 }
@@ -29,7 +31,7 @@ public sealed partial class PublishMessageValidator : IProcessorValidator
                 break;
 
             case QueueBrokers.Kafka:
-                if (s.Literal("bootstrapServers"))
+                if (!toInbox && s.Literal("bootstrapServers"))
                 {
                     s.Check("bootstrapServers", v => ValueChecks.SplitList(v).Select(server => ValueChecks.HostName(server, allowPort: true)).FirstOrDefault(p => p is not null));
                 }
@@ -42,7 +44,7 @@ public sealed partial class PublishMessageValidator : IProcessorValidator
                 break;
 
             case QueueBrokers.ServiceBus:
-                if (Plain(s, "connectionString") is { } connection)
+                if (!toInbox && Plain(s, "connectionString") is { } connection)
                 {
                     try
                     {
@@ -58,22 +60,22 @@ public sealed partial class PublishMessageValidator : IProcessorValidator
                 break;
 
             case QueueBrokers.Sqs:
-                if (!s.IsEmpty("queueUrl"))
+                if (!s.IsEmpty("queueUrl") && (!toInbox || s.Value("queueUrl").Contains("://", StringComparison.Ordinal)))
                 {
                     CommonRules.TemplatedUrl(s, "queueUrl");
                 }
 
-                if (!s.IsEmpty("serviceUrl"))
+                if (!toInbox && !s.IsEmpty("serviceUrl"))
                 {
                     CommonRules.TemplatedUrl(s, "serviceUrl");
                 }
 
-                if (!s.IsEmpty("region") && !s.IsTemplate("region") && !AwsRegion().IsMatch(s.Value("region")))
+                if (!toInbox && !s.IsEmpty("region") && !s.IsTemplate("region") && !AwsRegion().IsMatch(s.Value("region")))
                 {
                     s.Error("region", "Write an AWS region code, such as eu-west-2 or us-east-1.");
                 }
 
-                if (!s.IsEmpty("accessKeyId") && s.IsEmpty("secretAccessKey"))
+                if (!toInbox && !s.IsEmpty("accessKeyId") && s.IsEmpty("secretAccessKey"))
                 {
                     s.Error("secretAccessKey", "Enter the secret for this access key, or clear the access key ID to use the default AWS sign-in.");
                 }
@@ -96,7 +98,10 @@ public sealed partial class PublishMessageValidator : IProcessorValidator
             CommonRules.ContentType(s);
         }
 
-        CommonRules.OutboundTimeout(s, min: 1000);
+        if (!toInbox)
+        {
+            CommonRules.OutboundTimeout(s, min: 1000);
+        }
     }
 
     /// <summary>A secret as typed: null when it's empty, already stored encrypted, or an {{ env.NAME }} reference.</summary>

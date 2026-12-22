@@ -1,7 +1,8 @@
 // Client for the Inbox API at {AdminPath}/api/mail. Kept apart from ../api.ts so the inbox is self-contained.
 import { ApiError, basePath, UNREACHABLE_MESSAGE } from '../api'
 
-const BASE = ((import.meta.env.VITE_API_BASE as string | undefined) ?? `${basePath}/api`) + '/mail'
+const API = (import.meta.env.VITE_API_BASE as string | undefined) ?? `${basePath}/api`
+const BASE = API + '/mail'
 
 export type SearchField = 'all' | 'recipient' | 'sender' | 'subject' | 'body'
 
@@ -87,10 +88,13 @@ export interface MailFilter {
   field?: SearchField
 }
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
+const call = <T,>(path: string, init?: RequestInit) => callApi<T>('/mail' + path, init)
+
+/** Calls a path under {AdminPath}/api and reads the JSON or text it answers. Shared with the Messages tab. */
+export async function callApi<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response
   try {
-    response = await fetch(BASE + path, init)
+    response = await fetch(API + path, init)
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') throw e
     throw new ApiError(0, UNREACHABLE_MESSAGE)
@@ -110,7 +114,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return (type.includes('json') ? await response.json() : await response.text()) as T
 }
 
-function query(params: Record<string, string | number | undefined>): string {
+export function query(params: Record<string, string | number | undefined>): string {
   const search = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) {
     if (value !== undefined && value !== '') search.set(key, String(value))

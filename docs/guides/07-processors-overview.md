@@ -13,7 +13,7 @@ A branch runs its processors from top to bottom. Each one can change the respons
 | Body writers | Scriban body, Static body, File download, Proxy to real upstream, Record and replay, Sequence, Static file, Redirect, Slow stream, Server-sent events, Async job, Multipart response |
 | Protocols | GraphQL, SOAP / XML, WebSocket, gRPC, OAuth / OIDC server |
 | Response tweaks | Set cookie, Compress |
-| Calls | Webhook, Webhook signature, Send email (SMTP), Publish message, Callback later |
+| Calls | Webhook, Webhook signature, Send email (SMTP), Post to inbox, Publish message, Callback later |
 | Checks | Validate request, Auth check, Verify signature, Idempotency key, Weighted random, Rate limit, CORS, Fault injection, Conditional response |
 | Data | Set variables, Fake data, Transform JSON, Log, Paginate, Issue token, Stateful store, Store transaction, Capture upload, Expectations |
 | Timing | Delay, Latency profile, Cold start, Load latency, Time window, Freeze clock |

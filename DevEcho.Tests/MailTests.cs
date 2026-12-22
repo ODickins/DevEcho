@@ -347,12 +347,12 @@ public sealed class MailTests : IDisposable
         Assert.Equal(0, (await _client.GetFromJsonAsync<MailPageDto>("/admin/api/mail", cancellationToken: TestContext.Current.CancellationToken))!.Total);
     }
 
-    private sealed class ShiftedTime(TimeSpan offset) : TimeProvider
+    internal sealed class ShiftedTime(TimeSpan offset) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + offset;
     }
 
-    private sealed class StaticOptionsMonitor<T>(T value) : Microsoft.Extensions.Options.IOptionsMonitor<T>
+    internal sealed class StaticOptionsMonitor<T>(T value) : Microsoft.Extensions.Options.IOptionsMonitor<T>
     {
         public T CurrentValue => value;
 

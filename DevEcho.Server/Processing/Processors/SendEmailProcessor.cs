@@ -226,7 +226,8 @@ public sealed class SendEmailProcessor(ScribanRenderer renderer, SecretProtector
     protected override async Task ExecuteAsync(ProcessorContext context, SendEmailSettings settings, CancellationToken cancellationToken)
     {
         var built = BuildMessage(context, settings);
-        if (context.FakeOutsideCalls && !ToInbox(settings))
+        // Our Inbox isn't an outside call, but the template helper runs these steps again and again and must not fill it.
+        if ((context.FakeOutsideCalls && !ToInbox(settings)) || context.Mode == RunMode.Preview)
         {
             ProcessorResults.Save(context, settings.SaveAs, Result(true, null, built.To, null, faked: true));
             context.StepNote = $"Faked sending to {string.Join(", ", built.To)} (nothing sent)";

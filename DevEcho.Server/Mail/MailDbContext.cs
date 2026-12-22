@@ -1,3 +1,4 @@
+using DevEcho.Server.Messages;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
@@ -12,6 +13,9 @@ public sealed class MailDbContext(DbContextOptions<MailDbContext> options) : DbC
     public const string MigrationsHistoryTable = "__MailMigrationsHistory";
 
     public DbSet<InboxMessage> Messages => Set<InboxMessage>();
+
+    /// <summary>What flows posted: the Inbox's Messages tab.</summary>
+    public DbSet<PostedMessage> PostedMessages => Set<PostedMessage>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -57,6 +61,43 @@ public sealed class MailDbContext(DbContextOptions<MailDbContext> options) : DbC
             e.Property(x => x.TextBody).HasColumnOrder(order++);
             e.Property(x => x.HtmlBody).HasColumnOrder(order++);
             e.Property(x => x.Raw).HasColumnOrder(order);
+        });
+
+        modelBuilder.Entity<PostedMessage>(e =>
+        {
+            e.ToTable("InboxPostedMessages");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Channel).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Title).HasMaxLength(2000);
+            e.Property(x => x.From).HasMaxLength(1000);
+            e.Property(x => x.To).HasMaxLength(4000);
+            e.Property(x => x.Source).HasMaxLength(64).IsRequired();
+            e.Property(x => x.Broker).HasMaxLength(64);
+            e.Property(x => x.RequestId).HasMaxLength(64);
+            e.Property(x => x.FlowName).HasMaxLength(200);
+
+            e.HasIndex(x => x.ReceivedAt);
+            e.HasIndex(x => x.IsRead);
+            e.HasIndex(x => x.Channel);
+
+            // Small columns first here too, and the body last.
+            var order = 0;
+            e.Property(x => x.Id).HasColumnOrder(order++);
+            e.Property(x => x.ReceivedAt).HasColumnOrder(order++);
+            e.Property(x => x.IsRead).HasColumnOrder(order++);
+            e.Property(x => x.Channel).HasColumnOrder(order++);
+            e.Property(x => x.Title).HasColumnOrder(order++);
+            e.Property(x => x.From).HasColumnOrder(order++);
+            e.Property(x => x.To).HasColumnOrder(order++);
+            e.Property(x => x.Source).HasColumnOrder(order++);
+            e.Property(x => x.Broker).HasColumnOrder(order++);
+            e.Property(x => x.RequestId).HasColumnOrder(order++);
+            e.Property(x => x.FlowId).HasColumnOrder(order++);
+            e.Property(x => x.FlowName).HasColumnOrder(order++);
+            e.Property(x => x.Size).HasColumnOrder(order++);
+            e.Property(x => x.Details).HasColumnOrder(order++);
+            e.Property(x => x.Body).HasColumnOrder(order);
         });
     }
 
