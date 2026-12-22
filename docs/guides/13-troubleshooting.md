@@ -11,4 +11,4 @@ A 404 whose body echoes your request means **no flow matched**. Check:
 - **The flow is switched on**, and so is the branch you expect.
 - **Conditions.** If every branch has conditions and the Catch-all is off, an unmatched request falls through to other flows and finally to the 404.
 
-On History, filter by **No flow matched** to see these requests, then **Test** the flow with the same request to see which branch would answer.
+On History, filter by **No flow matched** to see these requests. Press **+** beside one to [make a flow from it](/guides/first-flow), or **Test** the flow with the same request to see which branch would answer.

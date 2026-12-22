@@ -192,6 +192,28 @@ export interface HistoryDetail {
   tags: string[]
 }
 
+export interface HistoryFlowChoices {
+  /** Match any id where the path had one. */
+  anyId: boolean
+  /** Answer the way the flow behind the request did, when that can be copied. */
+  copyAnswer: boolean
+}
+
+/** A flow made from a recorded request, not saved yet. */
+export interface HistoryFlow {
+  flow: FlowInput
+  hasIds: boolean
+  canCopyAnswer: boolean
+  /** Names of the values left out of the path and the example request. */
+  hiddenInRequest: string[]
+  /** Names in the copied answer that look like secrets; they are still in it. */
+  secretsInAnswer: string[]
+  /** Why part of the request isn't in the example. */
+  exampleNote: string | null
+  /** Another flow that matches the same request. */
+  overlap: { id: string; name: string; newFlowFirst: boolean } | null
+}
+
 export interface ServerInfo {
   adminPath: string
   redirectRootToAdmin: boolean
@@ -796,6 +818,9 @@ export const api = {
   /** `scope` keeps Newer/Older inside the flow filter the list was showing. */
   historyEntry: (id: string, scope: { flowId?: string; unmatched?: boolean } = {}) =>
     request<HistoryDetail>(`/history/${id}${queryString(scope)}`),
+  /** A flow that answers a recorded request, with secrets left out. Send it to createFlow to keep it. */
+  historyFlow: (id: string, choices: HistoryFlowChoices) =>
+    request<HistoryFlow>(`/history/${id}/flow?anyId=${choices.anyId}&copyAnswer=${choices.copyAnswer}`),
   stats: (range: StatsRange, flowId?: string) =>
     request<Stats>(`/stats?range=${range}${flowId ? `&flowId=${flowId}` : ''}`),
   mailStats: (range: StatsRange) => request<MailStats>(`/stats/mail?range=${range}`),

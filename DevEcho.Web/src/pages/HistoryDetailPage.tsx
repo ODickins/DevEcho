@@ -7,11 +7,12 @@ import {
 import * as Collapsible from '@radix-ui/react-collapsible'
 import {
   CheckCircledIcon, ReloadIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CrossCircledIcon,
-  CounterClockwiseClockIcon, ExclamationTriangleIcon,
+  CounterClockwiseClockIcon, ExclamationTriangleIcon, PlusIcon,
 } from '@radix-ui/react-icons'
 import { api, flowToInput, historyBodyUrl, type StepLog, type StoredBody } from '../api'
 import { base64ToBytes } from '../body'
 import { BodyViewer } from '../components/BodyViewer'
+import { HistoryFlowDialog } from '../components/HistoryFlowDialog'
 import { TestDialog } from '../components/TestDialog'
 import { HeaderTable } from '../components/HeaderTable'
 import { SpecMismatch, StepIcon } from '../components/StepOutcome'
@@ -61,6 +62,16 @@ export function HistoryDetailPage() {
     </Tooltip>
   )
 
+  const [creating, setCreating] = useState(false)
+  const callback = data?.kind === 'callback'
+  const createFlow = (
+    <Tooltip content={callback ? 'We made this call ourselves, so there is no incoming request to answer' : 'Make a flow that answers this request'}>
+      <Button color="green" variant={data && !data.flowId ? 'solid' : 'soft'} disabled={!data || callback} onClick={() => setCreating(true)}>
+        <PlusIcon /> Create flow from this
+      </Button>
+    </Tooltip>
+  )
+
   const actions = (
     <>
       <Flex gap="1">
@@ -74,6 +85,8 @@ export function HistoryDetailPage() {
         </Button>
       </Flex>
       {replay}
+      {createFlow}
+      {data && <HistoryFlowDialog key={data.id} id={data.id} matched={!!data.flowId} open={creating} onOpenChange={setCreating} />}
     </>
   )
 

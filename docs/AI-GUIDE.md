@@ -45,12 +45,13 @@ Useful admin endpoints (all under the admin path):
 | `GET /admin/api/messages?channel=...&search=...` | Messages flows posted to the Inbox (`post-to-inbox`, or `publish-message` with `deliverTo` `inbox`). `GET /admin/api/messages/{id}` has the full `body` and `details`. |
 | `GET /admin/api/stores?name=...` | What stores hold now. `POST` (add) or `PUT` (replace) `/admin/api/stores/entry` with `{ "storeName", "key", "data": { } }` sets up a record before a test; `DELETE /admin/api/stores?name=...` resets a store. |
 | `GET /admin/api/history` | Recorded requests and responses. |
+| `GET /admin/api/history/{id}/flow` | A flow made from a recorded request (`?unmatched=true` on the list finds those no flow answered). Nothing is saved: send `flow` from the answer to `POST /admin/api/flows`. `?anyId=true` turns ids in the path into route values; `?copyAnswer=true` copies the recorded answer when a flow gave one. Secrets are left out of the path and example request, and named in `hiddenInRequest`. |
 | `GET /admin/api/identity/providers` | Mock identity providers; each answers at `/admin/idp/<slug>`. |
 
 ## The flow model
 
 - A **flow** matches on **method + path only**. Methods: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`, `QUERY`, and `ANY` (also written `*`). Paths are ASP.NET-style route templates: `/v1/orders/{id}` puts `42` in `request.route.id`; `/files/{**rest}` catches everything below `/files/`.
-- When two flows match the same request, the lower `priority` number wins.
+- When two flows match the same request, the higher `priority` number wins.
 - A flow has an ordered list of **branches**. The first **enabled** branch whose **conditions all pass** answers the request.
 - Every flow ends with exactly one **Catch-all** branch: no conditions, always last, answers whatever the branches above it didn't. If you leave it out, DevEcho adds one that answers `200` with an empty body. Switch it off (`"enabled": false`) only if unmatched requests should fall through to another flow.
 - A branch runs its **processors** in order. The first is always **Response setup** (status code and headers). Each later step can write the body, check the request, call out, wait, or save values for later steps.
@@ -130,7 +131,7 @@ A seed file is a **JSON array of flow objects**, the same shape Export writes an
 | `description` | string | Optional. |
 | `method` | string | See the list above. |
 | `pathTemplate` | string | Required. Must not start with the admin path. `/` is reserved too while `DevEcho__RedirectRootToAdmin` is on (the default). |
-| `priority` | int | Lower wins when two flows match. Use `0` unless you need ordering. |
+| `priority` | int | Higher wins when two flows match. Use `0` unless you need ordering. |
 | `enabled` | bool | |
 | `branches` | array | Ordered. The Catch-all goes last. |
 
