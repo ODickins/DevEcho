@@ -88,7 +88,7 @@ Keeps values **between requests**, so a mock can remember what happened before. 
 - **Set**, **Add to** (counts), **Push to list** and **Remove** change a field.
 - Read it anywhere as `store.<name>[key].<field>`, including in Scriban conditions.
 - **Shared with** decides whether other flows see it. **Forget after** expires a key.
-- **Current values** on the card shows what is stored now; **Reset store** clears it.
+- **Current values** on the card shows what is stored now; **Reset store** clears it. The [Stores page](/guides/stores) shows every store, and lets you change values by hand.
 
 Example: count all requests in a store named `counts` with Key `all` and **Add to** `count` `1`, then reply `{{ store.counts.all.count }}`. To count messages per phone number, set Key to `{{ request.json.to }}`, then reply `{{ store.sms[request.json.to].count }}`.
 
