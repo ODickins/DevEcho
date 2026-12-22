@@ -88,7 +88,7 @@ internal static partial class FakeValues
 
         if (shape.Enum is { } values)
         {
-            var choices = values.Where(v => v is not null && v.GetValueKind() != JsonValueKind.Null).Take(MaxEnumValues).ToList();
+            var choices = values.Where(v => v is not null && !v.IsJsonNullSentinel() && v.GetValueKind() != JsonValueKind.Null).Take(MaxEnumValues).ToList();
             return choices.Count switch
             {
                 0 => FakeValue.Fixed(null),

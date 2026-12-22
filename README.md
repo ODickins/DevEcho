@@ -100,7 +100,7 @@ While working on the UI, `npm run dev` in `DevEcho.Web` gives hot reload on http
    | --- | --- |
    | Body writer (one per branch) | Scriban body, File download, Proxy to real upstream (can record replies as draft branches), Sequence, Static file (from `FixturesPath`) |
    | Calls | Webhook (reply saved as `vars.<saveAs>`), Send email (SMTP), Post to inbox (fake SMS, push or any event), Publish message (RabbitMQ, Kafka, Azure Service Bus, Amazon SQS, or our Inbox), Callback later (after the response, shown in History linked to its request) |
-   | Checks | Validate request (JSON schema / OpenAPI), Auth check (JWT / Basic / API key), Rate limit, CORS, Fault injection |
+   | Checks | Validate request (JSON schema / OpenAPI), Check response (flags mocks that drift from the OpenAPI spec), Auth check (JWT / Basic / API key), Rate limit, CORS, Fault injection |
    | Data | Set variables, Fake data, Stateful store (`store.<name>[key].<field>`, persisted in SQLite), Store transaction |
    | Timing | Delay (with random margin %) |
 

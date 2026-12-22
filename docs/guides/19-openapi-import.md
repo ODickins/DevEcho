@@ -34,6 +34,8 @@ The body is an ordinary Scriban template in a Scriban body step. Open the flow a
 
 **Use the spec's examples** answers with the examples written in the spec, where it has them, instead of new fake data every time.
 
+**Check answers against the spec** ends every branch with a [Check response](/guides/checks) step that holds that endpoint's part of the spec. From then on History flags any answer that stops matching, for example after you edit the body or add a step. If a flow is flagged straight away, our fake data doesn't meet something in the spec, such as a pattern the id in your request doesn't follow. Very large schemas are cut off deep inside to keep the flows small, and we accept anything there.
+
 ## Ask for an error
 
 When the spec has other answers, such as 404 or 422, each gets its own branch. Ask for one with a `Prefer` header:
@@ -62,6 +64,7 @@ $body = @{
     text = Get-Content .\openapi.yaml -Raw
     endpoints = @("GET /pet/{petId}", "POST /pet")
     onConflict = "skip" # or replace, keep
+    checkAnswers = $true # end each branch with a Check response step
 } | ConvertTo-Json
 Invoke-RestMethod http://localhost:5080/admin/api/openapi/import -Method Post -Body $body -ContentType "application/json"
 ```

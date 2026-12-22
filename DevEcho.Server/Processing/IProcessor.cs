@@ -21,6 +21,12 @@ public interface IProcessor
     /// <summary>Body writers produce the response body. A branch can have only one.</summary>
     bool IsBodyWriter => Category == ProcessorCategories.BodyWriter;
 
+    /// <summary>
+    /// Looks at the finished response: it stands at the end of the branch, and still runs when an earlier step answered
+    /// and skipped the rest. It doesn't run when a step failed.
+    /// </summary>
+    bool RunsLast => false;
+
     /// <summary>Describes the settings form the admin UI shows for this processor.</summary>
     IReadOnlyList<ProcessorField> Fields { get; }
 
@@ -133,6 +139,8 @@ public abstract class Processor<TSettings> : IProcessor where TSettings : new()
 
     /// <summary>Body writers produce the response body; a branch can have one. Protocol steps that answer override this.</summary>
     public virtual bool IsBodyWriter => Category == ProcessorCategories.BodyWriter;
+
+    public virtual bool RunsLast => false;
 
     public abstract IReadOnlyList<ProcessorField> Fields { get; }
 

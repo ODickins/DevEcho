@@ -94,6 +94,7 @@ function EndpointPicker({ source, spec, text }: { source: string; spec: OpenApiS
   const [prefix, setPrefix] = useState(spec.basePath)
   const [group, setGroup] = useState<string | null>(() => spec.title.replace(/[\s\p{Cc}]+/gu, ' ').trim().slice(0, MAX_GROUP_NAME))
   const [useExamples, setUseExamples] = useState(false)
+  const [checkAnswers, setCheckAnswers] = useState(false)
   const [conflict, setConflict] = useState<ImportConflict>('skip')
 
   const term = search.trim().toLowerCase()
@@ -109,7 +110,7 @@ function EndpointPicker({ source, spec, text }: { source: string; spec: OpenApiS
   const clashes = picked.filter(taken).length
 
   const run = useMutation({
-    mutationFn: () => api.importOpenApi({ text, endpoints: [...selected], pathPrefix: prefix, useExamples, onConflict: conflict, group: group ?? '' }),
+    mutationFn: () => api.importOpenApi({ text, endpoints: [...selected], pathPrefix: prefix, useExamples, checkAnswers, onConflict: conflict, group: group ?? '' }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['flows'] }),
   })
 
@@ -208,6 +209,15 @@ function EndpointPicker({ source, spec, text }: { source: string; spec: OpenApiS
           </Flex>
           <Text as="div" size="1" color="gray" mt="1">
             {useExamples ? 'Answers are the same every time, where the spec has an example.' : 'Off: every answer has new fake data.'}
+          </Text>
+        </Box>
+        <Box flexGrow="1" flexBasis="0">
+          <Text as="label" size="2" weight="medium" htmlFor="openapi-check">Check answers against the spec</Text>
+          <Flex align="center" height="32px" mt="1">
+            <Switch id="openapi-check" checked={checkAnswers} onCheckedChange={setCheckAnswers} />
+          </Flex>
+          <Text as="div" size="1" color="gray" mt="1">
+            {checkAnswers ? 'History flags any answer that stops matching the spec, for example after you edit a flow.' : 'Off: we don\'t notice when an edited flow stops matching the spec.'}
           </Text>
         </Box>
       </Flex>

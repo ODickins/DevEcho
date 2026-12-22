@@ -29,6 +29,7 @@ public static partial class BranchRules
     {
         ResponseSetupFirstAndOnce(steps, prefix, errors);
         OneBodyWriter(steps, errors);
+        LastStepsLast(steps, errors);
         SavedNames(steps, errors);
         VarsReadBeforeSaved(steps, errors);
     }
@@ -60,6 +61,22 @@ public static partial class BranchRules
             }
 
             writer = step;
+        }
+    }
+
+    /// <summary>A step that looks at the finished response goes after every step that can still change it.</summary>
+    private static void LastStepsLast(IReadOnlyList<BranchStep> steps, ValidationErrors errors)
+    {
+        foreach (var step in steps.Where(s => s.Processor?.RunsLast == true))
+        {
+            if (steps.Take(step.Index).FirstOrDefault(s => s.Is(step.Type)) is { } first)
+            {
+                errors.TryAdd($"{step.Path}.type", $"{first.Label} already does this. A branch needs only one.");
+            }
+            else if (steps.Skip(step.Index + 1).FirstOrDefault(s => s.Processor is { RunsLast: false } p && p.Category != ProcessorCategories.Other) is { } later)
+            {
+                errors.TryAdd($"{step.Path}.type", $"Move this step to the end. {later.Label} comes after it and could still change the answer.");
+            }
         }
     }
 

@@ -30,6 +30,10 @@ if (args.Contains("--healthcheck"))
     return await HealthEndpoints.CheckRunningServerAsync();
 }
 
+// Patterns come from flows, imported specs and schemas. One that backtracks for ages must not hold a request forever.
+// This covers every regex without a time limit of its own, also those inside libraries, and has to be set before the first.
+AppContext.SetData("REGEX_DEFAULT_MATCH_TIMEOUT", TimeSpan.FromSeconds(2));
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOptions<DevEchoOptions>()

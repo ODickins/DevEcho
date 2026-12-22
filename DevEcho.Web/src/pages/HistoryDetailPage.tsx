@@ -15,6 +15,7 @@ import { BodyViewer } from '../components/BodyViewer'
 import { HistoryFlowDialog } from '../components/HistoryFlowDialog'
 import { TestDialog } from '../components/TestDialog'
 import { HeaderTable } from '../components/HeaderTable'
+import { SpecMismatch, StepIcon } from '../components/StepOutcome'
 import { formatTime, methodColor, prettyBody, statusColor } from '../format'
 import { useMemo } from 'react'
 import { EmptyState, LoadingState, PageBody, PageHeader, SectionLabel } from '../components/Page'
@@ -178,6 +179,7 @@ export function HistoryDetailPage() {
             )}
 
             {data.error && <ErrorDetails error={data.error} />}
+            <SpecMismatch steps={data.steps ?? []} />
 
             {/* Request above response, full width, so wide bodies have room. */}
             <Grid columns="1" gap="4">
@@ -242,14 +244,14 @@ function TraceRow({ ok, label, detail }: { ok: boolean; label: string; detail: s
 }
 
 function StepRow({ index, step }: { index: number; step: StepLog }) {
-  const hasOutput = step.success && step.statusCode !== null
+  const hasOutput = step.success && !step.skipped && step.statusCode !== null
   return (
     <Collapsible.Root>
       <Box style={{ border: '1px solid var(--gray-a4)', borderRadius: 'var(--radius-3)' }}>
         <Collapsible.Trigger asChild disabled={!hasOutput}>
           <Flex gap="3" align="center" px="4" py="3" className={hasOutput ? 'clickable-row' : undefined}
             style={{ borderRadius: 'var(--radius-3)' }}>
-            {step.success ? <CheckCircledIcon color="var(--green-9)" /> : <CrossCircledIcon color="var(--red-9)" />}
+            <StepIcon step={step} />
             <Text size="2" weight="medium" className="trace-label">Step {index + 1}</Text>
             <Text size="2" style={{ flexGrow: 1 }}>
               {step.name}

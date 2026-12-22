@@ -63,6 +63,7 @@ internal sealed class FakeBodyWriter(bool forRequest, bool preferExamples, Func<
         switch (shape?.Type)
         {
             case null:
+            case not null when shape.IsLeftOut:
                 output.Append("null");
                 break;
             case JsonSchemaType.Object:

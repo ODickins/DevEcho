@@ -202,6 +202,9 @@ public sealed class ProcessorContext
     /// <summary>State saved by the current step (Snapshot), kept with that step in History.</summary>
     public JsonObject? StepSnapshot { get; set; }
 
+    /// <summary>What the current step found wrong without failing (Check response), kept with that step in History.</summary>
+    public IReadOnlyList<string>? StepProblems { get; set; }
+
     /// <summary>Labels for the request's History entry (Tag request), in the order they were added, without repeats.</summary>
     public List<string> Tags { get; } = [];
 
@@ -273,6 +276,8 @@ public class ProcessorException(string message) : Exception(message);
 /// What happened in one processor step, kept in history. On success it carries the response as it
 /// stood after the step, which is what the next step saw as <c>previous</c>.
 /// </summary>
+/// <param name="Problems">What the step found wrong with the response (Check response).</param>
+/// <param name="Skipped">The step didn't run, because an earlier one answered; a later step that always runs did.</param>
 public sealed record StepLog(
     string Type,
     string Name,
@@ -284,4 +289,6 @@ public sealed record StepLog(
     string? ContentType = null,
     string? Body = null,
     string? Note = null,
-    JsonObject? Snapshot = null);
+    JsonObject? Snapshot = null,
+    IReadOnlyList<string>? Problems = null,
+    bool Skipped = false);

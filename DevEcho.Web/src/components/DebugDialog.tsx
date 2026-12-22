@@ -4,10 +4,11 @@ import {
   TextField, Tooltip,
 } from '@radix-ui/themes'
 import {
-  CheckCircledIcon, CrossCircledIcon, ExclamationTriangleIcon, LockClosedIcon, MagicWandIcon, Pencil1Icon, PlayIcon, ReloadIcon,
+  ExclamationTriangleIcon, LockClosedIcon, MagicWandIcon, Pencil1Icon, PlayIcon, ReloadIcon,
   ResumeIcon, TargetIcon, TrackNextIcon,
 } from '@radix-ui/react-icons'
 import { api, BREAKPOINT, type DebugSession, type FlowInput, type JsonObject } from '../api'
+import { StepIcon } from './StepOutcome'
 import { CodeEditor } from './code/CodeEditor'
 import { StepSettings } from './StepSettings'
 import { statusColor } from '../format'
@@ -384,7 +385,7 @@ function StepRow({ index, name, isBreakpointStep, session, breakpoint, selected,
   const log = session.steps[index]
   const done = index < session.position || (session.finished && !!log)
   const isNext = !session.finished && index === session.position
-  const skipped = session.finished && !log
+  const skipped = log ? !!log.skipped : session.finished
   return (
     <Flex align="center" gap="2" px="2" py="1"
       style={{
@@ -406,14 +407,14 @@ function StepRow({ index, name, isBreakpointStep, session, breakpoint, selected,
         style={{ flex: '1 1 0', minWidth: 0, overflow: 'hidden', justifyContent: 'flex-start', margin: 0, height: 'auto', padding: '4px 6px' }}>
         <Flex gap="2" align="center" width="100%">
           {done && log ? (
-            log.success ? <CheckCircledIcon color="var(--green-9)" style={{ flexShrink: 0 }} /> : <CrossCircledIcon color="var(--red-9)" style={{ flexShrink: 0 }} />
+            <StepIcon step={log} />
           ) : isNext ? <PlayIcon color="var(--accent-9)" /> : <span style={{ width: 15 }} />}
           <Box flexGrow="1" style={{ textAlign: 'left', minWidth: 0 }}>
             <Flex gap="2" align="center" style={{ minWidth: 0 }}>
               <Text as="div" size="2" truncate>{index + 1}. {name}</Text>
               {isBreakpointStep && <Badge size="1" color="red" variant="soft" style={{ flexShrink: 0 }}>Pauses</Badge>}
             </Flex>
-            {log?.note && <Text as="div" size="1" color="gray" truncate>{log.note}</Text>}
+            {log?.note && !skipped && <Text as="div" size="1" color="gray" truncate>{log.note}</Text>}
             {log?.error && <Text as="div" size="1" color="red" truncate>{log.error}</Text>}
             {skipped && <Text as="div" size="1" color="gray">Skipped</Text>}
           </Box>

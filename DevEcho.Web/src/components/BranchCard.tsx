@@ -203,11 +203,15 @@ export function BranchCard({ branch, index, processorTypes, errors, jumpStep, on
             >
               <ProcessorPicker processorTypes={processorTypes} bodyWriter={bodyWriter}
                 onPick={(t) => {
-                  set({ processors: [...branch.processors, newStep(t)] })
+                  // A step that looks at the finished answer (Check response) stays at the end.
+                  const last = t.runsLast ? -1 : branch.processors.findIndex((p) => typesByName.get(p.type)?.runsLast)
+                  const at = last < 0 ? count : last
+                  set({ processors: branch.processors.toSpliced(at, 0, newStep(t)) })
+                  if (at < count) validation.remap(`${prefix}.processors`, indexes(count).toSpliced(at, 0, -1))
                   // Only the list and the pick are touched: the new step's fields stay quiet until visited.
                   validation.touch(exact(`${prefix}.processors`))
-                  validation.touch(`${prefix}.processors[${count}].type`)
-                  setSelectedStep(count)
+                  validation.touch(`${prefix}.processors[${at}].type`)
+                  setSelectedStep(at)
                 }} />
             </ProcessorPills>
             <Text size="1" color="gray">Click a step to open it. Drag a step to change the order.</Text>

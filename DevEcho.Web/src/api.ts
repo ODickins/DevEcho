@@ -112,6 +112,8 @@ export interface ProcessorType {
   description: string
   category: ProcessorCategory
   isBodyWriter: boolean
+  /** Stands at the end of the branch, so new steps go in front of it. */
+  runsLast: boolean
   fields: ProcessorField[]
   /** What the step uses for settings a saved flow leaves out. */
   defaults?: JsonObject | null
@@ -163,6 +165,10 @@ export interface StepLog {
   body: string | null
   /** What a Snapshot step saved: vars, response and (optionally) store. */
   snapshot?: JsonObject | null
+  /** What Check response found that doesn't match the spec. */
+  problems?: string[] | null
+  /** It didn't run: an earlier step had answered, but a later step that always runs did. */
+  skipped?: boolean
 }
 
 /** A body kept in history. `data` is base64 and holds at most MaxCapturedBodyLength bytes; `size` is the full size. */
@@ -555,6 +561,8 @@ export interface OpenApiImportInput {
   pathPrefix: string
   /** Answer with the spec's examples where it has them, instead of fake data. */
   useExamples: boolean
+  /** End every branch with a Check response step that holds its part of the spec. */
+  checkAnswers: boolean
   onConflict: ImportConflict
   /** Group for the new flows, made if it doesn't exist. Empty for none. */
   group: string

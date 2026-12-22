@@ -66,6 +66,7 @@ public sealed record ProcessorFieldDto(
     string? Scriban = null);
 
 /// <param name="Defaults">What the step uses for settings a saved flow leaves out; a new step starts from the fields' defaults instead.</param>
+/// <param name="RunsLast">Stands at the end of the branch, so new steps go in front of it.</param>
 public sealed record ProcessorTypeDto(
     string Type,
     string Name,
@@ -73,7 +74,8 @@ public sealed record ProcessorTypeDto(
     string Category,
     bool IsBodyWriter,
     IReadOnlyList<ProcessorFieldDto> Fields,
-    JsonObject? Defaults = null);
+    JsonObject? Defaults = null,
+    bool RunsLast = false);
 
 public sealed record HistorySummaryDto(
     Guid Id,

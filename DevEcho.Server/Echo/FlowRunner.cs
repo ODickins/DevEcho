@@ -49,7 +49,10 @@ public sealed class BranchRun
     /// <summary>True when the step that just ran asked the debugger to pause (Breakpoint).</summary>
     public bool Paused { get; internal set; }
 
-    public bool Finished => Error is not null || Context.Stopped || Position >= Processors.Count;
+    /// <summary>A step answered and the rest is skipped, but a step that always runs (Check response) is still to come.</summary>
+    internal bool OneMore { get; set; }
+
+    public bool Finished => Error is not null || (Context.Stopped && !OneMore) || Position >= Processors.Count;
 
     /// <summary>The response to send: the one built so far, or an error response once something failed.</summary>
     public ResponseData Response => _errorResponse ?? Context.Response;
@@ -267,8 +270,10 @@ public sealed class FlowRunner(
         context.StepNote = null;
         context.PauseRequested = false;
         context.StepSnapshot = null;
+        context.StepProblems = null;
         run.Paused = false;
         run.Position++;
+        var alreadyStopped = context.Stopped;
 
         var stepWatch = Stopwatch.StartNew();
         var name = step.Type;
@@ -293,10 +298,15 @@ public sealed class FlowRunner(
                 step.Type, name, true, stepWatch.Elapsed.TotalMilliseconds, null,
                 output.StatusCode, output.Headers, output.ContentType,
                 Truncate(output.Body, maxCapturedBodyLength).Value,
-                context.StopReason ?? context.StepNote,
-                context.StepSnapshot));
+                alreadyStopped ? context.StepNote : context.StopReason ?? context.StepNote,
+                context.StepSnapshot,
+                context.StepProblems));
             run.Paused = context.PauseRequested;
-            activity?.SetTag(DevEchoTelemetry.StepNote, context.StopReason ?? context.StepNote);
+            activity?.SetTag(DevEchoTelemetry.StepNote, alreadyStopped ? context.StepNote : context.StopReason ?? context.StepNote);
+            if (context.Stopped)
+            {
+                SkipToLast(run);
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -317,8 +327,22 @@ public sealed class FlowRunner(
                 logger.LogWarning(ex, "Processor {Processor} failed in flow {Flow}", step.Type, context.Flow.Name);
             }
 
-            run.Steps.Add(new StepLog(step.Type, name, false, stepWatch.Elapsed.TotalMilliseconds, message, Note: context.StepNote));
+            run.Steps.Add(new StepLog(step.Type, name, false, stepWatch.Elapsed.TotalMilliseconds, message, Note: context.StepNote, Problems: context.StepProblems));
             run.Fail(ErrorResponse(context.Flow, name, message), $"{name}: {message}");
+        }
+    }
+
+    /// <summary>The branch has its answer: skips to the next step that looks at the finished one, if there is any.</summary>
+    private void SkipToLast(BranchRun run)
+    {
+        var next = Enumerable.Range(run.Position, run.Processors.Count - run.Position)
+            .FirstOrDefault(i => processors.TryGet(run.Processors[i].Type, out var p) && p.RunsLast, -1);
+        run.OneMore = next >= 0;
+        for (; run.Position < next; run.Position++)
+        {
+            var step = run.Processors[run.Position];
+            var name = !string.IsNullOrWhiteSpace(step.Name) ? step.Name : processors.TryGet(step.Type, out var p) ? p.Name : step.Type;
+            run.Steps.Add(new StepLog(step.Type, name, true, 0, null, Note: "Skipped: an earlier step answered", Skipped: true));
         }
     }
 
