@@ -19,6 +19,7 @@ We give developers an easy way to mock the upstream APIs their app depends on, s
 | Dashboard | How many requests came in, how fast we answered and how many failed. |
 | Flows | Build and change the mock responses. |
 | History | Every request we answered, with its full request, response and trace. |
+| Stores | What your flows remember between requests, to look through and change. |
 | Inbox | Every email we caught, with its HTML, text, headers, raw source and attachments, and every message your flows posted. |
 | Traffic | Every call your apps made through our debugging proxy. |
 | Identity | Pretend sign-in providers, such as Entra ID and Okta, with the people and apps you set up. |

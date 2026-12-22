@@ -11,7 +11,7 @@ namespace DevEcho.Server.State;
 /// Values that Stateful store processors and <c>store.set</c> keep between requests.
 /// Held in memory for fast template reads, and written through to SQLite in the background so they survive restarts.
 /// </summary>
-public sealed class StateStore(TimeProvider time)
+public sealed partial class StateStore(TimeProvider time)
 {
     private readonly ConcurrentDictionary<(string Scope, string Store, string Key), Entry> _entries = new();
     private readonly Channel<Change> _changes = Channel.CreateUnbounded<Change>(new UnboundedChannelOptions { SingleReader = true });
@@ -57,7 +57,7 @@ public sealed class StateStore(TimeProvider time)
             JsonObject data;
             try
             {
-                data = JsonNode.Parse(row.Data) as JsonObject ?? [];
+                data = JsonNode.Parse(row.Data, documentOptions: new System.Text.Json.JsonDocumentOptions { MaxDepth = MaxValueDepth }) as JsonObject ?? [];
             }
             catch (System.Text.Json.JsonException)
             {
@@ -172,7 +172,7 @@ public sealed class StateStore(TimeProvider time)
             ExpireStaleLock();
             if (DateTime.UtcNow > deadline)
             {
-                throw new Processing.ProcessorException("The store is locked by another request's transaction. Try again.");
+                throw new StoreLockedException();
             }
         }
 
@@ -189,15 +189,7 @@ public sealed class StateStore(TimeProvider time)
     /// <summary>Like <see cref="Update"/>, but waits for the lock without holding a thread.</summary>
     public async Task<JsonObject> UpdateAsync(string scope, string storeName, string key, Action<JsonObject> change, TimeSpan? ttl, bool clearExpiry, CancellationToken cancellationToken)
     {
-        var deadline = DateTime.UtcNow + LockWait;
-        while (!await _writeLock.WaitAsync(TimeSpan.FromMilliseconds(100), cancellationToken))
-        {
-            ExpireStaleLock();
-            if (DateTime.UtcNow > deadline)
-            {
-                throw new Processing.ProcessorException("The store is locked by another request's transaction. Try again.");
-            }
-        }
+        await WaitForWriteLockAsync(cancellationToken);
 
         try
         {
@@ -209,8 +201,8 @@ public sealed class StateStore(TimeProvider time)
         }
     }
 
-    /// <summary>Takes the store's write lock for a transaction.</summary>
-    internal async Task AcquireAsync(StoreTransaction transaction, CancellationToken cancellationToken)
+    /// <summary>Takes the write lock without holding a thread, or throws after <see cref="LockWait"/>. The caller releases it.</summary>
+    private async Task WaitForWriteLockAsync(CancellationToken cancellationToken)
     {
         var deadline = DateTime.UtcNow + LockWait;
         while (!await _writeLock.WaitAsync(TimeSpan.FromMilliseconds(100), cancellationToken))
@@ -218,9 +210,15 @@ public sealed class StateStore(TimeProvider time)
             ExpireStaleLock();
             if (DateTime.UtcNow > deadline)
             {
-                throw new Processing.ProcessorException("The store is locked by another request's transaction. Try again.");
+                throw new StoreLockedException();
             }
         }
+    }
+
+    /// <summary>Takes the store's write lock for a transaction.</summary>
+    internal async Task AcquireAsync(StoreTransaction transaction, CancellationToken cancellationToken)
+    {
+        await WaitForWriteLockAsync(cancellationToken);
 
         lock (_gate)
         {
@@ -355,7 +353,10 @@ public sealed class StateStore(TimeProvider time)
         }
     }
 
-    /// <summary>Clears a store (or every store when <paramref name="storeName"/> is null) in a scope, or in all scopes when scope is null.</summary>
+    /// <summary>
+    /// Clears a store (or every store when <paramref name="storeName"/> is null) in a scope, or in all scopes when scope is null.
+    /// Doesn't wait for an open transaction, so it always succeeds (deleting a flow uses it); <see cref="ClearAsync"/> does.
+    /// </summary>
     public int Clear(string? scope, string? storeName)
     {
         var removed = 0;
@@ -398,6 +399,9 @@ public sealed class StateStore(TimeProvider time)
         return await db.StoreEntries.Where(e => e.ExpiresAt != null && e.ExpiresAt <= now).ExecuteDeleteAsync(cancellationToken);
     }
 }
+
+/// <summary>Another request's transaction held the store for longer than <see cref="StateStore.LockWait"/>.</summary>
+public sealed class StoreLockedException() : Processing.ProcessorException("The store is locked by another request's transaction. Try again.");
 
 public sealed record StoreEntryView(string Scope, string StoreName, string Key, JsonObject Data, DateTime UpdatedAt, DateTime? ExpiresAt);
 

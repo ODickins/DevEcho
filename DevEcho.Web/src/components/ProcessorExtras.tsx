@@ -79,7 +79,7 @@ function StoreValues({ name }: { name: string }) {
 
   return (
     <Box>
-      <Flex gap="2" align="center">
+      <Flex gap="2" align="center" wrap="wrap">
         <Button variant="soft" color="gray" onClick={() => setOpen(!open)}>
           {open ? 'Hide current values' : 'Current values'}
         </Button>
@@ -88,6 +88,9 @@ function StoreValues({ name }: { name: string }) {
             <ReloadIcon /> Refresh
           </Button>
         )}
+        <Button variant="soft" color="gray" asChild>
+          <RouterLink to={`/stores?name=${encodeURIComponent(name.trim())}`} target="_blank"><ExternalLinkIcon /> Open in Stores</RouterLink>
+        </Button>
         <Dialog.Root>
           <Dialog.Trigger>
             <Button variant="soft" color="red"><TrashIcon /> Reset store</Button>
@@ -107,6 +110,7 @@ function StoreValues({ name }: { name: string }) {
         </Dialog.Root>
       </Flex>
       {reset.data && <Text as="p" size="1" color="gray" mt="1">Forgot {reset.data.deleted} key(s).</Text>}
+      {reset.error && <Text as="p" size="1" color="red" mt="1">{reset.error.message}</Text>}
       {open && (
         <Box mt="2">
           {entries.data && entries.data.length === 0 && (

@@ -438,7 +438,7 @@ function problemMessage(problem: { errorMessage?: string; title?: string } | nul
   return problem?.errorMessage ?? problem?.title ?? null
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await send(BASE + path, {
     ...init,
     headers: { 'Content-Type': 'application/json', ...init?.headers },
