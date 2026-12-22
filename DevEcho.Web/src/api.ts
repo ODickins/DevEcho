@@ -55,9 +55,24 @@ export interface Flow {
   branches: Branch[]
   /** A request that works against this flow. Values can be templates, such as {{ fake.email }}. */
   exampleRequest?: TestRequest | null
+  /** The name of its group; empty or null for none. Leave it out of a save to keep the current one. */
+  group?: string | null
+  /** Whether that group is on. A flow answers only while both are. */
+  groupEnabled?: boolean | null
 }
 
-export type FlowInput = Omit<Flow, 'id' | 'createdAt' | 'updatedAt'>
+export interface FlowGroup {
+  id: string
+  name: string
+  enabled: boolean
+  flows: number
+}
+
+/** The server's rule for group names: only the case of A to Z is ignored. */
+export const sameGroupName = (a: string, b: string) => foldCase(a) === foldCase(b)
+const foldCase = (name: string) => name.trim().replace(/[A-Z]/g, (c) => c.toLowerCase())
+
+export type FlowInput = Omit<Flow, 'id' | 'createdAt' | 'updatedAt' | 'groupEnabled'>
 
 export type FieldKind =
   | 'text' | 'template' | 'code' | 'longText' | 'number' | 'expression' | 'headers' | 'select' | 'groupedSelect' | 'switch' | 'password' | 'file' | 'rows'
@@ -549,6 +564,8 @@ export interface OpenApiImportInput {
   /** End every branch with a Check response step that holds its part of the spec. */
   checkAnswers: boolean
   onConflict: ImportConflict
+  /** Group for the new flows, made if it doesn't exist. Empty for none. */
+  group: string
 }
 
 /** What POST /flows/validate says about a draft: the same error keys a save would return, without saving. */
@@ -559,8 +576,8 @@ export interface FlowValidation {
 }
 
 export function flowToInput(flow: Flow): FlowInput {
-  const { name, description, method, pathTemplate, priority, enabled, branches, exampleRequest } = flow
-  return { name, description: description ?? '', method, pathTemplate, priority, enabled, branches, exampleRequest: exampleRequest ?? null }
+  const { name, description, method, pathTemplate, priority, enabled, branches, exampleRequest, group } = flow
+  return { name, description: description ?? '', method, pathTemplate, priority, enabled, branches, exampleRequest: exampleRequest ?? null, group: group ?? '' }
 }
 
 /** A file a Capture upload step kept. */
@@ -783,10 +800,20 @@ export const api = {
   duplicateFlow: (id: string) => request<Flow>(`/flows/${id}/duplicate`, { method: 'POST' }),
   deleteFlow: (id: string) => request<void>(`/flows/${id}`, { method: 'DELETE' }),
   deleteFlows: (ids: string[]) => request<{ deleted: number }>('/flows/delete', { method: 'POST', body: JSON.stringify({ ids }) }),
-  /** The seed-file format: a JSON array of flows. No ids exports every flow. */
-  exportFlows: async (ids: string[]): Promise<FlowExport> => {
+  flowGroups: () => request<FlowGroup[]>('/flow-groups'),
+  createFlowGroup: (name: string) => request<FlowGroup>('/flow-groups', { method: 'POST', body: JSON.stringify({ name }) }),
+  /** Changes only what is sent. */
+  updateFlowGroup: (id: string, change: { name?: string; enabled?: boolean }) =>
+    request<FlowGroup>(`/flow-groups/${id}`, { method: 'PATCH', body: JSON.stringify(change) }),
+  /** Its flows stay, in no group. */
+  deleteFlowGroup: (id: string) => request<void>(`/flow-groups/${id}`, { method: 'DELETE' }),
+  /** Into a group by name, made if it doesn't exist; an empty name takes them out of any. */
+  moveFlows: (ids: string[], group: string) =>
+    request<{ moved: number }>('/flows/group', { method: 'POST', body: JSON.stringify({ ids, group }) }),
+  /** The seed-file format: a JSON array of flows. */
+  exportFlows: async (which: { ids: string[] } | { groupId: string }): Promise<FlowExport> => {
     const response = await send(`${BASE}/flows/export`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(which),
     })
     if (!response.ok) throw new ApiError(response.status, `${response.status} ${response.statusText}`)
     const text = await response.text()

@@ -1,5 +1,5 @@
 import { Badge, Box, Button, Callout, Code, Dialog, Flex, IconButton, ScrollArea, Text } from '@radix-ui/themes'
-import { CheckCircledIcon, Cross2Icon, DownloadIcon, ExclamationTriangleIcon, TrashIcon } from '@radix-ui/react-icons'
+import { ArchiveIcon, CheckCircledIcon, Cross2Icon, DownloadIcon, ExclamationTriangleIcon, TrashIcon } from '@radix-ui/react-icons'
 import type { Flow } from '../api'
 import { methodColor } from '../format'
 
@@ -15,13 +15,14 @@ export function saveFile(text: string, fileName: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-/** The bar over the table while selecting: count, select all, export, delete, and always a way out. */
-export function SelectionBar({ count, matching, allMatchingSelected, onSelectAll, onClear, onExport, exporting, onDelete, onDone }: {
+/** The bar over the table while selecting: count, select all, move, export, delete, and always a way out. */
+export function SelectionBar({ count, matching, allMatchingSelected, onSelectAll, onClear, onMove, onExport, exporting, onDelete, onDone }: {
   count: number
   matching: number
   allMatchingSelected: boolean
   onSelectAll: () => void
   onClear: () => void
+  onMove: () => void
   onExport: () => void
   exporting: boolean
   onDelete: () => void
@@ -38,6 +39,9 @@ export function SelectionBar({ count, matching, allMatchingSelected, onSelectAll
           {count > 0 && <Button variant="ghost" size="2" color="gray" onClick={onClear}>Deselect all</Button>}
         </Flex>
         <Flex gap="2" align="center" wrap="wrap">
+          <Button variant="soft" disabled={count === 0} onClick={onMove}>
+            <ArchiveIcon /> Move to group
+          </Button>
           <Button variant="soft" disabled={count === 0} loading={exporting} onClick={onExport}>
             <DownloadIcon /> Export selected
           </Button>

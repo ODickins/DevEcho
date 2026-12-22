@@ -37,8 +37,10 @@ Useful admin endpoints (all under the admin path):
 | `POST /admin/api/flows/validate` | Checks one flow (body = one flow object). Always `200` with `{ valid, errorMessage, errors }`. |
 | `POST /admin/api/flows/test` | Sends a request you describe through the server like a real one, with the flow you pass in place of its saved version (`flowId`). Side effects happen, and it is recorded in history (`historyId`). `otherFlow` is true when a different flow answered. |
 | `POST /admin/api/flows/import?onConflict=replace` | Loads a JSON array of flows into a running server (`skip` by default). |
-| `POST /admin/api/openapi/import` | Makes flows with fake answers from an OpenAPI spec: `{ "text": "<spec>", "endpoints": ["GET /pets/{petId}"], "pathPrefix": "/api", "onConflict": "skip" }`. Leave out `endpoints` for all of them. A quick start when the upstream has a spec. |
-| `POST /admin/api/flows/export` | Exports flows in the seed format. |
+| `POST /admin/api/openapi/import` | Makes flows with fake answers from an OpenAPI spec: `{ "text": "<spec>", "endpoints": ["GET /pets/{petId}"], "pathPrefix": "/api", "group": "Pets", "onConflict": "skip" }`. Leave out `endpoints` for all of them. A quick start when the upstream has a spec. |
+| `POST /admin/api/flows/export` | Exports flows in the seed format: all of them, or `{ "ids": [...] }`, or `{ "groupId": "..." }`. |
+| `GET /admin/api/flow-groups` | Groups, with their `id`, `enabled` and number of `flows`. `POST` makes one (`{ "name": "Payments" }`), `PATCH .../{id}` with `{ "enabled": false }` or `{ "name": "..." }` changes one, and `DELETE .../{id}` removes it but keeps its flows. |
+| `POST /admin/api/flows/group` | Moves flows into a group: `{ "ids": [...], "group": "Payments" }`. An empty `group` takes them out. |
 | `GET /admin/health/startup` | Reports `Degraded` with the rejected flows when the seed file had problems. |
 | `GET /admin/api/expectations/{name}/verify?times=N` | Call-count assertions (`200` or `417`). |
 | `GET /admin/api/mail?search=...&field=recipient` | Mail the SMTP inbox caught. |
@@ -127,12 +129,14 @@ A seed file is a **JSON array of flow objects**, the same shape Export writes an
 
 | Property | Type | Notes |
 | --- | --- | --- |
-| `name` | string | Required, up to 200 characters. Prefix it with the upstream's name (`"Payments: create payment"`) so flows group in the UI. |
+| `name` | string | Required, up to 200 characters. Say what the call does (`"Create payment"`); use `group` for the upstream's name. |
 | `description` | string | Optional. |
 | `method` | string | See the list above. |
 | `pathTemplate` | string | Required. Must not start with the admin path. `/` is reserved too while `DevEcho__RedirectRootToAdmin` is on (the default). |
 | `priority` | int | Higher wins when two flows match. Use `0` unless you need ordering. |
 | `enabled` | bool | |
+| `group` | string | Optional, up to 100 characters. The heading the flow is listed under, such as the upstream's name (`"Payments"`). Made if it doesn't exist; names ignore case. `""` is no group; left out of a `PUT` or a replacing import, the flow stays where it is. |
+| `groupEnabled` | bool | Optional. `false` makes a new group switched off, so none of its flows answer. An existing group keeps its state, except when an import or seed replaces flows. |
 | `branches` | array | Ordered. The Catch-all goes last. |
 
 Seeding and import identify a flow by **method + path**, not by name.
@@ -424,6 +428,20 @@ DevEcho records everything, so integration tests can check the calls the service
 - **Call counts:** add an `expectations` step (`name`, optional `value` template) to the branch, then `DELETE /admin/api/expectations/{name}` before the test and `GET /admin/api/expectations/{name}/verify?times=1&value=order-42` after it. `200` means it matched, `417` means it didn't; both bodies carry `{ ok, count, expected, message, calls }`. Also `?atLeast=1`, `?atMost=2`.
 - **Mail:** `GET /admin/api/mail?search=buyer@example.test&field=recipient` (`field` is `all`, `recipient`, `sender`, `subject` or `body`) lists what arrived; `GET /admin/api/mail/{id}` has the full message.
 - **History:** `GET /admin/api/history` lists requests with the flow and branch that answered.
+
+- **Reset:** `DELETE` on `/admin/api/expectations`, `/admin/api/stores`, `/admin/api/mail`, `/admin/api/messages`, `/admin/api/uploads` and `/admin/api/history` empties each one. `POST /admin/api/steps/reset` starts sequences, rate limits, idempotency keys, async jobs, "every Nth" faults and cold starts again.
+
+In .NET tests, use the `DevEcho.Testing` package ([readme](../DevEcho.Testing/README.md)) instead of calling these by hand:
+
+```csharp
+using var devEcho = new DevEchoClient("http://localhost:5080");
+await devEcho.ResetAsync();
+// ... run the service under test ...
+await devEcho.VerifyCalledAsync("payment-created", times: 1, value: "order-42");
+var receipt = await devEcho.WaitForEmailAsync(recipient: "buyer@example.test", subject: "Receipt");
+```
+
+With plain HTTP:
 
 ```csharp
 // After the service under test has run:

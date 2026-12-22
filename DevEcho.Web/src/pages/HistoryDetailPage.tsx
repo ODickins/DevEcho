@@ -52,7 +52,7 @@ export function HistoryDetailPage() {
   const replay = data && flow.data ? (
     <TestDialog
       key={data.id}
-      flow={flowToInput(flow.data)}
+      flow={{ ...flowToInput(flow.data), group: undefined }}
       initial={data}
       trigger={<Button variant="soft"><ReloadIcon /> Replay</Button>}
     />

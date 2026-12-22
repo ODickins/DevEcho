@@ -9,6 +9,7 @@ AI agents asked to mock an upstream API or mail server with DevEcho should read 
 - [AI guide](docs/AI-GUIDE.md): write flows as seed JSON, validate them, wire DevEcho into Aspire, example prompts
 - [Worked example](docs/examples/aspire-payments-mock): payments and email API mocks, AppHost, consuming API, validation script
 - [Seed flows and use with Aspire](docs/guides/02-seed-and-aspire.md)
+- [DevEcho.Testing](DevEcho.Testing/README.md): check calls, emails, stores and history from .NET tests
 - [Templates (Scriban)](docs/guides/06-scriban.md)
 - [How processors work](docs/guides/07-processors-overview.md)
 - [How we check a flow](docs/guides/15-validation.md)

@@ -68,11 +68,13 @@ public sealed class IdempotencyCache(TimeProvider time)
 
     public void Forget(string key, IdempotentEntry entry) => _entries.TryRemove(new KeyValuePair<string, IdempotentEntry>(key, entry));
 
+    public void Clear() => _entries.Clear();
+
     public bool Contains(string key) => _entries.TryGetValue(key, out var e) && e.ExpiresAt > time.GetUtcNow();
 }
 
 /// <summary>Replays the first response for a repeated Idempotency-Key, or rejects the repeat with 409.</summary>
-public sealed class IdempotencyKeyProcessor(IdempotencyCache cache, TimeProvider time) : Processor<IdempotencyKeySettings>
+public sealed class IdempotencyKeyProcessor(IdempotencyCache cache, TimeProvider time) : Processor<IdempotencyKeySettings>, IResettableStep
 {
     public const string TypeName = "idempotency-key";
 
@@ -89,6 +91,9 @@ public sealed class IdempotencyKeyProcessor(IdempotencyCache cache, TimeProvider
         Field.Switch("checkBody", "Check the body matches", true, "On: the same key with a different body gets 422, like Stripe."),
         Field.Number("rememberMinutes", "Remember keys for (minutes)", 1440, 1, 10080),
     ];
+
+    /// <summary>Forgets every key, so the next request with one counts as the first.</summary>
+    public void Reset() => cache.Clear();
 
     protected override Task ExecuteAsync(ProcessorContext context, IdempotencyKeySettings settings, CancellationToken cancellationToken)
     {

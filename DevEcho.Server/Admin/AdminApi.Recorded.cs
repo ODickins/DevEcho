@@ -1,5 +1,6 @@
 using DevEcho.Server.Data;
 using DevEcho.Server.Expectations;
+using DevEcho.Server.Processing;
 using Microsoft.EntityFrameworkCore;
 
 namespace DevEcho.Server.Admin;
@@ -100,6 +101,15 @@ public static partial class AdminApi
 
         expectations.MapDelete("/{name}", (string name, ExpectationLog log) => Results.Ok(new { reset = log.Reset(name) }));
         expectations.MapDelete("/", (ExpectationLog log) => Results.Ok(new { reset = log.ResetAll() }));
+
+        // For tests: what steps remember in memory between requests (sequence positions, rate limits, idempotency keys,
+        // jobs, "every Nth" counts, cold starts) starts again. Stores, history and the inbox have their own DELETEs.
+        api.MapPost("/steps/reset", (ProcessorRegistry registry) =>
+        {
+            var steps = registry.All.OfType<IResettableStep>().ToList();
+            steps.ForEach(step => step.Reset());
+            return Results.Ok(new { reset = steps.Cast<IProcessor>().Select(p => p.Type).Order(StringComparer.Ordinal) });
+        });
     }
 
     private static RecordedCallDto ToDto(RecordedCall c) => new(c.At, c.Method, c.Path, c.Query, c.RequestId, c.FlowId, c.FlowName, c.Value);

@@ -85,8 +85,7 @@ public static partial class AdminApi
             var now = time.GetUtcNow().UtcDateTime;
             var flow = new Flow { Id = Guid.CreateVersion7(), CreatedAt = now };
             Apply(flow, protectedInput, now);
-            db.Flows.Add(flow);
-            await db.SaveChangesAsync(ct);
+            await AddFlowAsync(flow, protectedInput, db, now, ct);
             cache.Invalidate();
             return Results.Created($"{paths.AdminPath}/api/flows/{flow.Id}", ToDto(flow));
         });

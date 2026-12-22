@@ -12,7 +12,7 @@ import { StepIcon } from './StepOutcome'
 import { CodeEditor } from './code/CodeEditor'
 import { StepSettings } from './StepSettings'
 import { statusColor } from '../format'
-import { blankDraft, RequestEditor, toRequest, useExample, HistoryLink, RoutingNote, type Draft } from './TestDialog'
+import { blankDraft, RequestEditor, toRequest, useExample, HistoryLink, RoutingNote, useSwitchedOff, type Draft } from './TestDialog'
 
 type StateTab = 'vars' | 'response' | 'request' | 'steps' | 'store'
 const TABS: StateTab[] = ['vars', 'response', 'request', 'steps', 'store']
@@ -37,6 +37,7 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
   const [editing, setEditing] = useState<string | null>(null)
   const sessionId = useRef<string | null>(null)
   const example = useExample(flow, setDraft)
+  const off = useSwitchedOff(flow, flowId)
 
   const end = () => {
     if (sessionId.current) api.debugEnd(sessionId.current).catch(() => {})
@@ -273,8 +274,8 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
                   </Flex>
                 </ScrollArea>
               </Box>
-              {session.sessionId && (session.otherFlow || !flow.enabled) && (
-                <RoutingNote otherFlow={session.otherFlow} flowName={session.flowName} enabled={flow.enabled} />
+              {session.sessionId && (session.otherFlow || off) && (
+                <RoutingNote otherFlow={session.otherFlow} flowName={session.flowName} off={off} />
               )}
               <Summary session={session} />
             </Flex>

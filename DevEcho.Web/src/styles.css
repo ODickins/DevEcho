@@ -553,6 +553,26 @@ html, body, #root {
 }
 .step-title-input::placeholder { color: var(--gray-9); }
 
+/* Flows list: a group's heading above its flows. */
+.group-row td {
+  background: var(--gray-a2);
+}
+.group-toggle {
+  all: unset;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 24px;
+  cursor: pointer;
+}
+.group-toggle svg { flex-shrink: 0; }
+.group-toggle:focus-visible {
+  outline: 2px solid var(--focus-8);
+  outline-offset: 2px;
+  border-radius: var(--radius-2);
+}
+
 /* Flows select mode: the action bar stays in view while scrolling a long page. */
 .selection-bar {
   position: sticky;

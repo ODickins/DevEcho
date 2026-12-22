@@ -6,6 +6,7 @@ namespace DevEcho.Server.Data;
 public sealed class DevEchoDbContext(DbContextOptions<DevEchoDbContext> options) : DbContext(options)
 {
     public DbSet<Flow> Flows => Set<Flow>();
+    public DbSet<FlowGroup> FlowGroups => Set<FlowGroup>();
     public DbSet<FlowBranch> FlowBranches => Set<FlowBranch>();
     public DbSet<FlowProcessor> FlowProcessors => Set<FlowProcessor>();
     public DbSet<HistoryEntry> History => Set<HistoryEntry>();
@@ -33,6 +34,18 @@ public sealed class DevEchoDbContext(DbContextOptions<DevEchoDbContext> options)
                 .WithOne()
                 .HasForeignKey(b => b.FlowId)
                 .OnDelete(DeleteBehavior.Cascade);
+            // Deleting a group keeps its flows.
+            e.HasOne(x => x.Group)
+                .WithMany()
+                .HasForeignKey(x => x.GroupId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<FlowGroup>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(FlowGroup.MaxNameLength).IsRequired().UseCollation("NOCASE");
+            e.HasIndex(x => x.Name).IsUnique();
         });
 
         modelBuilder.Entity<FlowBranch>(e =>

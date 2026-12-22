@@ -19,7 +19,7 @@ public sealed class SequenceSettings
 }
 
 /// <summary>Answers with the next response from a list on each call, or a random one.</summary>
-public sealed class SequenceProcessor(ScribanRenderer renderer) : Processor<SequenceSettings>
+public sealed class SequenceProcessor(ScribanRenderer renderer) : Processor<SequenceSettings>, IResettableStep
 {
     public const string TypeName = "sequence";
     private readonly ConcurrentDictionary<string, (long Call, long LastUsedTicks)> _positions = new();
@@ -52,6 +52,9 @@ public sealed class SequenceProcessor(ScribanRenderer renderer) : Processor<Sequ
                 Field.ScribanBlock("body", "Body (Scriban)", ""),
             ]) with { Required = true },
     ];
+
+    /// <summary>Every sequence starts again from its first response.</summary>
+    public void Reset() => _positions.Clear();
 
     protected override Task ExecuteAsync(ProcessorContext context, SequenceSettings settings, CancellationToken cancellationToken)
     {

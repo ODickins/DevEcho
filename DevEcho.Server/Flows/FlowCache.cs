@@ -11,7 +11,7 @@ public sealed record CompiledFlow(Flow Flow, TemplateMatcher Matcher, int Parame
 public sealed record FlowMatch(CompiledFlow Flow, IReadOnlyDictionary<string, string?> RouteValues);
 
 /// <summary>
-/// Keeps the enabled flows in memory, compiled into route matchers. The admin API calls
+/// Keeps the enabled flows (in groups that are on) in memory, compiled into route matchers. The admin API calls
 /// <see cref="Invalidate"/> after every change so the next request reloads them.
 /// </summary>
 public sealed class FlowCache(IDbContextFactory<DevEchoDbContext> dbFactory, ILogger<FlowCache>? logger = null)
@@ -47,7 +47,7 @@ public sealed class FlowCache(IDbContextFactory<DevEchoDbContext> dbFactory, ILo
             await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
             var flows = await db.Flows
                 .AsNoTracking()
-                .Where(f => f.Enabled)
+                .Where(f => f.Enabled && (f.Group == null || f.Group.Enabled))
                 .Include(f => f.Branches.OrderBy(b => b.Order))
                 .ThenInclude(b => b.Processors.OrderBy(p => p.Order))
                 .AsSplitQuery()
@@ -76,13 +76,13 @@ public sealed class FlowCache(IDbContextFactory<DevEchoDbContext> dbFactory, ILo
     ];
 
     /// <summary>
-    /// The flows as they would be with <paramref name="draft"/> saved. A draft that is switched off goes first instead:
+    /// The flows as they would be with <paramref name="draft"/> saved. A draft that is switched off, or whose group is, goes first instead:
     /// real requests never reach it, and testing it before switching it on is the point.
     /// </summary>
     private static List<CompiledFlow> WithDraft(IReadOnlyList<CompiledFlow> flows, CompiledFlow draft)
     {
         var others = flows.Where(f => f.Flow.Id != draft.Flow.Id);
-        return draft.Flow.Enabled ? BestFirst(others.Append(draft)) : [draft, .. others];
+        return draft.Flow is { Enabled: true, Group: null or { Enabled: true } } ? BestFirst(others.Append(draft)) : [draft, .. others];
     }
 
     /// <summary>All enabled flows whose method and path match, best first.</summary>

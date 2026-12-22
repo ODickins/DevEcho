@@ -51,6 +51,7 @@ public static partial class AdminApi
 
         MapTemplateHelper(api);
         MapFlows(api.MapGroup("/flows"), paths);
+        MapGroups(api.MapGroup("/flow-groups"), api.MapGroup("/flows"), paths);
         MapTransfer(api.MapGroup("/flows"), paths);
         MapTemplates(api.MapGroup("/flow-templates"), paths);
         MapOpenApi(api.MapGroup("/openapi"), paths);
@@ -65,6 +66,7 @@ public static partial class AdminApi
         flows.MapGet("/", async (DevEchoDbContext db, CancellationToken ct) =>
         {
             var all = await db.Flows.AsNoTracking()
+                .Include(f => f.Group)
                 .Include(f => f.Branches.OrderBy(b => b.Order))
                 .ThenInclude(b => b.Processors.OrderBy(p => p.Order))
                 .AsSplitQuery()
@@ -90,8 +92,7 @@ public static partial class AdminApi
             var now = time.GetUtcNow().UtcDateTime;
             var flow = new Flow { Id = Guid.CreateVersion7(), CreatedAt = now };
             Apply(flow, input, now);
-            db.Flows.Add(flow);
-            await db.SaveChangesAsync(ct);
+            await AddFlowAsync(flow, input, db, now, ct);
             cache.Invalidate();
             return Results.Created($"{adminPath}/api/flows/{flow.Id}", ToDto(flow));
         });
@@ -108,7 +109,7 @@ public static partial class AdminApi
             // Branches and processors are replaced wholesale on every save, so only the flow row is loaded.
             // One transaction: a failed save must not leave the flow with its old branches deleted.
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            var flow = await db.Flows.FirstOrDefaultAsync(f => f.Id == id, ct);
+            var flow = await db.Flows.Include(f => f.Group).FirstOrDefaultAsync(f => f.Id == id, ct);
             if (flow is null)
             {
                 return Results.NotFound();
@@ -116,7 +117,9 @@ public static partial class AdminApi
 
             // The database cascades the delete to each branch's processors (EF turns SQLite foreign keys on).
             await db.FlowBranches.Where(b => b.FlowId == id).ExecuteDeleteAsync(ct);
-            Apply(flow, input, time.GetUtcNow().UtcDateTime);
+            var now = time.GetUtcNow().UtcDateTime;
+            Apply(flow, input, now);
+            await SetGroupAsync(flow, input, db, now, ct);
             db.FlowBranches.AddRange(flow.Branches);
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
@@ -155,7 +158,7 @@ public static partial class AdminApi
 
         // Sends a request built in the UI through the same path as a real one, with the flow in the editor (saved or not)
         // in place of its saved version. It is recorded in history like any other request.
-        flows.MapPost("/test", async (FlowTestInput input, HttpContext http, FlowValidator validator, EchoHandler echo,
+        flows.MapPost("/test", async (FlowTestInput input, HttpContext http, DevEchoDbContext db, FlowValidator validator, EchoHandler echo,
             TimeProvider time, CancellationToken ct) =>
         {
             if (input.Flow is null || input.Request is null)
@@ -169,6 +172,7 @@ public static partial class AdminApi
             }
 
             var (compiled, request, methodMatched, pathMatched) = PrepareTest(input.Flow, input.Request, input.FlowId, time);
+            await SetTestGroupAsync(compiled.Flow, input.Flow, db, ct);
             var simulated = Simulate(request, input.Request, http, ct);
             if (await echo.RunAsync(simulated, compiled, RunMode.Test) is not { Response: { } response, Entry: { } entry } exchange)
             {
@@ -192,6 +196,8 @@ public static partial class AdminApi
 
         flows.MapPost("/{id:guid}/duplicate", async (Guid id, DevEchoDbContext db, FlowCache cache, TimeProvider time, CancellationToken ct) =>
         {
+            // One transaction, so its group can't be deleted between reading the flow and saving the copy.
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
             var source = await LoadAsync(db, id, ct);
             if (source is null)
             {
@@ -209,6 +215,7 @@ public static partial class AdminApi
                 Priority = source.Priority,
                 ExampleRequest = source.ExampleRequest,
                 Enabled = false,
+                GroupId = source.GroupId,
                 CreatedAt = now,
                 UpdatedAt = now,
                 Branches = source.Branches.Select(b => new FlowBranch
@@ -228,7 +235,9 @@ public static partial class AdminApi
             };
             db.Flows.Add(copy);
             await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
             cache.Invalidate();
+            copy.Group = source.Group;
             return Results.Created($"{adminPath}/api/flows/{copy.Id}", ToDto(copy));
         });
 
@@ -489,6 +498,7 @@ public static partial class AdminApi
 
     private static Task<Flow?> LoadAsync(DevEchoDbContext db, Guid id, CancellationToken ct) =>
         db.Flows.AsNoTracking()
+            .Include(f => f.Group)
             .Include(f => f.Branches.OrderBy(b => b.Order))
             .ThenInclude(b => b.Processors.OrderBy(p => p.Order))
             .AsSplitQuery()
@@ -583,6 +593,11 @@ public static partial class AdminApi
         else if (input.Name.Trim().Length > 200)
         {
             errors.Add("name", "Name must be 200 characters or fewer.");
+        }
+
+        if (GroupNameProblem(input.Group) is { } groupProblem)
+        {
+            errors.Add("group", groupProblem);
         }
 
         ExampleRequests.Check(input.ExampleRequest, errors);
@@ -680,7 +695,9 @@ public static partial class AdminApi
             b.Processors.OrderBy(p => p.Order).Select(p => new ProcessorStepDto(p.Type, p.Enabled, ParseOrNull(p.Settings) as JsonObject, p.Name)).ToList(),
             b.IsDraft))
         .ToList(),
-        ExampleRequests.Deserialize(f.ExampleRequest));
+        ExampleRequests.Deserialize(f.ExampleRequest),
+        f.Group?.Name,
+        f.Group?.Enabled);
 
     private static JsonNode? ParseOrNull(string? json)
     {
