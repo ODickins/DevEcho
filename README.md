@@ -267,6 +267,8 @@ Set in `appsettings.json` under `DevEcho`, or as environment variables such as `
 | `HistoryRetention` | `7.00:00:00` | How long history is kept. `00:00:00` keeps it forever. |
 | `HistoryCleanupInterval` | `01:00:00` | How often the cleanup worker runs |
 | `MaxCapturedBodyLength` | `1048576` | Bytes of each request and response body kept in history (raw bytes, so files and binary bodies can be downloaded later). Longer bodies are truncated |
+| `MaxFlowVersions` | `50` | How many earlier versions of each flow are kept, to compare with and go back to. `0` keeps none, and removes the ones there are when DevEcho starts. |
+| `MaxFlowVersionBytes` | `20971520` | Most bytes the earlier versions of one flow take up together. The oldest go first; the latest one always stays. `0` means no limit. |
 | `DiagnosticHeaders` | `true` | Adds `X-DevEcho-Flow`, `X-DevEcho-Branch` and `X-DevEcho-Error` to responses |
 | `CorsOrigins` | none | Origins allowed to call the admin API directly from a browser, or `*` |
 | `SeedFile` | none | JSON file of flows (the format Export makes) added at every start. See the "Seed flows and use with Aspire" guide (docs/guides/02-seed-and-aspire.md). |

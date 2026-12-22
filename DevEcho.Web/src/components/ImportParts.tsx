@@ -29,7 +29,8 @@ export function ConflictPicker({ value: conflict, onChange }: { value: ImportCon
 
 /** What an import did: added, replaced, left alone and refused. */
 export function ImportSummary({ result }: { result: FlowImportResult }) {
-  const lines: [string, string[]][] = [['Added', result.created], ['Replaced', result.replaced], ['Already there, left alone', result.skipped]]
+  const lines: [string, string[]][] = [['Added', result.created], ['Replaced', result.replaced], ['Already there, left alone', result.skipped],
+    ['Not used, a later one in the file has the same method and path', result.repeated ?? []]]
   return (
     <Box mt="4">
       <ScrollArea type="auto" scrollbars="vertical" style={{ maxHeight: 260 }}>

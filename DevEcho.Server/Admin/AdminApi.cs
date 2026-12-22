@@ -52,6 +52,7 @@ public static partial class AdminApi
         MapTemplateHelper(api);
         MapFlows(api.MapGroup("/flows"), paths);
         MapGroups(api.MapGroup("/flow-groups"), api.MapGroup("/flows"), paths);
+        MapVersions(api.MapGroup("/flows/{id:guid}/versions"), paths);
         MapTransfer(api.MapGroup("/flows"), paths);
         MapTemplates(api.MapGroup("/flow-templates"), paths);
         MapOpenApi(api.MapGroup("/openapi"), paths);
@@ -97,7 +98,7 @@ public static partial class AdminApi
             return Results.Created($"{adminPath}/api/flows/{flow.Id}", ToDto(flow));
         });
 
-        flows.MapPut("/{id:guid}", async (Guid id, FlowInput input, DevEchoDbContext db, ProcessorRegistry registry, FlowValidator validator, FlowCache cache, TimeProvider time, SecretProtector secrets, CancellationToken ct) =>
+        flows.MapPut("/{id:guid}", async (Guid id, FlowInput input, DevEchoDbContext db, ProcessorRegistry registry, FlowValidator validator, FlowCache cache, TimeProvider time, SecretProtector secrets, FlowVersions versions, CancellationToken ct) =>
         {
             if (Validate(input, validator, paths) is { } problem)
             {
@@ -106,25 +107,9 @@ public static partial class AdminApi
 
             input = ProtectSecrets(input, registry, secrets);
 
-            // Branches and processors are replaced wholesale on every save, so only the flow row is loaded.
-            // One transaction: a failed save must not leave the flow with its old branches deleted.
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            var flow = await db.Flows.Include(f => f.Group).FirstOrDefaultAsync(f => f.Id == id, ct);
-            if (flow is null)
-            {
-                return Results.NotFound();
-            }
-
-            // The database cascades the delete to each branch's processors (EF turns SQLite foreign keys on).
-            await db.FlowBranches.Where(b => b.FlowId == id).ExecuteDeleteAsync(ct);
-            var now = time.GetUtcNow().UtcDateTime;
-            Apply(flow, input, now);
-            await SetGroupAsync(flow, input, db, now, ct);
-            db.FlowBranches.AddRange(flow.Branches);
-            await db.SaveChangesAsync(ct);
-            await transaction.CommitAsync(ct);
+            var flow = await ReplaceFlowAsync(id, input, FlowVersion.ByEdit, db, versions, time.GetUtcNow().UtcDateTime, ct);
             cache.Invalidate();
-            return Results.Ok(ToDto(flow));
+            return flow is null ? Results.NotFound() : Results.Ok(ToDto(flow));
         });
 
         // Checks a flow without saving it: the editor calls this when a field loses focus and before saving.
@@ -243,7 +228,7 @@ public static partial class AdminApi
 
         flows.MapDelete("/{id:guid}", async (Guid id, DevEchoDbContext db, FlowCache cache, StateStore store, CancellationToken ct) =>
         {
-            // Branches and processors go with it (database cascade). History keeps its rows: they carry the flow's name.
+            // Branches, processors and earlier versions go with it (database cascade). History keeps its rows: they carry the flow's name.
             var deleted = await db.Flows.Where(f => f.Id == id).ExecuteDeleteAsync(ct);
             cache.Invalidate();
             // Stores scoped to this flow would otherwise stay in memory and in StoreEntries with nothing able to reach them.

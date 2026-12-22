@@ -65,7 +65,7 @@ public static partial class AdminApi
 
         // onConflict: what to do when a flow with the same method and path exists. skip | replace | keep (add a second one).
         flows.MapPost("/import", async (List<FlowInput>? input, string? onConflict, DevEchoDbContext db, ProcessorRegistry registry, FlowValidator validator,
-            SecretProtector secrets, FileStore files, FlowCache cache, TimeProvider time, CancellationToken ct) =>
+            SecretProtector secrets, FileStore files, FlowVersions versions, FlowCache cache, TimeProvider time, CancellationToken ct) =>
         {
             if (input is null || input.Count == 0)
             {
@@ -74,7 +74,7 @@ public static partial class AdminApi
 
             try
             {
-                return Results.Ok(await ImportAsync(input, onConflict ?? "skip", db, registry, validator, secrets, files, paths, time.GetUtcNow().UtcDateTime, ct));
+                return Results.Ok(await ImportAsync(input, onConflict ?? "skip", db, registry, validator, secrets, files, versions, paths, time.GetUtcNow().UtcDateTime, ct));
             }
             finally
             {
@@ -131,7 +131,8 @@ public static partial class AdminApi
                         {
                             foreach (var (owner, key, name) in SecretFields.Find(processor, settings).ToList())
                             {
-                                if (owner[key] is JsonValue v && v.TryGetValue<string>(out var secret) && SecretProtector.IsProtected(secret))
+                                // Also one that was never encrypted, from before its field was a password.
+                                if (SecretText(owner[key]) is { Length: > 0 } secret && !SecretProtector.IsEnvironmentReference(secret))
                                 {
                                     owner[key] = $"{{{{ env.{EnvName(flow.Name, name, usedNames)} }}}}";
                                 }
@@ -162,9 +163,10 @@ public static partial class AdminApi
 
     /// <summary>Adds flows from the export format. Every flow is checked like a save; bad ones are reported and skipped.</summary>
     /// <param name="keepGroups">Leave flows that are replaced in the group they're in, whatever the input says.</param>
+    /// <param name="replacedBy">What the versions of replaced flows say happened to them.</param>
     private static async Task<FlowImportResult> ImportAsync(IReadOnlyList<FlowInput> input, string onConflict, DevEchoDbContext db,
-        ProcessorRegistry registry, FlowValidator validator, SecretProtector secrets, FileStore files, ReservedPaths paths, DateTime now, CancellationToken ct,
-        bool keepGroups = false)
+        ProcessorRegistry registry, FlowValidator validator, SecretProtector secrets, FileStore files, FlowVersions versions, ReservedPaths paths, DateTime now, CancellationToken ct,
+        bool keepGroups = false, string replacedBy = FlowVersion.ByImport)
     {
         var conflict = onConflict.Trim().ToLowerInvariant() switch
         {
@@ -180,7 +182,24 @@ public static partial class AdminApi
         var created = new List<string>();
         var replaced = new List<string>();
         var skipped = new List<string>();
+        var repeated = new List<string>();
         var problems = new List<FlowImportProblem>();
+
+        // Two flows in the file with one route would replace each other, each time leaving a version nobody asked for.
+        // So only the last good one is used.
+        var checks = new Dictionary<int, ImportCheck>();
+        var lastOnRoute = new Dictionary<string, int>();
+        for (var i = 0; conflict == "replace" && i < input.Count; i++)
+        {
+            if (input[i] is { } flowInput)
+            {
+                checks[i] = CheckImport(flowInput, validator, paths);
+                if (checks[i].Errors is null)
+                {
+                    lastOnRoute[ImportKey(flowInput)!] = i;
+                }
+            }
+        }
 
         for (var i = 0; i < input.Count; i++)
         {
@@ -192,39 +211,23 @@ public static partial class AdminApi
             }
 
             // Skip before touching files, so a restart in "add" mode stores nothing new.
-            var earlyKey = string.IsNullOrWhiteSpace(flowInput.PathTemplate)
-                ? null
-                : RouteKey(NormalizeMethod(flowInput.Method), "/" + flowInput.PathTemplate.Trim().TrimStart('/'));
+            var earlyKey = ImportKey(flowInput);
             if (conflict == "skip" && earlyKey is not null && byRoute.ContainsKey(earlyKey))
             {
                 skipped.Add($"{flowInput.Name?.Trim()} ({NormalizeMethod(flowInput.Method)} /{flowInput.PathTemplate!.Trim().TrimStart('/')})");
                 continue;
             }
 
-            // Bundled files (from Export) are read first and stand in as a placeholder id while the flow is checked;
-            // they're only stored once the flow is accepted, so a rejected flow leaves no file behind.
-            var pending = new List<(JsonObject Settings, string FileName, string ContentType, byte[] Data)>();
-            foreach (var step in (flowInput.Branches ?? []).SelectMany(b => b.Processors ?? []))
-            {
-                if (step.Settings?["file"] is JsonObject bundled && step.Settings is { } settings)
-                {
-                    settings.Remove("file");
-                    try
-                    {
-                        var data = Convert.FromBase64String(AsString(bundled["base64"]) ?? string.Empty);
-                        settings["fileId"] = Guid.CreateVersion7().ToString();
-                        pending.Add((settings, AsString(bundled["fileName"]) ?? "file", AsString(bundled["contentType"]) ?? "application/octet-stream", data));
-                    }
-                    catch (FormatException)
-                    {
-                        // Not base64: the step is left without a file, and validation says so.
-                    }
-                }
-            }
-
-            if (FlowErrors(flowInput, validator, paths) is { } errors)
+            var (pending, errors) = checks.GetValueOrDefault(i) ?? CheckImport(flowInput, validator, paths);
+            if (errors is not null)
             {
                 problems.Add(new FlowImportProblem(i, flowInput.Name, errors.ToDictionary(), errors.Summary()));
+                continue;
+            }
+
+            if (lastOnRoute.TryGetValue(earlyKey!, out var last) && last != i)
+            {
+                repeated.Add($"{flowInput.Name!.Trim()} ({NormalizeMethod(flowInput.Method)} /{flowInput.PathTemplate!.Trim().TrimStart('/')})");
                 continue;
             }
 
@@ -247,21 +250,15 @@ public static partial class AdminApi
                     continue;
                 }
 
-                await using var transaction = await db.Database.BeginTransactionAsync(ct);
-                var flow = await db.Flows.FirstAsync(f => f.Id == existingId, ct);
-                await db.FlowBranches.Where(b => b.FlowId == existingId).ExecuteDeleteAsync(ct);
-                Apply(flow, protectedInput, now);
-                if (!keepGroups)
+                var saved = await ReplaceFlowAsync(existingId, protectedInput, replacedBy, db, versions, now, ct, keepGroup: keepGroups, updateGroupState: true);
+                db.ChangeTracker.Clear();
+                if (saved is not null)
                 {
-                    await SetGroupAsync(flow, protectedInput, db, now, ct, updateState: true);
+                    replaced.Add(label);
+                    continue;
                 }
 
-                db.FlowBranches.AddRange(flow.Branches);
-                await db.SaveChangesAsync(ct);
-                await transaction.CommitAsync(ct);
-                db.ChangeTracker.Clear();
-                replaced.Add(label);
-                continue;
+                byRoute.Remove(key); // Deleted since we looked, so it's added instead.
             }
 
             var added = new Flow { Id = Guid.CreateVersion7(), CreatedAt = now };
@@ -272,8 +269,55 @@ public static partial class AdminApi
             created.Add(label);
         }
 
-        return new FlowImportResult(created, replaced, skipped, problems);
+        return new FlowImportResult(created, replaced, skipped, problems, repeated);
     }
+
+    /// <summary>The route an imported flow would answer; null when it has no path.</summary>
+    private static string? ImportKey(FlowInput input) => string.IsNullOrWhiteSpace(input.PathTemplate)
+        ? null
+        : RouteKey(NormalizeMethod(input.Method), "/" + input.PathTemplate.Trim().TrimStart('/'));
+
+    /// <summary>
+    /// Checks an imported flow like a save. Bundled files (from Export) are read first and stand in as a placeholder id meanwhile;
+    /// they're only stored once the flow is accepted, so a rejected flow leaves no file behind.
+    /// </summary>
+    private static ImportCheck CheckImport(FlowInput input, FlowValidator validator, ReservedPaths paths)
+    {
+        var files = new List<BundledFile>();
+        try
+        {
+            foreach (var step in (input.Branches ?? []).SelectMany(b => b?.Processors ?? []).Where(s => s is not null))
+            {
+                if (step.Settings?["file"] is JsonObject bundled && step.Settings is { } settings)
+                {
+                    settings.Remove("file");
+                    try
+                    {
+                        var data = Convert.FromBase64String(AsString(bundled["base64"]) ?? string.Empty);
+                        settings["fileId"] = Guid.CreateVersion7().ToString();
+                        files.Add(new BundledFile(settings, AsString(bundled["fileName"]) ?? "file", AsString(bundled["contentType"]) ?? "application/octet-stream", data));
+                    }
+                    catch (FormatException)
+                    {
+                        // Not base64: the step is left without a file, and validation says so.
+                    }
+                }
+            }
+
+            return new ImportCheck(files, FlowErrors(input, validator, paths));
+        }
+        catch (ArgumentException)
+        {
+            // JsonObject throws when a key is there twice. One flow like that mustn't stop the others.
+            var errors = new ValidationErrors();
+            errors.Add("branches", "A step has the same setting twice.");
+            return new ImportCheck([], errors);
+        }
+    }
+
+    private sealed record BundledFile(JsonObject Settings, string FileName, string ContentType, byte[] Data);
+
+    private sealed record ImportCheck(IReadOnlyList<BundledFile> Files, ValidationErrors? Errors);
 
     /// <summary>
     /// Adds the flows in DevEcho:SeedFile at startup. "add" mode skips flows whose method and path already exist (so it's safe
@@ -327,8 +371,8 @@ public static partial class AdminApi
         {
             result = await ImportAsync(flows, string.Equals(options.SeedMode, "replace", StringComparison.OrdinalIgnoreCase) ? "replace" : "skip",
                 provider.GetRequiredService<DevEchoDbContext>(), provider.GetRequiredService<ProcessorRegistry>(), provider.GetRequiredService<FlowValidator>(),
-                provider.GetRequiredService<SecretProtector>(), provider.GetRequiredService<FileStore>(), paths,
-                provider.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime, cancellationToken);
+                provider.GetRequiredService<SecretProtector>(), provider.GetRequiredService<FileStore>(), provider.GetRequiredService<FlowVersions>(), paths,
+                provider.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime, cancellationToken, replacedBy: FlowVersion.BySeed);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -344,6 +388,11 @@ public static partial class AdminApi
         status.Result = result;
         logger.LogInformation("Seeded flows from {Path}: {Created} added, {Replaced} replaced, {Skipped} already there, {Problems} with problems",
             path, result.Created.Count, result.Replaced.Count, result.Skipped.Count, result.Problems.Count);
+        if (result.Repeated is { Count: > 0 } repeated)
+        {
+            logger.LogWarning("Seed flows not used, because a later one in the file has the same method and path: {Repeated}", string.Join(", ", repeated));
+        }
+
         foreach (var problem in result.Problems)
         {
             logger.LogError("Seed flow {Index} ({Name}) was not added: {Errors}", problem.Index, problem.Name,
@@ -396,11 +445,13 @@ public sealed record FlowExportInput(IReadOnlyList<Guid>? Ids, Guid? GroupId = n
 /// <param name="ErrorMessage">A one-line summary, e.g. "3 fields need fixing."</param>
 public sealed record FlowImportProblem(int Index, string? Name, IReadOnlyDictionary<string, string[]> Errors, string? ErrorMessage = null);
 
+/// <param name="Repeated">Flows an import that replaces didn't use, because a later one in the file has the same method and path.</param>
 public sealed record FlowImportResult(
     IReadOnlyList<string> Created,
     IReadOnlyList<string> Replaced,
     IReadOnlyList<string> Skipped,
-    IReadOnlyList<FlowImportProblem> Problems);
+    IReadOnlyList<FlowImportProblem> Problems,
+    IReadOnlyList<string>? Repeated = null);
 
 /// <summary>What the seed file did at startup; the startup health probe reports it.</summary>
 public sealed class SeedStatus

@@ -103,6 +103,35 @@ public sealed class FlowProcessor
     public string Settings { get; set; } = "{}";
 }
 
+/// <summary>What a flow looked like before it was changed.</summary>
+public sealed class FlowVersion
+{
+    /// <summary>From <see cref="OrderedId"/>: sorting by id is sorting by when it was replaced.</summary>
+    public Guid Id { get; set; } = OrderedId.New();
+    public Guid FlowId { get; set; }
+
+    /// <summary>When a newer version took its place.</summary>
+    public DateTime ReplacedAt { get; set; }
+
+    /// <summary>What did that: one of the By constants.</summary>
+    public string ReplacedBy { get; set; } = ByEdit;
+
+    /// <summary>What that change touched, never its values.</summary>
+    public string Summary { get; set; } = string.Empty;
+
+    /// <summary>Length of <see cref="Content"/>, so the size limit never reads it.</summary>
+    public long Size { get; set; }
+
+    /// <summary>JSON of a <see cref="DevEcho.Server.Flows.FlowContent"/>. Passwords in it are encrypted, as in the flow.</summary>
+    public byte[] Content { get; set; } = [];
+
+    public const string ByEdit = "edit";
+    public const string ByImport = "import";
+    public const string BySeed = "seed";
+    public const string ByRestore = "restore";
+    public const int MaxSummaryLength = 200;
+}
+
 /// <summary>A recorded request and the response DevEcho sent back.</summary>
 public sealed class HistoryEntry
 {

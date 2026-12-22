@@ -43,6 +43,17 @@ public sealed class DevEchoOptions
     /// </summary>
     public long MaxCapturedUploadBytes { get; set; } = 1024L * 1024 * 1024;
 
+    /// <summary>
+    /// How many earlier versions of each flow are kept. Zero or negative keeps none, and removes the ones there are at startup.
+    /// </summary>
+    public int MaxFlowVersions { get; set; } = 50;
+
+    /// <summary>
+    /// Most bytes the earlier versions of one flow take up together. Past it the oldest go first; the latest one always stays.
+    /// Zero or negative: no limit.
+    /// </summary>
+    public long MaxFlowVersionBytes { get; set; } = 20L * 1024 * 1024;
+
     /// <summary>Adds X-DevEcho-* headers to mock responses (matched flow, errors).</summary>
     public bool DiagnosticHeaders { get; set; } = true;
 

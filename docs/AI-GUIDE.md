@@ -40,6 +40,7 @@ Useful admin endpoints (all under the admin path):
 | `POST /admin/api/openapi/import` | Makes flows with fake answers from an OpenAPI spec: `{ "text": "<spec>", "endpoints": ["GET /pets/{petId}"], "pathPrefix": "/api", "group": "Pets", "onConflict": "skip" }`. Leave out `endpoints` for all of them. A quick start when the upstream has a spec. |
 | `POST /admin/api/flows/export` | Exports flows in the seed format: all of them, or `{ "ids": [...] }`, or `{ "groupId": "..." }`. |
 | `GET /admin/api/flow-groups` | Groups, with their `id`, `enabled` and number of `flows`. `POST` makes one (`{ "name": "Payments" }`), `PATCH .../{id}` with `{ "enabled": false }` or `{ "name": "..." }` changes one, and `DELETE .../{id}` removes it but keeps its flows. |
+| `GET /admin/api/flows/{id}/versions` | What the flow looked like before each change, newest first: `{ items: [{ id, replacedAt, replacedBy, summary }], limit }`. `GET .../versions/{versionId}/changes` lists what differs from the flow as it is now (or from another version, with `?to=`). `POST .../versions/{versionId}/restore` goes back to it. `DELETE .../versions/{versionId}` or `.../versions` removes one or all. |
 | `POST /admin/api/flows/group` | Moves flows into a group: `{ "ids": [...], "group": "Payments" }`. An empty `group` takes them out. |
 | `GET /admin/health/startup` | Reports `Degraded` with the rejected flows when the seed file had problems. |
 | `GET /admin/api/expectations/{name}/verify?times=N` | Call-count assertions (`200` or `417`). |

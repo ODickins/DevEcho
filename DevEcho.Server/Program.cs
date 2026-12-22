@@ -120,6 +120,8 @@ builder.Services.AddSingleton<CallbackService>();
 builder.Services.AddSingleton<ProxyRecorder>();
 builder.Services.AddSingleton<FileStore>();
 builder.Services.AddSingleton<SecretProtector>();
+builder.Services.AddSingleton<FlowComparer>();
+builder.Services.AddSingleton<FlowVersions>();
 builder.Services.AddSingleton<StateStore>();
 builder.Services.AddHostedService<StateStoreWriterService>();
 builder.Services.AddSingleton<DebugSessions>();
@@ -180,6 +182,11 @@ using (DevEchoTelemetry.StartRoot("startup"))
     await app.Services.InitializeDatabaseAsync();
     await app.Services.GetRequiredService<StateStore>().LoadAsync(
         app.Services.GetRequiredService<IDbContextFactory<DevEchoDbContext>>(), CancellationToken.None);
+    await using (var scope = app.Services.CreateAsyncScope())
+    {
+        await app.Services.GetRequiredService<FlowVersions>().RemoveWhenOffAsync(scope.ServiceProvider.GetRequiredService<DevEchoDbContext>(), CancellationToken.None);
+    }
+
     await app.Services.SeedFlowsAsync();
     await app.Services.InitializeIdentityAsync();
 }
