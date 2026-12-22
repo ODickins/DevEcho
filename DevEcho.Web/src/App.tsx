@@ -1,6 +1,6 @@
 import { Navigate, Route, Routes, useLocation, Link } from 'react-router'
 import { Badge, Box, Button, Code, DropdownMenu, Flex, Text } from '@radix-ui/themes'
-import { ActivityLogIcon, CounterClockwiseClockIcon, DashboardIcon, EnvelopeClosedIcon, HamburgerMenuIcon, IdCardIcon, Share1Icon, ReaderIcon } from '@radix-ui/react-icons'
+import { ActivityLogIcon, ArchiveIcon, CounterClockwiseClockIcon, DashboardIcon, EnvelopeClosedIcon, HamburgerMenuIcon, IdCardIcon, Share1Icon, ReaderIcon } from '@radix-ui/react-icons'
 import { useQuery } from '@tanstack/react-query'
 import { api } from './api'
 import { formatTimeSpan } from './format'
@@ -13,6 +13,7 @@ import { GuidesPage } from './pages/GuidesPage'
 import { InboxPage } from './mail/InboxPage'
 import { MessagesPage } from './mail/MessagesPage'
 import { InboxNavBadge } from './mail/InboxNavBadge'
+import { StoresPage } from './stores/StoresPage'
 import { TrafficPage } from './traffic/TrafficPage'
 import { IdentityPage } from './identity/IdentityPage'
 import { SignInPage } from './identity/SignInPage'
@@ -22,6 +23,7 @@ const NAV = [
   { to: '/dashboard', label: 'Dashboard', icon: <DashboardIcon /> },
   { to: '/flows', label: 'Flows', icon: <Share1Icon /> },
   { to: '/history', label: 'History', icon: <CounterClockwiseClockIcon /> },
+  { to: '/stores', label: 'Stores', icon: <ArchiveIcon /> },
   { to: '/inbox', label: 'Inbox', icon: <EnvelopeClosedIcon /> },
   { to: '/traffic', label: 'Traffic', icon: <ActivityLogIcon /> },
   { to: '/identity', label: 'Identity', icon: <IdCardIcon /> },
@@ -128,6 +130,7 @@ export function App() {
           <Route path="/flows/:flowId" element={<FlowsPage />} />
           <Route path="/history" element={<HistoryPage />} />
           <Route path="/history/:id" element={<HistoryDetailPage />} />
+          <Route path="/stores" element={<StoresPage />} />
           <Route path="/inbox" element={<InboxPage />} />
           <Route path="/inbox/messages" element={<MessagesPage />} />
           <Route path="/inbox/messages/:id" element={<MessagesPage />} />

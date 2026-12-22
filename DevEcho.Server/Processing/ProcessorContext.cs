@@ -270,7 +270,7 @@ public sealed class ProcessorContext
 }
 
 /// <summary>A failure a processor reports on purpose; the message is shown to the caller and in history.</summary>
-public sealed class ProcessorException(string message) : Exception(message);
+public class ProcessorException(string message) : Exception(message);
 
 /// <summary>
 /// What happened in one processor step, kept in history. On success it carries the response as it
