@@ -135,6 +135,10 @@ Templates use [Scriban](https://github.com/scriban/scriban). Available values:
 | `guid`, `to_json x`, `parse_json s`, `x \| remove_whitespace`, `x \| trim` | Helpers, plus all Scriban built-ins (`date.now`, `string.upcase`, ...) |
 | `x \| xml.escape`, `to_xml x "Root"`, `parse_xml s`, `xml.xpath s "//a"`, `soap.envelope s`, `soap.fault "msg"` | XML and SOAP helpers. See the "XML and SOAP" guide (docs/guides/18-xml-and-soap.md) |
 
+## Import an OpenAPI spec
+
+**Import**, **OpenAPI spec** on the Flows page reads a Swagger 2.0 or OpenAPI 3.x spec (a file or an address, JSON or YAML), shows its endpoints in a tree, and makes a flow for each one you tick. The flows take any request and answer with fake data in the shape the spec describes, after 80 ms give or take 25%. Send `Prefer: code=404` to get one of the spec's other answers. See the "Import an OpenAPI spec" guide (docs/guides/19-openapi-import.md).
+
 ## Flow templates
 
 **New from template** on the Flows page adds a ready-made mock of a common service: SendGrid, Twilio, Stripe, Auth0, OpenAI, DVLA, postcodes.io and about 60 more. Each one checks auth and required fields and answers with the service's own error bodies, not just a 200. Every template is also a single file in [`seeds/`](seeds), so you can import one by hand. See the "Flow templates" guide (docs/guides/17-flow-templates.md).

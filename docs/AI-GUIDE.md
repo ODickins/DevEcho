@@ -37,6 +37,7 @@ Useful admin endpoints (all under the admin path):
 | `POST /admin/api/flows/validate` | Checks one flow (body = one flow object). Always `200` with `{ valid, errorMessage, errors }`. |
 | `POST /admin/api/flows/test` | Runs one unsaved flow against a request you describe. Nothing is recorded. |
 | `POST /admin/api/flows/import?onConflict=replace` | Loads a JSON array of flows into a running server (`skip` by default). |
+| `POST /admin/api/openapi/import` | Makes flows with fake answers from an OpenAPI spec: `{ "text": "<spec>", "endpoints": ["GET /pets/{petId}"], "pathPrefix": "/api", "onConflict": "skip" }`. Leave out `endpoints` for all of them. A quick start when the upstream has a spec. |
 | `POST /admin/api/flows/export` | Exports flows in the seed format. |
 | `GET /admin/health/startup` | Reports `Degraded` with the rejected flows when the seed file had problems. |
 | `GET /admin/api/expectations/{name}/verify?times=N` | Call-count assertions (`200` or `417`). |
