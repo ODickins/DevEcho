@@ -22,7 +22,7 @@ public sealed class RedirectProcessor(ScribanRenderer renderer) : Processor<Redi
             "302=302 Found (temporary)", "301=301 Moved Permanently", "303=303 See Other (follow with GET)",
             "307=307 Temporary Redirect (keep the method)", "308=308 Permanent Redirect (keep the method)",
         ]),
-        Field.Text("location", "Location", "", "Where to send the caller: a full URL or a path. Scriban, e.g. /orders/{{ request.route.id }}.") with { Required = true },
+        Field.ScribanLine("location", "Location", "", "Where to send the caller: a full URL or a path. Scriban, e.g. /orders/{{ request.route.id }}.") with { Required = true },
     ];
 
     protected override Task ExecuteAsync(ProcessorContext context, RedirectSettings settings, CancellationToken cancellationToken)

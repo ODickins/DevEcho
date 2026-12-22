@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Box, Button, Flex, Popover, Select, Switch, Text, TextField } from '@radix-ui/themes'
-import type { ProcessorField } from '../../api'
-import { GroupedPicker } from '../GroupedPicker'
+import { ChevronDownIcon } from '@radix-ui/react-icons'
+import { FakeValuePicker, FunctionPicker } from './InsertPickers'
 import {
-  conditionExpression, testsFor, defaultSnippet, fakeSnippet, flatten, ifSnippet, itemName, loopSnippet, openLoops,
+  conditionExpression, testsFor, defaultSnippet, fakeInsertion, flatten, formatAt, functionSnippet, ifSnippet, insideTemplate, itemName, loopSnippet, openLoops,
   pathInScope, valueSnippet, type BodyFormat, type ConditionTest, type TreeNode,
 } from './helperModel'
 import { SOAP_FAULT_SNIPPET, SOAP_RESPONSE_SNIPPET } from '../../xml'
@@ -69,20 +69,21 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-type Open = 'loop' | 'if' | 'value' | 'default' | 'fake' | 'soap' | null
+type Open = 'loop' | 'if' | 'value' | 'default' | 'soap' | null
 
 /**
  * Buttons that build the fiddly parts of a template: a loop with commas in the right places, if / else, a JSON value,
- * a value with a default, and a fake value. For JSON bodies each writes values with to_json so the output stays valid
- * JSON; for other bodies values are written as they are.
+ * a value with a default, a fake value and any template function. For JSON bodies each writes values with to_json so
+ * the output stays valid JSON; for other bodies values are written as they are. Without a tree (nothing to read) only
+ * the fake values and functions show; an expression or a single line has no loops.
  */
-export function SnippetBar({ tree, editor, fakeField, loopList, onLoopListChange, format = 'json' }: {
+export function SnippetBar({ tree, editor, loopList, onLoopListChange, format = 'json', oneLine }: {
   tree: TreeNode[]
-  /** What the body is: JSON (the content type is JSON or not set), XML, or anything else. */
+  /** What the template writes: JSON (the content type is JSON or not set), XML, anything else, or a bare expression. */
   format?: BodyFormat
   editor: Inserter | null
-  /** The Fake data processor's catalogue field, for the fake value picker. */
-  fakeField: ProcessorField | undefined
+  /** The setting holds one line, so loops and SOAP bodies don't fit. */
+  oneLine?: boolean
   /** Set from outside (a list's loop button in the tree) to open the loop builder for that list. */
   loopList: string | null
   onLoopListChange: (list: string | null) => void
@@ -117,8 +118,13 @@ export function SnippetBar({ tree, editor, fakeField, loopList, onLoopListChange
   // Value and default
   const [valuePath, setValuePath] = useState('')
   const [fallback, setFallback] = useState('')
-  const [fake, setFake] = useState<unknown>(fakeField?.default ?? 'person.fullName')
 
+  const before = () => editor?.textBeforeCursor() ?? ''
+  /** A value for the cursor: inside {{ }} just its expression, outside with the braces and what the body needs. */
+  const insertValue = (write: (format: BodyFormat) => string) =>
+    insert(write(format === 'expression' || insideTemplate(before()) ? 'expression' : formatAt(before(), format)))
+  const hasTree = tree.length > 0
+  const blocks = hasTree && format !== 'expression' && !oneLine
   const scoped = (path: string) => pathInScope(path, openLoops(editor?.textBeforeCursor() ?? ''))
   const insert = (text: string, snippet = false) => {
     editor?.insert(text, snippet)
@@ -143,7 +149,7 @@ export function SnippetBar({ tree, editor, fakeField, loopList, onLoopListChange
 
   return (
     <Flex gap="2" wrap="wrap" align="center">
-      <Builder label="Loop over a list" open={loopOpen}
+      {blocks && <Builder label="Loop over a list" open={loopOpen}
         onOpenChange={(o) => { setOpen(o ? 'loop' : null); if (!o) onLoopListChange(null) }}>
         <Field label="List">
           {lists.length ? (
@@ -177,9 +183,9 @@ export function SnippetBar({ tree, editor, fakeField, loopList, onLoopListChange
             Insert loop
           </Button>
         </Flex>
-      </Builder>
+      </Builder>}
 
-      <Builder label="If / else" open={open === 'if'} onOpenChange={(o) => setOpen(o ? 'if' : null)}>
+      {hasTree && format !== 'expression' && <Builder label="If / else" open={open === 'if'} onOpenChange={(o) => setOpen(o ? 'if' : null)}>
         <Field label="When"><PathSelect value={ifPath} onChange={chooseIfPath} options={all} showKind /></Field>
         <Field label="Test">
           <Select.Root value={testOption.value} onValueChange={(v) => setTest(v as ConditionTest)}>
@@ -204,30 +210,30 @@ export function SnippetBar({ tree, editor, fakeField, loopList, onLoopListChange
             Insert if
           </Button>
         </Flex>
-      </Builder>
+      </Builder>}
 
-      <Builder label={json ? 'JSON value' : 'Value'} open={open === 'value'} onOpenChange={(o) => setOpen(o ? 'value' : null)}>
+      {hasTree && <Builder label={json ? 'JSON value' : 'Value'} open={open === 'value'} onOpenChange={(o) => setOpen(o ? 'value' : null)}>
         <Field label="Value"><PathSelect value={valuePath} onChange={setValuePath} options={json ? all : values} /></Field>
         <Text size="1" color="gray">
           {json ? 'Written with to_json: text gets quotes, lists and objects come out as JSON.' : format === 'xml' ? 'Written with xml.escape, so &, < and quotes stay valid XML.' : 'Written as it is, with no quotes.'}
         </Text>
         <Flex justify="end">
-          <Button disabled={!valuePath} onClick={() => insert(valueSnippet(scoped(valuePath), format))}>Insert value</Button>
+          <Button disabled={!valuePath} onClick={() => insertValue((f) => valueSnippet(scoped(valuePath), f))}>Insert value</Button>
         </Flex>
-      </Builder>
+      </Builder>}
 
-      <Builder label="Default if missing" open={open === 'default'} onOpenChange={(o) => setOpen(o ? 'default' : null)}>
+      {hasTree && <Builder label="Default if missing" open={open === 'default'} onOpenChange={(o) => setOpen(o ? 'default' : null)}>
         <Field label="Value"><PathSelect value={valuePath} onChange={setValuePath} options={values} /></Field>
         <Field label="Use this when it's missing">
           <TextField.Root value={fallback} placeholder="Value" onChange={(e) => setFallback(e.target.value)} />
         </Field>
         {json && <Text size="1" color="gray">Numbers, true, false and null are written as they are; anything else as text.</Text>}
         <Flex justify="end">
-          <Button disabled={!valuePath} onClick={() => insert(defaultSnippet(scoped(valuePath), fallback, format))}>Insert value</Button>
+          <Button disabled={!valuePath} onClick={() => insertValue((f) => defaultSnippet(scoped(valuePath), fallback, f))}>Insert value</Button>
         </Flex>
-      </Builder>
+      </Builder>}
 
-      {format === 'xml' && (
+      {format === 'xml' && blocks && (
         <Builder label="SOAP" open={open === 'soap'} onOpenChange={(o) => setOpen(o ? 'soap' : null)}>
           <Text size="2">
             A response for the operation the request called, in the request's SOAP version (1.1 or 1.2), or a fault.
@@ -240,17 +246,10 @@ export function SnippetBar({ tree, editor, fakeField, loopList, onLoopListChange
         </Builder>
       )}
 
-      {fakeField && (
-        <Builder label="Fake value" open={open === 'fake'} onOpenChange={(o) => setOpen(o ? 'fake' : null)}>
-          <Field label="Kind of value">
-            <GroupedPicker field={fakeField} value={fake} onChange={setFake} />
-          </Field>
-          <Text size="1" color="gray">A new value on every request. To reuse one value in several places, make it with a Fake data step instead.</Text>
-          <Flex justify="end">
-            <Button disabled={typeof fake !== 'string'} onClick={() => insert(fakeSnippet(String(fake), format))}>Insert fake value</Button>
-          </Flex>
-        </Builder>
-      )}
+      <FakeValuePicker onPick={(kind) => insert(fakeInsertion(kind, before(), format))}
+        trigger={<Button variant="outline" color="gray" size="2">Fake value <ChevronDownIcon /></Button>} />
+      <FunctionPicker onPick={(fn) => insert(functionSnippet(fn, before(), format), true)}
+        trigger={<Button variant="outline" color="gray" size="2">Function <ChevronDownIcon /></Button>} />
     </Flex>
   )
 }

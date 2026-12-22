@@ -1,6 +1,8 @@
 // The template helper's logic, kept apart from the dialog: the state tree, paths, snippets and
 // "Start from example JSON" (matching an example's fields to the state and writing the template).
 
+import type { TemplateFunction } from '../../api'
+
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
 
 export type ValueKind = 'object' | 'list' | 'text' | 'number' | 'boolean' | 'empty'
@@ -153,10 +155,11 @@ export function pathInScope(path: string, loops: OpenLoop[]): string {
 }
 
 /**
- * The kind of body a template writes. JSON values go through to_json, XML values through xml.escape (so &, < and
- * quotes can't break the document), anything else is written as it is. true / false still mean JSON / text.
+ * The kind of text a template writes. JSON values go through to_json, XML values through xml.escape (so &, < and
+ * quotes can't break the document), anything else is written as it is. An expression (Set variables) has no braces,
+ * so values go in as bare paths. true / false still mean JSON / text.
  */
-export type BodyFormat = 'json' | 'xml' | 'text'
+export type BodyFormat = 'json' | 'xml' | 'text' | 'expression'
 
 export function bodyFormat(format: BodyFormat | boolean): BodyFormat {
   return format === true ? 'json' : format === false ? 'text' : format
@@ -164,13 +167,39 @@ export function bodyFormat(format: BodyFormat | boolean): BodyFormat {
 
 /** A value written for the body's format. */
 function written(path: string, format: BodyFormat): string {
-  return format === 'json' ? `{{ to_json ${path} }}` : format === 'xml' ? `{{ ${path} | xml.escape }}` : `{{ ${path} }}`
+  return format === 'json' ? `{{ to_json ${path} }}`
+    : format === 'xml' ? `{{ ${path} | xml.escape }}`
+    : format === 'expression' ? path
+    : `{{ ${path} }}`
+}
+
+/**
+ * True when the cursor is inside a JSON string, e.g. "email": "|". A value written there must not go through to_json,
+ * which would add a second pair of quotes. Text inside {{ }} isn't counted.
+ */
+export function insideJsonString(before: string): boolean {
+  let inString = false
+  for (let i = 0; i < before.length; i++) {
+    if (before.startsWith('{{', i)) {
+      const end = before.indexOf('}}', i + 2)
+      if (end < 0) return inString
+      i = end + 1
+    } else if (inString && before[i] === '\\') i++
+    else if (before[i] === '"') inString = !inString
+  }
+  return inString
+}
+
+/** The format for something inserted at the cursor: a JSON body's own strings take plain text. */
+export function formatAt(before: string, format: BodyFormat): BodyFormat {
+  return format === 'json' && insideJsonString(before) ? 'text' : format
 }
 
 /** What clicking a tree path inserts: the bare path inside {{ }}, a value written for the body's format outside. */
 export function insertionFor(path: string, before: string, format: BodyFormat | boolean = 'json'): string {
   const scoped = pathInScope(path, openLoops(before))
-  return insideTemplate(before) ? scoped : written(scoped, bodyFormat(format))
+  const kind = bodyFormat(format)
+  return kind === 'expression' || insideTemplate(before) ? scoped : written(scoped, formatAt(before, kind))
 }
 
 /** A safe XML element name for a field or variable name. */
@@ -358,6 +387,7 @@ export function defaultSnippet(path: string, fallback: string, format: BodyForma
   const kind = bodyFormat(format)
   return kind === 'json' ? `{{ to_json (${path} ?? ${literal(fallback)}) }}`
     : kind === 'xml' ? `{{ (${path} ?? ${literal(fallback)}) | xml.escape }}`
+    : kind === 'expression' ? `${path} ?? ${literal(fallback)}`
     : `{{ ${path} ?? ${literal(fallback)} }}`
 }
 
@@ -367,8 +397,64 @@ export function snake(text: string): string {
 
 /** A fake value from the Fake data catalogue key, e.g. "person.fullName" → {{ to_json fake.person.full_name }}. */
 export function fakeSnippet(kind: string, format: BodyFormat | boolean = 'json'): string {
+  return written(fakePath(kind), bodyFormat(format))
+}
+
+/** The template name of a Fake data catalogue key: "phone.phoneNumber" → fake.phone.phone_number. */
+export function fakePath(kind: string): string {
   const [group, item] = kind.split('.')
-  return written(`fake.${group}.${snake(item ?? '')}`, bodyFormat(format))
+  return `fake.${group}.${snake(item ?? '')}`
+}
+
+/** A fake value for the cursor: the bare name inside {{ }}, a whole {{ }} outside. */
+export function fakeInsertion(kind: string, before: string, format: BodyFormat): string {
+  return format === 'expression' || insideTemplate(before) ? fakePath(kind) : fakeSnippet(kind, formatAt(before, format))
+}
+
+/** Functions whose output is already JSON or markup (or nothing), so it isn't quoted or escaped again. */
+const WRITES_ITSELF = /^(to_json|object\.to_json|to_xml|store\.set|xml\.(escape|cdata|to_xml|pretty)|soap\.(envelope|fault)|html\.escape)$/
+
+/** Names Scriban reads as part of the language, so a placeholder can't use them. */
+const KEYWORDS = new Set(['func', 'end', 'if', 'else', 'for', 'break', 'continue', 'in', 'while', 'capture', 'readonly', 'import', 'with', 'wrap',
+  'include', 'ret', 'case', 'when', 'this', 'empty', 'tablerow', 'do'])
+
+/** An argument as a tab stop, in the shape its type is written in. */
+function argument(fn: TemplateFunction, parameter: TemplateFunction['parameters'][number], stop: number): string {
+  // The maths functions take any kind of number, so their arguments have no type of their own.
+  if (fn.name.startsWith('math.') && parameter.type !== 'text' && parameter.type !== 'boolean') return `\${${stop}:1}`
+  switch (parameter.type) {
+    case 'text': return `"\${${stop}:${parameter.name}}"`
+    case 'number': return `\${${stop}:1}`
+    case 'boolean': return `\${${stop}:true}`
+    default: return `\${${stop}:${KEYWORDS.has(parameter.name) ? `${parameter.name}_value` : parameter.name}}`
+  }
+}
+
+/**
+ * A function as a snippet for the cursor. After a value inside {{ }} it becomes " | function"; on its own it comes with
+ * a placeholder for the value. Required arguments are tab stops. Outside {{ }} the braces, and to_json or xml.escape
+ * when the body needs them, are written too.
+ */
+export function functionSnippet(fn: TemplateFunction, before: string, format: BodyFormat): string {
+  const inside = format === 'expression' || insideTemplate(before)
+  const typed = inside
+    ? (format === 'expression' ? before : before.slice(before.lastIndexOf('{{') + 2).replace(/^[-~]/, ''))
+    : ''
+  // Something to pipe from: a value, not an operator, an opening bracket or a keyword still waiting for one.
+  const afterValue = typed.trim() !== '' && !/([|(,=<>!+*/%&?:;[-]|\b(if|else if|in|ret|when|case|for|while|do))\s*$/.test(typed)
+  const afterPipe = /\|\s*$/.test(typed)
+  const space = typed !== '' && !/\s$/.test(typed) ? ' ' : ''
+
+  let stop = 1
+  const required = fn.parameters.filter((p) => p.required)
+  const lead = fn.piped && !afterValue && !afterPipe ? `\${${stop++}:value} | ` : ''
+  const rest = (fn.piped ? required.slice(1) : required).map((p) => ` ${argument(fn, p, stop++)}`).join('')
+  const call = `${lead}${fn.name}${rest}`
+  if (inside) return fn.piped && afterValue ? `${space}| ${call}` : `${space}${call}`
+
+  const kind = formatAt(before, format)
+  const suffix = WRITES_ITSELF.test(fn.name) ? '' : kind === 'json' ? ' | to_json' : kind === 'xml' ? ' | xml.escape' : ''
+  return `{{ ${call}${suffix} }}`
 }
 
 /** Snippet placeholders (${1:x}) written out as plain text, for the parts of the UI that show a snippet. */

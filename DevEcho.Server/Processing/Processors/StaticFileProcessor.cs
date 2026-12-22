@@ -24,7 +24,7 @@ public sealed class StaticFileProcessor(ScribanRenderer renderer, IOptionsMonito
 
     public override IReadOnlyList<ProcessorField> Fields { get; } =
     [
-        Field.Text("path", "File", "{{ request.route.rest }}",
+        Field.ScribanLine("path", "File", "{{ request.route.rest }}",
             "Scriban. A path inside the fixtures folder (DevEcho:FixturesPath; /data/fixtures in Docker), e.g. users/{{ request.route.id }}.json. Upload, see and delete its files below.") with { Required = true },
         Field.Text("contentType", "Content-Type", "", "Empty picks one from the file extension."),
         Field.Select("notFound", "If the file is missing", ["404=Return 404", "error=Fail the step (500)"]),

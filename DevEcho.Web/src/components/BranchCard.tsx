@@ -157,12 +157,14 @@ export function BranchCard({ branch, index, processorTypes, errors, jumpStep, on
               <Flex direction="column" gap="3">
                 {branch.conditions.map((condition, i) => (
                   <Box key={i} onBlur={onLeave(() => validation.touch(`${prefix}.conditions[${i}]`))}>
-                    <ConditionRow
-                      condition={condition}
-                      errors={errorsWithin(errors, `${prefix}.conditions[${i}]`)}
-                      onChange={(c) => setCondition(i, c)}
-                      onRemove={() => removeCondition(i)}
-                    />
+                    <StepScope.Provider value={{ branch, index: 0, condition: true }}>
+                      <ConditionRow
+                        condition={condition}
+                        errors={errorsWithin(errors, `${prefix}.conditions[${i}]`)}
+                        onChange={(c) => setCondition(i, c)}
+                        onRemove={() => removeCondition(i)}
+                      />
+                    </StepScope.Provider>
                   </Box>
                 ))}
                 <Box>

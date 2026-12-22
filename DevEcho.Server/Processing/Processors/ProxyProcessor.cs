@@ -35,7 +35,7 @@ public sealed class ProxyProcessor(ScribanRenderer renderer, IHttpClientFactory 
     [
         Field.Text("baseUrl", "Upstream base URL", "", "e.g. https://api.real-carrier.com") with { Required = true },
         Field.Select("pathMode", "Path", ["same=Same path as the request", "rewrite=Rewrite…"]),
-        Field.Text("path", "Rewritten path", "{{ request.path }}", "Scriban. The query string is always passed on.", "pathMode=rewrite"),
+        Field.ScribanLine("path", "Rewritten path", "{{ request.path }}", "Scriban. The query string is always passed on.", "pathMode=rewrite"),
         Field.Number("timeoutMs", "Timeout (ms)", 30_000, 1, 600000),
         Field.Text("dropHeaders", "Drop these headers", "Host, Cookie", "Comma separated. Hop-by-hop headers are always dropped."),
         Field.Switch("useUpstreamStatus", "Use the upstream status and headers", true,

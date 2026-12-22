@@ -30,7 +30,7 @@ public sealed class WebhookProcessor(ScribanRenderer renderer, IHttpClientFactor
     public override IReadOnlyList<ProcessorField> Fields { get; } =
     [
         Field.Select("method", "Method", [.. Field.HttpMethods], value: "POST"),
-        Field.Text("url", "URL", "", "Scriban allowed, e.g. https://crm.internal/contacts/{{ request.route.id }}") with { Required = true },
+        Field.ScribanLine("url", "URL", "", "Scriban allowed, e.g. https://crm.internal/contacts/{{ request.route.id }}") with { Required = true },
         Field.Headers("headers", "Headers", "Values are templates.", ("Content-Type", "application/json")),
         Field.Template("body", "Body", "{\n  \"received\": {{ to_json request.json }}\n}"),
         Field.SaveAs("webhook", "Later steps read the reply as vars.<name>: status_code, headers, body and json. Each call in a branch needs its own name."),

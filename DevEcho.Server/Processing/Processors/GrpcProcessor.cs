@@ -41,7 +41,7 @@ public sealed class GrpcProcessor(ScribanRenderer renderer, FileStore files, Pro
             "7=7 PERMISSION_DENIED", "8=8 RESOURCE_EXHAUSTED", "9=9 FAILED_PRECONDITION", "10=10 ABORTED", "12=12 UNIMPLEMENTED",
             "13=13 INTERNAL", "14=14 UNAVAILABLE", "16=16 UNAUTHENTICATED",
         ]),
-        Field.Text("statusMessage", "Status message", "", "Scriban. Sent as grpc-message when the status isn't OK.", "status=1|2|3|4|5|6|7|8|9|10|12|13|14|16"),
+        Field.ScribanLine("statusMessage", "Status message", "", "Scriban. Sent as grpc-message when the status isn't OK.", "status=1|2|3|4|5|6|7|8|9|10|12|13|14|16"),
     ];
 
     protected override async Task ExecuteAsync(ProcessorContext context, GrpcSettings settings, CancellationToken cancellationToken)

@@ -2,6 +2,7 @@ import { Box, Flex, IconButton, Select, Switch, Text, TextField, Tooltip } from 
 import { Cross2Icon } from '@radix-ui/react-icons'
 import { CONDITION_OPERATORS, CONDITION_SOURCES, type Condition } from '../api'
 import { FieldError } from './FieldError'
+import { ScribanField } from './helper/ScribanField'
 
 interface Props {
   condition: Condition
@@ -47,12 +48,13 @@ export function ConditionRow({ condition, errors, onChange, onRemove }: Props) {
 
         {(isTemplate || operator?.needsValue) && (
           <Box flexGrow="1" minWidth="160px">
-            <TextField.Root
-              placeholder={isTemplate ? '{{ request.json.amount > 100 }}' : 'value'}
-              value={condition.value ?? ''}
-              style={{ fontFamily: 'var(--code-font-family)' }}
-              onChange={(e) => set({ value: e.target.value })}
-            />
+            {isTemplate ? (
+              <ScribanField label="Condition" placeholder="{{ request.json.amount > 100 }}" value={condition.value ?? ''}
+                onChange={(value) => set({ value })} />
+            ) : (
+              <TextField.Root placeholder="value" value={condition.value ?? ''} style={{ fontFamily: 'var(--code-font-family)' }}
+                onChange={(e) => set({ value: e.target.value })} />
+            )}
           </Box>
         )}
 

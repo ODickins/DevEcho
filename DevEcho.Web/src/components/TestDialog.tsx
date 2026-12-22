@@ -17,6 +17,8 @@ import { BodyViewer } from './BodyViewer'
 import { HeaderTable } from './HeaderTable'
 import { KeyValueRows, type Row } from './KeyValueRows'
 import { EmptyState } from './Page'
+import { TemplateHelperButton } from './helper/TemplateHelperButton'
+import { templateLanguage } from './code/languages'
 import { isXmlType, looksLikeXml, soapEnvelope, xmlContentType } from '../xml'
 
 type BodyType = 'json' | 'xml' | 'text' | 'form' | 'none'
@@ -240,11 +242,13 @@ export function TestDialog({ flow, flowId, initial, trigger, onSaveExample }: {
 }
 
 
-/** Query, Headers and Body tabs for building a request. Shared by Test and Debug. */
-export function RequestEditor({ draft, onChange: set, startTab = 'query' }: {
+/** Query, Headers and Body tabs for building a request. Shared by Test, Debug and the example request. */
+export function RequestEditor({ draft, onChange: set, startTab = 'query', templates }: {
   draft: Draft
   onChange: (patch: Partial<Draft>) => void
   startTab?: string
+  /** Values are Scriban templates (the example request), so they get the template helper. */
+  templates?: boolean
 }) {
   const enabledHeaders = draft.headers.filter((h) => h.enabled).length
   const enabledQuery = draft.query.filter((q) => q.enabled).length
@@ -258,10 +262,10 @@ export function RequestEditor({ draft, onChange: set, startTab = 'query' }: {
       <ScrollArea type="auto" scrollbars="vertical" style={{ flexGrow: 1 }}>
         <Box p="4">
           <Tabs.Content value="query">
-            <KeyValueRows rows={draft.query} onChange={(query) => set({ query })} namePlaceholder="name" addLabel="Add query parameter" />
+            <KeyValueRows rows={draft.query} onChange={(query) => set({ query })} namePlaceholder="name" addLabel="Add query parameter" templates={templates} />
           </Tabs.Content>
           <Tabs.Content value="headers">
-            <KeyValueRows rows={draft.headers} onChange={(headers) => set({ headers })} namePlaceholder="key" addLabel="Add header" />
+            <KeyValueRows rows={draft.headers} onChange={(headers) => set({ headers })} namePlaceholder="key" addLabel="Add header" templates={templates} />
             {draft.bodyType !== 'none' && (
               <Text as="p" size="1" color="gray" mt="3">
                 Content-Type is set to {bodyContentType(draft)} from the Body tab unless you add your own.
@@ -270,15 +274,20 @@ export function RequestEditor({ draft, onChange: set, startTab = 'query' }: {
           </Tabs.Content>
           <Tabs.Content value="body">
             <Flex direction="column" gap="3">
-              <SegmentedControl.Root value={draft.bodyType} onValueChange={(v) => set({ bodyType: v as BodyType })}>
-                <SegmentedControl.Item value="none">None</SegmentedControl.Item>
-                <SegmentedControl.Item value="json">JSON</SegmentedControl.Item>
-                <SegmentedControl.Item value="xml">XML</SegmentedControl.Item>
-                <SegmentedControl.Item value="text">Text</SegmentedControl.Item>
-                <SegmentedControl.Item value="form">Form</SegmentedControl.Item>
-              </SegmentedControl.Root>
+              <Flex justify="between" align="center" gap="3" wrap="wrap">
+                <SegmentedControl.Root className="body-type" value={draft.bodyType} onValueChange={(v) => set({ bodyType: v as BodyType })}>
+                  <SegmentedControl.Item value="none">None</SegmentedControl.Item>
+                  <SegmentedControl.Item value="json">JSON</SegmentedControl.Item>
+                  <SegmentedControl.Item value="xml">XML</SegmentedControl.Item>
+                  <SegmentedControl.Item value="text">Text</SegmentedControl.Item>
+                  <SegmentedControl.Item value="form">Form</SegmentedControl.Item>
+                </SegmentedControl.Root>
+                {templates && draft.bodyType !== 'none' && draft.bodyType !== 'form' && (
+                  <TemplateHelperButton label="Request body" value={draft.body} contentType={bodyContentType(draft)} onChange={(body) => set({ body })} />
+                )}
+              </Flex>
               {draft.bodyType === 'form' && (
-                <KeyValueRows rows={draft.form} onChange={(form) => set({ form })} namePlaceholder="field" addLabel="Add field" />
+                <KeyValueRows rows={draft.form} onChange={(form) => set({ form })} namePlaceholder="field" addLabel="Add field" templates={templates} />
               )}
               {draft.bodyType === 'xml' && (
                 <Flex gap="2" align="center" wrap="wrap">
@@ -289,7 +298,7 @@ export function RequestEditor({ draft, onChange: set, startTab = 'query' }: {
                 </Flex>
               )}
               {(draft.bodyType === 'json' || draft.bodyType === 'xml' || draft.bodyType === 'text') && (
-                <CodeEditor value={draft.body} language={draft.bodyType === 'text' ? 'plaintext' : draft.bodyType}
+                <CodeEditor value={draft.body} language={templates ? templateLanguage(bodyContentType(draft)) : draft.bodyType === 'text' ? 'plaintext' : draft.bodyType}
                   minHeight={260} maxHeight={520} label="Request body" onChange={(body) => set({ body })} />
               )}
               {draft.bodyType === 'none' && <Text size="2" color="gray">No body is sent.</Text>}

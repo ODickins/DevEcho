@@ -44,7 +44,7 @@ public sealed class FakeDataProcessor(ScribanRenderer renderer) : Processor<Fake
     public override IReadOnlyList<ProcessorField> Fields { get; } =
     [
         Field.Select("locale", "Language and country", ["en_GB=English (UK)", "en_US=English (US)", "de=German", "fr=French", "es=Spanish", "it=Italian", "nl=Dutch"]),
-        Field.Text("seed", "Same data for", "", "Optional Scriban, e.g. {{ request.route.id }}: the same value always gives the same data. Empty: new data every time."),
+        Field.ScribanLine("seed", "Same data for", "", "Optional Scriban, e.g. {{ request.route.id }}: the same value always gives the same data. Empty: new data every time."),
         Field.SaveAs("fake", "One record: read it as vars.<name>.<field>. A list: loop over it with {{ for item in vars.<name> }}…{{ end }}, or write it out with {{ to_json vars.<name> }}."),
         Field.Select("shape", "Make", ["one=One record", "list=A list of records"]),
         Field.Select("countMode", "How many", ["fixed=A fixed number", "range=A random number between min and max"], visibleWhen: "shape=list"),

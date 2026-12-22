@@ -43,7 +43,7 @@ public sealed class WeightedRandomProcessor(ScribanRenderer renderer) : Processo
                 ]),
                 Field.Number("status", "Status", 503, 200, 599),
                 Field.Number("delayMs", "Wait (ms)", 0, 0, 300_000),
-                Field.Text("body", "Body (Scriban)", ""),
+                Field.ScribanBlock("body", "Body (Scriban)", ""),
             ]) with { Required = true },
         Field.SaveAs("pick", "Later steps read vars.<name>.row (from 1), vars.<name>.outcome and vars.<name>.roll (0-100)."),
     ];

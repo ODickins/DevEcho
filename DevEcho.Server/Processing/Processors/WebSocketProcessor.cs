@@ -45,7 +45,7 @@ public sealed class WebSocketProcessor(ScribanRenderer renderer) : Processor<Web
             [
                 Field.Select("match", "When the message", ["equals=Equals", "contains=Contains", "regex=Matches regex", "json=Has JSON field", "any=Is anything"]),
                 Field.Text("pattern", "Text, regex or field", ""),
-                Field.Text("reply", "Reply (Scriban)", ""),
+                Field.ScribanBlock("reply", "Reply (Scriban)", ""),
                 Field.Switch("close", "Close", false),
             ]),
         Field.Select("otherwise", "When no rule fits", ["echo=Echo it back", "ignore=Send nothing", "close=Close the connection"]),

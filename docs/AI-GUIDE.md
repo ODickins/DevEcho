@@ -200,7 +200,7 @@ Most text settings are [Scriban](https://github.com/scriban/scriban) templates. 
 | `store` | Stateful stores: `store.<name>[key].<field>` |
 | `flow`, `branch` | `name` and `id` |
 
-Helpers: `guid`, `date.now` (format with `date.to_string '%FT%TZ'`), `to_json value`, `parse_json text`, `hmac.sha256 text key`, `fake.name`, `fake.email`, `fake.uuid`, `fake.between 1 10`, `fake.pick [...]`, and every Bogus generator as `fake.<group>.<kind>` in snake case, with the groups the Fake data step lists (`fake.person.full_name`, `fake.vehicle.vin`, `fake.phone.phone_number`), plus all Scriban built-ins (`string.upcase`, `array.size`, ...).
+Helpers: `guid`, `date.now` (format with `date.to_string '%FT%TZ'`), `to_json value`, `parse_json text`, `value | remove_whitespace` (every space, tab and line break), `value | trim` (both ends), `hmac.sha256 text key`, `fake.name`, `fake.email`, `fake.uuid`, `fake.between 1 10`, `fake.pick [...]`, and every Bogus generator as `fake.<group>.<kind>` in snake case, with the groups the Fake data step lists (`fake.person.full_name`, `fake.vehicle.vin`, `fake.phone.phone_number`), plus all Scriban built-ins (`string.upcase`, `array.size`, ...).
 
 Tips that avoid broken JSON:
 

@@ -6,39 +6,52 @@ import {
 import {
   CheckCircledIcon, CrossCircledIcon, ExclamationTriangleIcon, MagicWandIcon, MagnifyingGlassIcon, ReloadIcon,
 } from '@radix-ui/react-icons'
-import { api, type Branch, type FlowInput, type TemplatePreview } from '../../api'
+import { api, type TemplatePreview } from '../../api'
 import { CodeEditor, type EditorHandle, type EditorMarker } from '../code/CodeEditor'
 import { blankDraft, fromHistory, RequestEditor, toRequest, type Draft } from '../TestDialog'
 import { StateTree } from './StateTree'
 import { SnippetBar } from './SnippetBar'
-import { isJsonType, languageForContentType, looksLikeXmlTemplate, templateLanguage } from '../code/languages'
+import { isJsonType, languageForContentType, looksLikeXmlTemplate, templateLanguage, type EditorLanguage } from '../code/languages'
 import { fromTestRequest, isEmptyExample } from '../../example'
 import { FromExample } from './FromExample'
 import { parseXmlExample } from './xmlExample'
 import { isXmlType, parseXml } from '../../xml'
 import { ExpandButton } from './ExpandButton'
+import type { HelperScope } from './HelperScope'
 import { buildTree, filterTree, insertionFor, shapeProblems, type BodyFormat, type Json, type TreeNode } from './helperModel'
 
 type SampleKind = 'latest' | 'example' | 'blank' | 'custom'
 
+const EMPTY_DRAFT: Draft = { method: 'GET', path: '/', query: [], headers: [], bodyType: 'none', body: '', form: [] }
+
 interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
-  flow: FlowInput
-  flowId?: string
-  branch: Branch
-  /** Position of the Scriban body step in the branch. */
-  index: number
+  /** Where the template sits, or null when it stands alone: then there's nothing to read, only helpers and fake data. */
+  scope: HelperScope | null
+  /** What is being written, e.g. "Body template" or "URL". */
+  label: string
+  /** The setting's key ("url", "rules.reply"), so names only it sees get sample values. */
+  field?: string
   template: string
+  /** The setting holds one line. */
+  singleLine?: boolean
+  /** The setting is an expression without braces. */
+  expression?: boolean
   contentType: string | undefined
   onApply: (template: string) => void
 }
 
 /**
- * The Scriban template helper. Runs the steps before this one against a sample request (outside calls faked,
- * store never changed), shows what the template can read, builds the fiddly parts, and previews the output.
+ * The template editor behind every Scriban setting. In a flow it runs the steps before this one against a sample
+ * request (outside calls faked, store never changed) and shows what the template can read. Everywhere it inserts fake
+ * values and functions, and previews the output as you type.
  */
-export function TemplateHelperDialog({ open, onOpenChange, flow, flowId, branch, index, template, contentType, onApply }: Props) {
+export function TemplateHelperDialog({ open, onOpenChange, scope, label, field, template, contentType, singleLine, expression, onApply }: Props) {
+  const flow = scope?.flow
+  const flowId = scope?.flowId
+  const branch = scope?.branch
+  const index = scope?.index ?? 0
   const [text, setText] = useState(template)
   const [view, setView] = useState<'editor' | 'example'>('editor')
   // The body is JSON unless someone picked another content type. XML gets "Start from example XML" and values written
@@ -46,13 +59,13 @@ export function TemplateHelperDialog({ open, onOpenChange, flow, flowId, branch,
   // With no content type (an earlier step's is kept), a template that writes XML or SOAP counts as XML.
   const xmlBody = isXmlType(contentType) || (!contentType?.trim() && looksLikeXmlTemplate(template))
   const json = !xmlBody && (!contentType?.trim() || isJsonType(contentType))
-  const format: BodyFormat = json ? 'json' : xmlBody ? 'xml' : 'text'
+  const format: BodyFormat = expression ? 'expression' : json ? 'json' : xmlBody ? 'xml' : 'text'
   const [exampleText, setExampleText] = useState('')
   const [example, setExample] = useState<Json | undefined>(undefined)
   // The flow's example request (a SOAP envelope, say) is the next best sample after a real one.
-  const hasExample = !isEmptyExample(flow.exampleRequest)
+  const hasExample = !!flow && !isEmptyExample(flow.exampleRequest)
   const [sampleKind, setSampleKind] = useState<SampleKind>(flowId ? 'latest' : hasExample ? 'example' : 'blank')
-  const [draft, setDraft] = useState<Draft>(() => blankDraft(flow))
+  const [draft, setDraft] = useState<Draft>(() => (flow ? blankDraft(flow) : EMPTY_DRAFT))
   const [fake, setFake] = useState(true)
   const [search, setSearch] = useState('')
   const [loopList, setLoopList] = useState<string | null>(null)
@@ -86,7 +99,7 @@ export function TemplateHelperDialog({ open, onOpenChange, flow, flowId, branch,
 
   // The sample: the latest request to this flow, a blank one, or one edited here.
   useEffect(() => {
-    if (!open) return
+    if (!open || !flow) return
     if (sampleKind === 'latest' && latest.data) setDraft(fromHistory(latest.data))
     if (sampleKind === 'blank') setDraft(blankDraft(flow))
     if (sampleKind === 'example' && flow.exampleRequest) {
@@ -103,9 +116,6 @@ export function TemplateHelperDialog({ open, onOpenChange, flow, flowId, branch,
     if (sampleKind === 'latest' && latest.isSuccess && !latest.data) setSampleKind(hasExample ? 'example' : 'blank')
   }, [sampleKind, latest.isSuccess, latest.data, hasExample])
 
-  const processorTypes = useQuery({ queryKey: ['processors'], queryFn: api.processors, enabled: open })
-  const fakeField = processorTypes.data?.find((t) => t.type === 'fake-data')?.fields.find((f) => f.key === 'values')?.columns?.find((c) => c.key === 'kind')
-
   // Runs the steps and renders the draft a moment after typing stops.
   const request = useMemo(() => toRequest(draft), [draft])
   const waitingForSample = sampleKind === 'latest' && latest.isLoading
@@ -117,13 +127,18 @@ export function TemplateHelperDialog({ open, onOpenChange, flow, flowId, branch,
       const controller = new AbortController()
       latestCall.current = controller
       setBusy(true)
-      api.templatePreview({ flow, flowId, branch, processorIndex: index, request, template: text, contentType, fakeOutsideCalls: fake }, controller.signal)
+      const started = performance.now()
+      const call: Promise<TemplatePreview> = flow && branch
+        ? api.templatePreview({ flow, flowId, branch, processorIndex: index, request, template: text, contentType, fakeOutsideCalls: fake, field, expression }, controller.signal)
+        : api.templateRender({ template: text, contentType, expression }, controller.signal).then((check) =>
+          ({ state: {}, varSources: {}, steps: [], problem: null, check, durationMs: performance.now() - started }))
+      call
         .then((result) => { setPreview(result); setPreviewError(null) })
         .catch((e) => { if (!(e instanceof DOMException && e.name === 'AbortError')) setPreviewError(e instanceof Error ? e.message : String(e)) })
         .finally(() => { if (latestCall.current === controller) setBusy(false) })
     }, 350)
     return () => clearTimeout(timer)
-  }, [open, waitingForSample, text, request, fake, rerun, flow, flowId, branch, index, contentType])
+  }, [open, waitingForSample, text, request, fake, rerun, flow, flowId, branch, index, contentType, field, expression])
   // Closing the helper (or leaving the page) stops a preview still running, so its steps don't keep the server busy
   // and its answer can't land in a closed dialog.
   useEffect(() => {
@@ -152,13 +167,18 @@ export function TemplateHelperDialog({ open, onOpenChange, flow, flowId, branch,
     if (!check.isJson) return undefined
     try { return JSON.parse(check.output) as unknown } catch { return undefined }
   }, [check])
-  const previewLanguage = check?.isJson ? 'json' : xmlBody ? 'xml' : json ? 'plaintext' : languageForContentType(contentType)
+  const previewLanguage = check?.isJson || expression ? 'json' : xmlBody ? 'xml' : json ? 'plaintext' : languageForContentType(contentType)
   const shape = example !== undefined && parsedOutput !== undefined ? shapeProblems(example, parsedOutput) : null
 
   const insertPath = (node: TreeNode) => {
     if (!editor) return
     editor.insert(insertionFor(node.path, editor.textBeforeCursor(), format))
   }
+
+  const language: EditorLanguage = expression ? 'scriban-expression' : singleLine ? 'scriban-text' : templateLanguage(contentType, text)
+  const where = !scope || !branch ? 'Helpers and fake data work here. There is no request to read, because this is the request.'
+    : scope.condition ? `Branch “${branch.name || 'Branch'}” · condition. We render it against a sample request; the branch matches when it comes out as true.`
+    : `Branch “${branch.name || 'Branch'}” · step ${index + 1} of ${branch.processors.length}. We run the steps before this one against a sample request: outside calls can be faked, and the store is never changed.`
 
   const sampleLabel = sampleKind === 'latest'
     ? latest.data ? `Latest request · ${latest.data.method} ${latest.data.path}` : 'Latest request'
@@ -170,16 +190,21 @@ export function TemplateHelperDialog({ open, onOpenChange, flow, flowId, branch,
       <Dialog.Content maxWidth="1440px" size="3" style={{ height: '90vh', overflowX: 'hidden', display: 'flex', flexDirection: 'column', padding: 0 }}>
         <Flex align="center" gap="4" px="5" py="4" wrap="wrap" style={{ borderBottom: '1px solid var(--gray-a5)' }}>
           <Box flexGrow="1" style={{ minWidth: 260 }}>
-            <Dialog.Title mb="1">{view === 'editor' ? 'Template helper' : `Start from example ${format === 'xml' ? 'XML' : 'JSON'}`}</Dialog.Title>
+            <Dialog.Title mb="1">{view === 'editor' ? `Template helper: ${label}` : `Start from example ${format === 'xml' ? 'XML' : 'JSON'}`}</Dialog.Title>
             <Dialog.Description size="2" color="gray">
               {view === 'editor'
-                ? `Branch “${branch.name || 'Branch'}” · step ${index + 1} of ${branch.processors.length}. We run the steps before this one against a sample request: outside calls can be faked, and the store is never changed.`
+                ? where
                 : format === 'xml'
                   ? 'Paste the XML you want back. We match each element and attribute to what the earlier steps give you, then write the template.'
                   : 'Paste the response you want back, or a JSON Schema. We match each field to what the earlier steps give you, then write the template.'}
             </Dialog.Description>
           </Box>
-          {view === 'editor' && (
+          {view === 'editor' && !scope && (
+            <Button variant="outline" color="gray" onClick={() => setRerun((n) => n + 1)}>
+              {busy ? <Spinner /> : <ReloadIcon />} New values
+            </Button>
+          )}
+          {view === 'editor' && scope && (
             <Flex align="center" gap="3" wrap="wrap">
               <Text as="label" size="2" color="gray">
                 <Flex align="center" gap="2">
@@ -226,8 +251,8 @@ export function TemplateHelperDialog({ open, onOpenChange, flow, flowId, branch,
               }} />
           </Flex>
         ) : (
-          <div className="helper-grid" style={{ flexGrow: 1, minHeight: 0 }}>
-            <Flex direction="column" gap="3" className="helper-pane" style={{ borderRight: '1px solid var(--gray-a5)', minWidth: 0, minHeight: 0 }}>
+          <div className={scope ? 'helper-grid' : 'helper-grid helper-grid-plain'} style={{ flexGrow: 1, minHeight: 0 }}>
+            {scope && <Flex direction="column" gap="3" className="helper-pane" style={{ borderRight: '1px solid var(--gray-a5)', minWidth: 0, minHeight: 0 }}>
               <Flex justify="between" align="center">
                 <Heading as="h3" size="3">What we have here</Heading>
                 <Text size="1" color="gray">click to insert</Text>
@@ -241,12 +266,6 @@ export function TemplateHelperDialog({ open, onOpenChange, flow, flowId, branch,
                   <Callout.Text>{preview.problem}</Callout.Text>
                 </Callout.Root>
               )}
-              {previewError && (
-                <Callout.Root size="1" color="red">
-                  <Callout.Icon><CrossCircledIcon /></Callout.Icon>
-                  <Callout.Text>{previewError}</Callout.Text>
-                </Callout.Root>
-              )}
               <ScrollArea type="auto" scrollbars="both" className="helper-tree-scroll" style={{ flexGrow: 1 }}>
                 {preview ? (
                   <StateTree nodes={shown} searching={search.trim() !== ''} onInsert={insertPath} onLoop={(n) => setLoopList(n.path)} />
@@ -257,23 +276,25 @@ export function TemplateHelperDialog({ open, onOpenChange, flow, flowId, branch,
               <Text size="1" color="gray">
                 Grey text is the sample's value. In a loop, a list's "each item" values are written with the loop's name, e.g. item.name.
               </Text>
-            </Flex>
+            </Flex>}
 
             <Flex direction="column" style={{ minWidth: 0, minHeight: 0 }}>
               <Flex gap="2" px="4" py="3" wrap="wrap" align="center" style={{ borderBottom: '1px solid var(--gray-a5)' }}>
-                <SnippetBar tree={tree} editor={editor} fakeField={fakeField} loopList={loopList} onLoopListChange={setLoopList} format={format} />
+                <SnippetBar tree={tree} editor={editor} loopList={loopList} onLoopListChange={setLoopList} format={format} oneLine={singleLine} />
                 <Box flexGrow="1" />
-                {format !== 'text' && (
+                {scope && !singleLine && (format === 'json' || format === 'xml') && (
                   <Button variant="soft" onClick={() => setView('example')}>
                     <MagicWandIcon /> Start from example {format === 'xml' ? 'XML' : 'JSON'}
                   </Button>
                 )}
-                <ExpandButton title="Body template" label="Open the template in a dialog">
-                  <CodeEditor value={text} onChange={setText} language={templateLanguage(contentType, text)} fill label="Body template" markers={markers} />
-                </ExpandButton>
+                {!singleLine && (
+                  <ExpandButton title={label} label="Open the template in a dialog">
+                    <CodeEditor value={text} onChange={setText} language={language} fill label={label} markers={markers} />
+                  </ExpandButton>
+                )}
               </Flex>
               <Box p="3" className="helper-editor-box" style={{ flexGrow: 1, minHeight: 0 }}>
-                <CodeEditor value={text} onChange={setText} language={templateLanguage(contentType, text)} fill label="Body template" markers={markers} onReady={setEditor} />
+                <CodeEditor value={text} onChange={setText} language={language} fill label={label} markers={markers} singleLine={singleLine} onReady={setEditor} />
               </Box>
             </Flex>
 
@@ -288,8 +309,14 @@ export function TemplateHelperDialog({ open, onOpenChange, flow, flowId, branch,
                   </ExpandButton>
                 </Flex>
               </Flex>
+              {previewError && (
+                <Callout.Root size="1" color="red">
+                  <Callout.Icon><CrossCircledIcon /></Callout.Icon>
+                  <Callout.Text>{previewError}</Callout.Text>
+                </Callout.Root>
+              )}
               <Box className="helper-preview-box" style={{ flexGrow: 1, minHeight: 160 }}>
-                <CodeEditor value={check?.output ?? ''} language={previewLanguage} readOnly wrap={false} fill label="Preview" />
+                <CodeEditor value={check?.output ?? ''} language={previewLanguage} readOnly wrap={!!singleLine} fill label="Preview" />
               </Box>
               <Checks preview={preview} shape={shape} />
             </Flex>
@@ -324,7 +351,7 @@ function looksLikeJson(text: string): boolean {
 function Check({ ok, warn, children }: { ok: boolean; warn?: boolean; children: React.ReactNode }) {
   return (
     <Flex gap="2" align="start">
-      <Box pt="1" style={{ flexShrink: 0 }}>
+      <Box style={{ flexShrink: 0, paddingTop: 2 }}>
         {ok ? <CheckCircledIcon color="var(--green-11)" /> : warn ? <ExclamationTriangleIcon color="var(--amber-11)" /> : <CrossCircledIcon color="var(--red-11)" />}
       </Box>
       <Text size="2" className="wrap-anywhere" style={{ minWidth: 0 }}>{children}</Text>
@@ -341,7 +368,7 @@ function Checks({ preview, shape }: { preview: TemplatePreview | null; shape: st
     <Flex direction="column" gap="2" pt="3" style={{ borderTop: '1px solid var(--gray-a5)', maxHeight: 260, overflowY: 'auto' }}>
       <Heading as="h4" size="2">Checks</Heading>
       <Check ok={parsed}>{parsed ? 'Template parses' : `Template doesn't parse: line ${check.parseErrors[0].line}, ${check.parseErrors[0].message}`}</Check>
-      {parsed && <Check ok={!check.renderError}>{check.renderError ?? 'Renders against the sample'}</Check>}
+      {parsed && <Check ok={!check.renderError}>{check.renderError ?? ('request' in preview.state ? 'Renders against the sample' : 'Renders')}</Check>}
       {check.isJson !== null && (
         <Check ok={check.isJson}>{check.isJson ? 'Output is valid JSON' : `Output isn't valid JSON. ${check.jsonError ?? ''}`}</Check>
       )}

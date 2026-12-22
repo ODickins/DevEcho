@@ -11,6 +11,7 @@ import { SchemaBuilder } from './SchemaBuilder'
 import { GroupedPicker } from './GroupedPicker'
 import { formatSize } from '../body'
 import { TemplateHelperButton } from './helper/TemplateHelperButton'
+import { ScribanField } from './helper/ScribanField'
 import { languageForContentType, templateLanguage } from './code/languages'
 
 interface Header {
@@ -67,13 +68,36 @@ export function ProcessorFieldEditor({ field, value, errors, showRequired = true
           {field.label}{field.required && <Text color="red" aria-hidden> *</Text>}
         </Text>
         {field.kind === 'code' && field.key === 'schema' && <SchemaBuilder onBuild={onChange} />}
-        {field.kind === 'template' && <TemplateHelperButton field={field} value={value} onChange={onChange} />}
+        {field.kind === 'template' && (
+          <TemplateHelperButton label={field.label} field={field.key} value={asText(value)}
+            contentType={templateContentType(field, settings, asText(value))} onChange={onChange} />
+        )}
       </Flex>
       <Control field={field} value={value} onChange={onChange} settings={settings} />
       {field.help && <Text as="p" size="1" color="gray" mt="1">{field.help}</Text>}
       <FieldError errors={missing ? [`${field.label} is required.`] : errors} />
     </Box>
   )
+}
+
+function asText(value: unknown): string {
+  return typeof value === 'string' ? value : ''
+}
+
+/**
+ * The content type a template writes, so the helper knows how to insert values and what to check: the step's own
+ * content type, its Content-Type header, or an email's or log's format. Undefined when nothing says, which the helper
+ * reads as JSON, so text that plainly isn't JSON or XML counts as text.
+ */
+function templateContentType(field: ProcessorField, settings: JsonObject | undefined, text: string): string | undefined {
+  const setting = field.key === 'resultBody' ? settings?.resultContentType : settings?.contentType
+  if (typeof setting === 'string') return setting
+  if (field.key === 'body' && typeof settings?.bodyFormat === 'string') return settings.bodyFormat === 'html' ? 'text/html' : 'text/plain'
+  if (Array.isArray(settings?.headers)) {
+    const header = (settings.headers as Header[]).find((h) => h.name?.trim().toLowerCase() === 'content-type')
+    if (header?.value && !header.value.includes('{{')) return header.value
+  }
+  return text.trim() === '' || /^\s*(\[|\{(?!\{)|<|\{\{)/.test(text) ? undefined : 'text/plain'
 }
 
 function isEmptyValue(value: unknown) {
@@ -103,8 +127,7 @@ function Control({ field, value, onChange, settings }: Omit<Props, 'errors' | 's
       )
     case 'expression':
       return (
-        <TextField.Root value={typeof value === 'string' ? value : ''} spellCheck={false} placeholder="e.g. request.json.id"
-          style={{ fontFamily: 'var(--code-font-family)' }} onChange={(e) => onChange(e.target.value)} />
+        <ScribanField expression label={field.label} field={field.key} value={asText(value)} placeholder="e.g. request.json.id" onChange={onChange} />
       )
     case 'number':
       return <NumberControl field={field} value={value} onChange={onChange} />
@@ -121,8 +144,10 @@ function Control({ field, value, onChange, settings }: Omit<Props, 'errors' | 's
     case 'rows':
       return <RowsEditor field={field} value={Array.isArray(value) ? (value as JsonObject[]) : []} onChange={onChange} />
     default:
-      return (
-        <TextField.Root value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value)} />
+      return field.scriban ? (
+        <ScribanField label={field.label} field={field.key} value={asText(value)} block={field.scriban === 'block'} onChange={onChange} />
+      ) : (
+        <TextField.Root value={asText(value)} onChange={(e) => onChange(e.target.value)} />
       )
   }
 }
@@ -248,7 +273,7 @@ function RowsEditor({ field, value, onChange }: { field: ProcessorField; value: 
             <Flex key={index} gap="2" align="center">
               {columns.map((c) => (
                 <Box key={c.key} flexGrow="1" flexBasis="0" minWidth="0">
-                  <RowCell column={c} row={row} onChange={(v) => set(index, c.key, v)} />
+                  <RowCell column={c} rowsKey={field.key} row={row} onChange={(v) => set(index, c.key, v)} />
                 </Box>
               ))}
               <IconButton variant="ghost" color="gray" aria-label="Remove row"
@@ -268,7 +293,7 @@ function RowsEditor({ field, value, onChange }: { field: ProcessorField; value: 
   )
 }
 
-function RowCell({ column, row, onChange }: { column: ProcessorField; row: JsonObject; onChange: (value: unknown) => void }) {
+function RowCell({ column, rowsKey, row, onChange }: { column: ProcessorField; rowsKey: string; row: JsonObject; onChange: (value: unknown) => void }) {
   if (!isFieldVisible(column, row)) return <Text size="1" color="gray">n/a</Text>
   const value = row[column.key]
   switch (column.kind) {
@@ -283,10 +308,16 @@ function RowCell({ column, row, onChange }: { column: ProcessorField; row: JsonO
     case 'number':
       return <NumberControl field={column} value={value} onChange={onChange} compact />
     default: {
-      const code = column.kind === 'expression' || column.kind === 'template'
+      if (column.scriban || column.kind === 'expression') {
+        const block = column.scriban === 'block'
+        return (
+          <ScribanField label={column.label} field={`${rowsKey}.${column.key}`} value={asText(value)} placeholder={column.label}
+            expression={column.kind === 'expression'} block={block}
+            contentType={block ? templateContentType(column, row, asText(value)) : undefined} onChange={onChange} />
+        )
+      }
       return (
-        <TextField.Root value={typeof value === 'string' ? value : ''} placeholder={column.label} spellCheck={false}
-          style={code ? { fontFamily: 'var(--code-font-family)' } : undefined}
+        <TextField.Root value={asText(value)} placeholder={column.label} spellCheck={false}
           onChange={(e) => onChange(e.target.value)} />
       )
     }
@@ -307,9 +338,8 @@ function HeadersEditor({ value, onChange }: { value: Header[]; onChange: (value:
               onChange={(e) => set(index, { name: e.target.value })} />
           </Box>
           <Box flexGrow="1" minWidth="0">
-            <TextField.Root placeholder="Value or {{ template }}" value={header.value}
-              style={{ fontFamily: 'var(--code-font-family)' }}
-              onChange={(e) => set(index, { value: e.target.value })} />
+            <ScribanField label={header.name.trim() ? `${header.name.trim()} header` : 'Header value'} placeholder="Value or {{ template }}"
+              value={header.value ?? ''} onChange={(value) => set(index, { value })} />
           </Box>
           <IconButton variant="ghost" color="gray" aria-label="Remove header"
             onClick={() => onChange(value.filter((_, i) => i !== index))}>

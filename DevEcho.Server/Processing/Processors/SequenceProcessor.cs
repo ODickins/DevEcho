@@ -39,7 +39,7 @@ public sealed class SequenceProcessor(ScribanRenderer renderer) : Processor<Sequ
     public override IReadOnlyList<ProcessorField> Fields { get; } =
     [
         Field.Select("mode", "Order", ["cycle=In order, then start again", "stopAtLast=In order, then keep sending the last", "random=At random"]),
-        Field.Text("key", "Separate sequence per", "", "Optional Scriban, e.g. {{ request.headers[\"x-apikey\"] }}. Empty: one sequence for everyone."),
+        Field.ScribanLine("key", "Separate sequence per", "", "Optional Scriban, e.g. {{ request.headers[\"x-apikey\"] }}. Empty: one sequence for everyone."),
         new ProcessorField("responses", "Responses", ProcessorFieldKinds.Rows,
             new JsonArray(
                 new JsonObject { ["status"] = "202", ["contentType"] = "application/json", ["body"] = "{ \"state\": \"pending\" }" },
@@ -47,9 +47,9 @@ public sealed class SequenceProcessor(ScribanRenderer renderer) : Processor<Sequ
             "Status empty keeps the one from Response setup. Bodies are Scriban templates.",
             Columns:
             [
-                Field.Text("status", "Status", "200"),
+                Field.ScribanLine("status", "Status", "200"),
                 Field.Text("contentType", "Content-Type", "application/json"),
-                Field.Text("body", "Body (Scriban)", ""),
+                Field.ScribanBlock("body", "Body (Scriban)", ""),
             ]) with { Required = true },
     ];
 

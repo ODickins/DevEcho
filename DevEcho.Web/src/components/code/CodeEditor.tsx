@@ -5,7 +5,7 @@ import type { EditorLanguage } from './languages'
 export interface CodeEditorProps {
   value: string
   onChange?: (value: string) => void
-  /** json: validated JSON with formatting. scriban: JSON-like Scriban template with {{ }} suggestions. Others: highlighting only. */
+  /** json: validated JSON with formatting. scriban: JSON-like Scriban template with {{ }} suggestions (also -xml, -text, and -expression without braces). Others: highlighting only. */
   language: EditorLanguage
   /** Grows with its content between these heights (px). Ignored with fill. */
   minHeight?: number
@@ -16,6 +16,8 @@ export interface CodeEditorProps {
   /** Wrap long lines (default). Off, long lines scroll sideways. */
   wrap?: boolean
   label?: string
+  /** For settings that hold one line: Enter does nothing and pasted line breaks become spaces. */
+  singleLine?: boolean
   /** Extra problems to underline, e.g. from the template helper's preview. */
   markers?: EditorMarker[]
   /** Gives the parent a handle for inserting text at the cursor once the editor has loaded. */

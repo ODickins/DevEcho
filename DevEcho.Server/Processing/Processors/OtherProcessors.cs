@@ -83,7 +83,7 @@ public sealed class TagRequestProcessor(ScribanRenderer renderer) : Processor<Ta
 
     public override IReadOnlyList<ProcessorField> Fields { get; } =
     [
-        Field.Text("tags", "Tags", "", $"Separate tags with commas. Templates work, e.g. {{{{ request.json.type }}}}. Up to {MaxTags} per request, {MaxTagLength} characters each.") with { Required = true },
+        Field.ScribanLine("tags", "Tags", "", $"Separate tags with commas. Templates work, e.g. {{{{ request.json.type }}}}. Up to {MaxTags} per request, {MaxTagLength} characters each.") with { Required = true },
     ];
 
     protected override Task ExecuteAsync(ProcessorContext context, TagRequestSettings settings, CancellationToken cancellationToken)

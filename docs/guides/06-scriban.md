@@ -22,9 +22,12 @@ Most settings are [Scriban](https://github.com/scriban/scriban) templates: text 
 
 - `guid` makes a new id; `date.now` is the time.
 - `to_json value` and `parse_json text` convert JSON.
+- `remove_whitespace` takes out every space, tab and line break, and `trim` takes them off both ends: `{{ fake.phone.phone_number | remove_whitespace | to_json }}`. Both also work after `to_json`, inside the quotes it adds: `{{ to_json fake.phone.phone_number | remove_whitespace }}`.
 - `hmac.sha256 text key` signs text with a key.
 - `fake.name`, `fake.email`, `fake.uuid`, `fake.between 1 10`, `fake.pick ["a","b"]` make test data, and every Bogus generator is there as `fake.<group>.<kind>`, e.g. `fake.vehicle.vin` or `fake.phone.phone_number`.
 - `store.set "name" key "field" value` writes to a store from any template.
+
+The [template helper](/guides/template-helper) lists every function, with a description and an example.
 
 ## Examples
 
