@@ -30,10 +30,18 @@
         <PackageReference Include="YamlDotNet" Version="18.1.2" />
     </ItemGroup>
 
-    <ItemGroup>
-        <!-- Scriban's own API docs: the template editor's function list reads each function's summary, parameters and example from here. -->
-        <EmbeddedResource Include="$(PkgScriban)/lib/net8.0/Scriban.xml" LogicalName="Scriban.xml" />
-    </ItemGroup>
+    <!-- Scriban's own API docs: the template editor's function list reads each function's summary, parameters and example from here.
+         They come out of the package file itself, because the .NET SDK images restore packages without their XML docs
+         (NUGET_XMLDOC_MODE=skip). -->
+    <Target Name="EmbedScribanDocs" BeforeTargets="AssignTargetPaths" Condition="'$(DesignTimeBuild)' != 'true'">
+        <ItemGroup>
+            <ScribanPackage Include="$(PkgScriban)/*.nupkg" />
+        </ItemGroup>
+        <Unzip SourceFiles="@(ScribanPackage)" DestinationFolder="$(IntermediateOutputPath)scriban" Include="lib/net8.0/Scriban.xml" SkipUnchangedFiles="true" />
+        <ItemGroup>
+            <EmbeddedResource Include="$(IntermediateOutputPath)scriban/lib/net8.0/Scriban.xml" LogicalName="Scriban.xml" />
+        </ItemGroup>
+    </Target>
 
     <ItemGroup>
         <!-- The seed library (ready-made flows) from the repository root, copied beside the app so it ships in the image. -->
