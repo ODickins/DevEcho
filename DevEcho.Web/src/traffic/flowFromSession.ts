@@ -48,9 +48,10 @@ export function flowFromSession(detail: TrafficDetail): { flow: FlowInput; note:
     note,
     flow: {
       name: name.length > 120 ? name.slice(0, 119) + '…' : name,
-      description: `Made from a recorded call to ${detail.url} on ${new Date(detail.startedAt).toLocaleString()}.`,
+      // Without the query: it can hold keys, and the description travels with the flow when it's exported.
+      description: `Made from a recorded call to ${detail.host}${path} on ${new Date(detail.startedAt).toLocaleString()}.`,
       method: detail.method!.toUpperCase(),
-      pathTemplate: path,
+      pathTemplate: path.replace(/[{}]/g, '$&$&'), // Braces are route values in a template.
       priority: 0,
       enabled: true,
       branches: [{ name: 'Catch-all', enabled: true, isCatchAll: true, conditions: [], processors }],
