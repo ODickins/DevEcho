@@ -1,7 +1,7 @@
 import { Badge, Box, Card, Flex, IconButton, Switch, Text, Tooltip } from '@radix-ui/themes'
 import { ArrowLeftIcon, ArrowRightIcon, Cross2Icon, LockClosedIcon } from '@radix-ui/react-icons'
 import type { ProcessorField, ProcessorStep, ProcessorType } from '../api'
-import { isFieldVisible, ProcessorFieldEditor } from './ProcessorFieldEditor'
+import { effectiveSettings, isFieldVisible, ProcessorFieldEditor } from './ProcessorFieldEditor'
 import { ProcessorExtras } from './ProcessorExtras'
 import { FieldError } from './FieldError'
 import { StepTitle } from './StepTitle'
@@ -27,7 +27,9 @@ export function ProcessorCard({ step, type, index, locked, canMoveUp, canMoveDow
   const settings = step.settings ?? {}
   const prefix = errorPrefix
   const validation = useValidation()
-  const fields = type?.fields.filter((field) => isFieldVisible(field, settings)) ?? []
+  // Shown as the step runs; only what's changed here is written back.
+  const shown = effectiveSettings(type, settings)
+  const fields = type?.fields.filter((field) => isFieldVisible(field, shown)) ?? []
   // Errors no field below shows (an unknown type, a hidden setting, a rule across settings): listed under the header.
   const otherErrors = unclaimedStepErrors(errors, prefix, fields.map((f) => f.key))
   const setField = (field: ProcessorField, value: unknown) => {
@@ -94,10 +96,10 @@ export function ProcessorCard({ step, type, index, locked, canMoveUp, canMoveDow
               onBlur={onLeave(() => validation.touch(`${prefix}.${field.key}`))}>
               <ProcessorFieldEditor
                 field={field}
-                value={settings[field.key]}
+                value={shown[field.key]}
                 errors={fieldErrors(errors, `${prefix}.${field.key}`, field)}
                 showRequired={validation.isTouched(`${prefix}.${field.key}`)}
-                settings={settings}
+                settings={shown}
                 onChange={(value) => setField(field, value)}
               />
             </div>

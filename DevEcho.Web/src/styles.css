@@ -608,6 +608,65 @@ html, body, #root {
   }
 }
 
+/* Endpoint tree (import from an OpenAPI spec). */
+.endpoint-tree {
+  border: 1px solid var(--gray-a5);
+  border-radius: var(--radius-3);
+  overflow: hidden;
+}
+.endpoint-scroll { max-height: min(380px, 34vh); }
+.endpoint-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 36px;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-2);
+}
+.endpoint-all {
+  padding: var(--space-2) var(--space-4);
+  border-radius: 0;
+  background: var(--gray-a2);
+  border-bottom: 1px solid var(--gray-a5);
+}
+.endpoint-group {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1;
+  min-width: 0;
+  min-height: 28px;
+  cursor: pointer;
+  border-radius: var(--radius-2);
+}
+.endpoint-group:focus-visible { outline: 2px solid var(--focus-8); }
+.endpoint-chevron { flex-shrink: 0; transition: transform 120ms; }
+.endpoint-group[data-state='open'] .endpoint-chevron { transform: rotate(90deg); }
+.endpoint-children {
+  margin-left: calc(var(--space-2) + 7px);
+  padding-left: var(--space-3);
+  border-left: 1px solid var(--gray-a4);
+}
+.endpoint-leaf { cursor: pointer; }
+.endpoint-leaf:hover { background: var(--gray-a3); }
+.endpoint-method { flex-shrink: 0; min-width: 52px; justify-content: center; font-family: var(--code-font-family); }
+.endpoint-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-3);
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.endpoint-source { overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .endpoint-row { gap: var(--space-2); }
+  .endpoint-children { margin-left: 7px; padding-left: var(--space-1); }
+}
+
 /* Clickable badges (Identity check helper). */
 .chip-button { cursor: pointer; border: 0; font-family: inherit; }
 .chip-button:focus-visible { outline: 2px solid var(--focus-8); outline-offset: 1px; }

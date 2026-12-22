@@ -25,6 +25,10 @@ public sealed class PublishMessageValidationTests(ValidationFixture fixture)
     [InlineData("""{ "broker": "serviceBus", "connectionString": "Endpoint=sb://localhost;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;", "entity": "queue.1" }""")]
     [InlineData("""{ "broker": "sqs", "queueUrl": "http://localhost:9324/000000000000/orders", "region": "eu-west-2", "serviceUrl": "http://localhost:9324", "accessKeyId": "x", "secretAccessKey": "y" }""")]
     [InlineData("""{ "broker": "sqs", "queueUrl": "https://sqs.us-east-1.amazonaws.com/1/orders.fifo", "region": "us-east-1", "messageGroupId": "{{ request.json.customer }}" }""")]
+    [InlineData("""{ "deliverTo": "inbox", "broker": "rabbitmq", "routingKey": "orders" }""")]
+    [InlineData("""{ "deliverTo": "inbox", "broker": "kafka", "topic": "orders", "bootstrapServers": "not a server" }""")]
+    [InlineData("""{ "deliverTo": "inbox", "broker": "serviceBus", "entity": "queue.1" }""")]
+    [InlineData("""{ "deliverTo": "inbox", "broker": "sqs", "queueUrl": "orders" }""")]
     public void Valid_settings_pass(string settings) =>
         Assert.Empty(fixture.CheckOne("publish-message", settings));
 
@@ -44,6 +48,9 @@ public sealed class PublishMessageValidationTests(ValidationFixture fixture)
     [InlineData("""{ "broker": "rabbitmq", "amqpUri": "amqp://localhost/", "routingKey": "q", "timeoutMs": 200 }""", "timeoutMs")]
     [InlineData("""{ "broker": "rabbitmq", "amqpUri": "amqp://localhost/", "routingKey": "q", "contentType": "not a type" }""", "contentType")]
     [InlineData("""{ "broker": "nats", "routingKey": "q" }""", "broker")]
+    [InlineData("""{ "deliverTo": "inbox", "broker": "rabbitmq" }""", "routingKey")]
+    [InlineData("""{ "deliverTo": "inbox", "broker": "kafka", "topic": "orders created" }""", "topic")]
+    [InlineData("""{ "deliverTo": "post office", "broker": "kafka", "topic": "orders" }""", "deliverTo")]
     public void Invalid_settings_fail_on_the_field(string settings, string field)
     {
         var errors = fixture.CheckOne("publish-message", settings);

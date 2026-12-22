@@ -98,6 +98,8 @@ export interface ProcessorType {
   category: ProcessorCategory
   isBodyWriter: boolean
   fields: ProcessorField[]
+  /** What the step uses for settings a saved flow leaves out. */
+  defaults?: JsonObject | null
 }
 
 /** A file in the fixtures folder. */
@@ -484,6 +486,41 @@ export interface FlowImportResult {
   problems: { index: number; name: string | null; errors: Record<string, string[]> }[]
 }
 
+/** An operation in an OpenAPI spec. */
+export interface OpenApiEndpoint {
+  /** Names it in an import, e.g. "GET /pets/{petId}". */
+  id: string
+  method: string
+  /** The flow's path, without the prefix. */
+  path: string
+  name: string
+  tag: string | null
+  deprecated: boolean
+}
+
+export interface OpenApiSpec {
+  title: string
+  version: string
+  /** e.g. "OpenAPI 3.1" */
+  format: string
+  /** The path of the spec's first server, e.g. "/api/v3", or empty. */
+  basePath: string
+  endpoints: OpenApiEndpoint[]
+  /** Problems in the spec that didn't stop us reading it. */
+  warnings: string[]
+  /** The spec itself, when the server fetched it. */
+  text: string | null
+}
+
+export interface OpenApiImportInput {
+  text: string
+  endpoints: string[]
+  pathPrefix: string
+  /** Answer with the spec's examples where it has them, instead of fake data. */
+  useExamples: boolean
+  onConflict: ImportConflict
+}
+
 /** What POST /flows/validate says about a draft: the same error keys a save would return, without saving. */
 export interface FlowValidation {
   valid: boolean
@@ -654,6 +691,11 @@ export const api = {
   templateRender: (input: { template: string; contentType?: string; expression?: boolean }, signal?: AbortSignal) =>
     request<TemplateCheck>('/templates/render', { method: 'POST', body: JSON.stringify(input), signal }),
   templateFunctions: () => request<TemplateFunction[]>('/templates/functions'),
+  /** Lists the endpoints in an OpenAPI spec, sent as text or fetched by the server. Changes nothing. */
+  readOpenApi: (input: { text?: string; url?: string }) =>
+    request<OpenApiSpec>('/openapi/read', { method: 'POST', body: JSON.stringify(input) }),
+  importOpenApi: (input: OpenApiImportInput) =>
+    request<FlowImportResult>('/openapi/import', { method: 'POST', body: JSON.stringify(input) }),
   uploadFile: async (file: File) => {
     const form = new FormData()
     form.append('file', file)

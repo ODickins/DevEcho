@@ -41,7 +41,7 @@ public static partial class AdminApi
         api.MapGet("/processors", (ProcessorRegistry registry) =>
             registry.All
                 .OrderBy(p => p.Name)
-                .Select(p => new ProcessorTypeDto(p.Type, p.Name, p.Description, p.Category, p.IsBodyWriter, p.Fields.Select(ToFieldDto).ToList())));
+                .Select(p => new ProcessorTypeDto(p.Type, p.Name, p.Description, p.Category, p.IsBodyWriter, p.Fields.Select(ToFieldDto).ToList(), p.DefaultSettings)));
 
         api.MapPost("/templates/validate", (TemplateValidationInput input) =>
         {
@@ -53,6 +53,7 @@ public static partial class AdminApi
         MapFlows(api.MapGroup("/flows"), paths);
         MapTransfer(api.MapGroup("/flows"), paths);
         MapTemplates(api.MapGroup("/flow-templates"), paths);
+        MapOpenApi(api.MapGroup("/openapi"), paths);
         MapExtras(api, paths);
         MapHistory(api.MapGroup("/history"));
         return app;

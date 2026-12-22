@@ -98,7 +98,7 @@ While working on the UI, `npm run dev` in `DevEcho.Web` gives hot reload on http
    | Group | Processors |
    | --- | --- |
    | Body writer (one per branch) | Scriban body, File download, Proxy to real upstream (can record replies as draft branches), Sequence, Static file (from `FixturesPath`) |
-   | Calls | Webhook (reply saved as `vars.<saveAs>`), Send email (SMTP), Publish message (RabbitMQ, Kafka, Azure Service Bus, Amazon SQS), Callback later (after the response, shown in History linked to its request) |
+   | Calls | Webhook (reply saved as `vars.<saveAs>`), Send email (SMTP), Post to inbox (fake SMS, push or any event), Publish message (RabbitMQ, Kafka, Azure Service Bus, Amazon SQS, or our Inbox), Callback later (after the response, shown in History linked to its request) |
    | Checks | Validate request (JSON schema / OpenAPI), Auth check (JWT / Basic / API key), Rate limit, CORS, Fault injection |
    | Data | Set variables, Fake data, Stateful store (`store.<name>[key].<field>`, persisted in SQLite), Store transaction |
    | Timing | Delay (with random margin %) |
@@ -134,6 +134,10 @@ Templates use [Scriban](https://github.com/scriban/scriban). Available values:
 | `flow.name`, `branch.name`, `vars.x` | Context, and values shared between processors |
 | `guid`, `to_json x`, `parse_json s`, `x \| remove_whitespace`, `x \| trim` | Helpers, plus all Scriban built-ins (`date.now`, `string.upcase`, ...) |
 | `x \| xml.escape`, `to_xml x "Root"`, `parse_xml s`, `xml.xpath s "//a"`, `soap.envelope s`, `soap.fault "msg"` | XML and SOAP helpers. See the "XML and SOAP" guide (docs/guides/18-xml-and-soap.md) |
+
+## Import an OpenAPI spec
+
+**Import**, **OpenAPI spec** on the Flows page reads a Swagger 2.0 or OpenAPI 3.x spec (a file or an address, JSON or YAML), shows its endpoints in a tree, and makes a flow for each one you tick. The flows take any request and answer with fake data in the shape the spec describes, after 80 ms give or take 25%. Send `Prefer: code=404` to get one of the spec's other answers. See the "Import an OpenAPI spec" guide (docs/guides/19-openapi-import.md).
 
 ## Flow templates
 
@@ -255,13 +259,13 @@ Set in `appsettings.json` under `DevEcho`, or as environment variables such as `
 
 ## SMTP inbox
 
-We also run an SMTP server on a second port (2525) that accepts any mail from anyone, with no sign-in, and shows it on the **Inbox** page (like smtp4dev). Point your app's mail settings at `localhost:2525`. STARTTLS is offered but optional: clients that ask for it upgrade, others stay plain. Without a configured certificate we create a DevEcho Development CA on first start (`devecho-ca.pfx`, next to the database, so in the `/data` volume in Docker) and use it to issue the SMTP certificate (`smtp-certificate.pfx`). The certificate is issued again from the same CA when `PublicHost` changes or it nears expiry. Developers trust the CA once: download it from Connection settings on the Inbox page or `/admin/api/mail/ca.crt`. The Inbox guide has the commands for Windows, macOS and Linux. A Send email step can also deliver straight to the Inbox. The inbox has its own `MailDbContext` (same SQLite file, migrations in `DevEcho.Server/Mail/Migrations`, history table `__MailMigrationsHistory`). Settings live under `DevEcho:Smtp`:
+We also run an SMTP server on a second port (2525) that accepts any mail from anyone, with no sign-in, and shows it on the **Inbox** page (like smtp4dev). Point your app's mail settings at `localhost:2525`. STARTTLS is offered but optional: clients that ask for it upgrade, others stay plain. Without a configured certificate we create a DevEcho Development CA on first start (`devecho-ca.pfx`, next to the database, so in the `/data` volume in Docker) and use it to issue the SMTP certificate (`smtp-certificate.pfx`). The certificate is issued again from the same CA when `PublicHost` changes or it nears expiry. Developers trust the CA once: download it from Connection settings on the Inbox page or `/admin/api/mail/ca.crt`. The Inbox guide has the commands for Windows, macOS and Linux. A Send email step can also deliver straight to the Inbox. The Messages tab beside it shows what flows post with a Post to inbox step, or a Publish message step set to our Inbox. The inbox has its own `MailDbContext` (same SQLite file, migrations in `DevEcho.Server/Mail/Migrations`, history table `__MailMigrationsHistory`). Settings live under `DevEcho:Smtp`:
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `Smtp:Enabled` | `true` | Runs the SMTP listener |
 | `Smtp:Port` | `2525` | Port we accept mail on (map it in Docker) |
-| `Smtp:Retention` | `7.00:00:00` | How long mail is kept. `00:00:00` keeps it forever. Cleaned up on `HistoryCleanupInterval` |
+| `Smtp:Retention` | `7.00:00:00` | How long mail and messages from flows are kept. `00:00:00` keeps them forever. Cleaned up on `HistoryCleanupInterval` |
 | `Smtp:MaxMessageSize` | `26214400` | Largest message accepted, in bytes |
 | `Smtp:PublicHost` | none | Host name or IP apps use to reach us (a Kubernetes LoadBalancer, say). Shown in the UI and added to our certificate |
 | `Smtp:PublicPort` | `Smtp:Port` | Port apps connect to, when it differs from the one we listen on |

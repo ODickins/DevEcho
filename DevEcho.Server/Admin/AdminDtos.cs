@@ -56,13 +56,15 @@ public sealed record ProcessorFieldDto(
     bool Required = false,
     string? Scriban = null);
 
+/// <param name="Defaults">What the step uses for settings a saved flow leaves out; a new step starts from the fields' defaults instead.</param>
 public sealed record ProcessorTypeDto(
     string Type,
     string Name,
     string Description,
     string Category,
     bool IsBodyWriter,
-    IReadOnlyList<ProcessorFieldDto> Fields);
+    IReadOnlyList<ProcessorFieldDto> Fields,
+    JsonObject? Defaults = null);
 
 public sealed record HistorySummaryDto(
     Guid Id,

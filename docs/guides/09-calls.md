@@ -25,8 +25,23 @@ Every message field can use templates. Cc, Bcc and Reply-to are optional.
 
 Press **Send test email** on the card to check the settings. The result is saved as `vars.email` (`sent`, `message_id`, `to`, `error`).
 
+## Post to inbox
+Posts a message to the **Messages** tab of our [Inbox](/guides/inbox): a fake SMS, a push notification, a queue message or any event. Use it when you mock an API that sends something, so you can see what it was asked to send.
+
+- **Channel** says what kind of message it is, such as `SMS`. The Inbox filters by it.
+- **Body** is the message, as text, JSON or XML.
+- **Title**, **From** and **To** are optional. Without a title, the message shows its channel and who it went to.
+- **Details** are extra values to show beside it, such as the credits it cost. A detail that renders empty is left out.
+
+Every field can use templates. The result is saved as `vars.posted` (`id`, `channel`, `faked`), so the response can answer with the message's ID: `{ "messageId": "{{ vars.posted.id }}" }`. Nothing leaves this server, so the step still posts when **Fake outside calls** is on in the debugger.
+
 ## Publish message
 Publishes a message to a queue or topic while the request is answered, so you can mock an API that hands work to a queue: take the order over HTTP, answer `202`, and put an `order.created` event where your worker listens.
+
+**Deliver to** picks where it goes:
+
+- **Our Inbox (built in)**, the default for new steps: the message appears on the Messages tab of the [Inbox](/guides/inbox) straight away, under its queue, topic or routing key. No broker or connection string is needed.
+- **The broker**: the real one, or an emulator. Steps saved before this choice existed keep publishing to their broker.
 
 | Broker | What you give it |
 | --- | --- |
@@ -49,7 +64,7 @@ We tell you when a message goes nowhere: RabbitMQ publishes with confirms, so a 
 
 Connection strings, the AMQP URI and passwords are stored encrypted, or write `{{ env.NAME }}` to read them from an environment variable. We keep one connection per broker setting open between requests. Like webhooks, we never connect to cloud metadata addresses (`DevEcho__BlockedOutboundNetworks`). For Kafka we check the bootstrap servers; the brokers they point to are whatever the cluster advertises.
 
-In the debugger, **Fake outside calls** skips the publish and saves `faked: true`.
+In the debugger, **Fake outside calls** skips publishing to a broker and saves `faked: true`. Our Inbox still gets its messages.
 
 ## Callback later
 Calls another system **after** the response has gone out, for example a delivery receipt a few seconds after an SMS is accepted. Set the delay, a random margin, and retries (1 s, 2 s, 4 s…). Each callback appears on History marked **Callback**, with a link to the request that caused it.

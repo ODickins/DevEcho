@@ -1,15 +1,17 @@
-import { useQuery } from '@tanstack/react-query'
 import { Badge } from '@radix-ui/themes'
-import { mailApi } from './mailApi'
+import { useUnread } from './useUnread'
 import './inbox.css'
 
-/** Unread count beside "Inbox" in the top bar. Polls quietly; hidden when nothing is unread. */
+/** Unread mail and messages beside "Inbox" in the top bar. Polls quietly; hidden when nothing is unread. */
 export function InboxNavBadge() {
-  const unread = useQuery({ queryKey: ['mail-unread'], queryFn: mailApi.unread, refetchInterval: 5000 })
-  const count = unread.data?.unread ?? 0
+  const { mail, messages } = useUnread()
+  return <UnreadBadge count={mail + messages} />
+}
+
+export function UnreadBadge({ count, soft }: { count: number; soft?: boolean }) {
   if (count === 0) return null
   return (
-    <Badge size="1" variant="solid" radius="full" aria-label={`${count} unread`}>
+    <Badge size="1" variant={soft ? 'soft' : 'solid'} radius="full" aria-label={`${count} unread`}>
       {count > 99 ? '99+' : count}
     </Badge>
   )
