@@ -68,6 +68,14 @@
               ]
             },
             "name": "Mark it captured"
+          },
+          {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
+            }
           }
         ]
       },
@@ -98,6 +106,14 @@
             "settings": {
               "statusCode": 404,
               "headers": []
+            }
+          },
+          {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
             }
           },
           {
@@ -140,6 +156,14 @@
             }
           },
           {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
+            }
+          },
+          {
             "type": "static-body",
             "enabled": true,
             "settings": {
@@ -161,6 +185,14 @@
             "settings": {
               "statusCode": 401,
               "headers": []
+            }
+          },
+          {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
             }
           },
           {

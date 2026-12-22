@@ -69,6 +69,14 @@
             }
           },
           {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
+            }
+          },
+          {
             "type": "capture-upload",
             "enabled": true,
             "settings": {
@@ -120,6 +128,14 @@
             }
           },
           {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
+            }
+          },
+          {
             "type": "scriban-body",
             "enabled": true,
             "settings": {
@@ -168,6 +184,14 @@
             }
           },
           {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
+            }
+          },
+          {
             "type": "scriban-body",
             "enabled": true,
             "settings": {
@@ -202,6 +226,14 @@
                   "value": "Bearer authorization_uri=https://login.microsoftonline.com/common/oauth2/authorize resource_id=https://storage.azure.com"
                 }
               ]
+            }
+          },
+          {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
             }
           },
           {

@@ -66,6 +66,14 @@
               ]
             },
             "name": "Keep it for capture"
+          },
+          {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
+            }
           }
         ]
       },
@@ -99,6 +107,14 @@
             }
           },
           {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
+            }
+          },
+          {
             "type": "scriban-body",
             "enabled": true,
             "settings": {
@@ -120,6 +136,14 @@
             "settings": {
               "statusCode": 401,
               "headers": []
+            }
+          },
+          {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
             }
           },
           {
