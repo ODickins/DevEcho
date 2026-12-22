@@ -8,7 +8,8 @@ A **flow** matches on two things only: the **method** and the **path**.
 
 - Methods include GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS, the new **QUERY** method, and **ANY**.
 - Paths can hold route values: `/api/orders/{id}` matches `/api/orders/42`, and templates read it as `request.route.id`. `{**rest}` catches the rest of a path.
-- When several flows match, the one with the higher **priority** number wins.
+- When several flows match, the one with the higher **priority** number wins. With the same priority, the path with fewer route values goes first, so `/orders/latest` beats `/orders/{id}`.
+
 
 ## Groups
 

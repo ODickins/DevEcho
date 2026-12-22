@@ -47,6 +47,7 @@ Useful admin endpoints (all under the admin path):
 | `GET /admin/api/messages?channel=...&search=...` | Messages flows posted to the Inbox (`post-to-inbox`, or `publish-message` with `deliverTo` `inbox`). `GET /admin/api/messages/{id}` has the full `body` and `details`. |
 | `GET /admin/api/stores?name=...` | What stores hold now. `POST` (add) or `PUT` (replace) `/admin/api/stores/entry` with `{ "storeName", "key", "data": { } }` sets up a record before a test; `DELETE /admin/api/stores?name=...` resets a store. |
 | `GET /admin/api/history` | Recorded requests and responses. |
+| `GET /admin/api/history/{id}/flow` | A flow made from a recorded request (`?unmatched=true` on the list finds those no flow answered). Nothing is saved: send `flow` from the answer to `POST /admin/api/flows`. `?anyId=true` turns ids in the path into route values; `?copyAnswer=true` copies the recorded answer when a flow gave one. Secrets are left out of the path and example request, and named in `hiddenInRequest`. |
 | `GET /admin/api/identity/providers` | Mock identity providers; each answers at `/admin/idp/<slug>`. |
 
 ## The flow model

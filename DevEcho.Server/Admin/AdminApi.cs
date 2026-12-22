@@ -254,6 +254,8 @@ public static partial class AdminApi
 
     private static void MapHistory(RouteGroupBuilder history)
     {
+        MapHistoryFlow(history);
+
         history.MapGet("/", async (
             DevEchoDbContext db,
             Guid? flowId,
