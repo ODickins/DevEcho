@@ -1,12 +1,13 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { fromTestRequest, isEmptyExample, toCurl } from '../example'
-import { useMutation } from '@tanstack/react-query'
+import { Link } from 'react-router'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Badge, Box, Button, Callout, Dialog, Flex, Grid, ScrollArea, SegmentedControl, Select, Tabs, Text,
   TextField, Tooltip,
 } from '@radix-ui/themes'
 import {
-  BookmarkIcon, CheckCircledIcon, CheckIcon, CopyIcon, CrossCircledIcon, ExclamationTriangleIcon, LockClosedIcon, MagicWandIcon,
+  BookmarkIcon, CheckCircledIcon, CheckIcon, CopyIcon, CounterClockwiseClockIcon, CrossCircledIcon, ExclamationTriangleIcon, LockClosedIcon, MagicWandIcon,
   PaperPlaneIcon, PlayIcon,
 } from '@radix-ui/react-icons'
 import { api, ApiError, HTTP_METHODS, type FlowInput, type FlowTestResult, type HistoryDetail, type TestRequest } from '../api'
@@ -106,8 +107,8 @@ export function toRequest(draft: Draft): TestRequest {
 }
 
 /**
- * API-client style dialog for trying a flow. Runs the flow as it is in the editor (saved or not)
- * on the server; nothing is saved or recorded in History.
+ * API-client style dialog for trying a flow. The request takes the same path as a real one, with the flow as it is
+ * in the editor (saved or not) in place of its saved version, and is recorded in History.
  */
 export function TestDialog({ flow, flowId, initial, trigger, onSaveExample }: {
   flow: FlowInput
@@ -122,7 +123,11 @@ export function TestDialog({ flow, flowId, initial, trigger, onSaveExample }: {
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<Draft>(() => blankDraft(flow))
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }))
-  const send = useMutation({ mutationFn: () => api.testFlow(flow, toRequest(draft), flowId ?? initial?.flowId ?? undefined) })
+  const queryClient = useQueryClient()
+  const send = useMutation({
+    mutationFn: () => api.testFlow(flow, toRequest(draft), flowId ?? initial?.flowId ?? undefined),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['history'] }),
+  })
   const example = useExample(flow, setDraft)
   const [note, setNote] = useState<string | null>(null)
   const flash = (text: string) => { setNote(text); window.setTimeout(() => setNote((n) => (n === text ? null : n)), 2500) }
@@ -156,7 +161,7 @@ export function TestDialog({ flow, flowId, initial, trigger, onSaveExample }: {
             {initial ? `Replay request #${initial.id}` : `Test “${flow.name || 'New flow'}”`}
           </Dialog.Title>
           <Dialog.Description size="2" color="gray">
-            Runs the flow as it is in the editor, including unsaved changes. Nothing is saved or recorded in History.
+            Sends a real request to the flow as it is in the editor, unsaved changes included. Outside calls go out, and it shows up in History.
           </Dialog.Description>
         </Box>
 
@@ -222,7 +227,7 @@ export function TestDialog({ flow, flowId, initial, trigger, onSaveExample }: {
                 </Callout.Root>
               </Box>
             ) : send.data ? (
-              <ResultPane result={send.data} />
+              <ResultPane result={send.data} enabled={flow.enabled} />
             ) : (
               <Flex align="center" justify="center" flexGrow="1">
                 <EmptyState compact icon={<PaperPlaneIcon />} title="No response yet">
@@ -309,10 +314,37 @@ export function RequestEditor({ draft, onChange: set, startTab = 'query', templa
     </Tabs.Root>  )
 }
 
-function ResultPane({ result }: { result: FlowTestResult }) {
-  const bodyBytes = useMemo(() => new TextEncoder().encode(result.body ?? ''), [result.body])
+/** Says so when the flow being tested isn't the one a real request would get, or gets no real requests at all. */
+export function RoutingNote({ otherFlow, flowName, enabled }: { otherFlow: boolean; flowName: string | null; enabled: boolean }) {
+  if (!otherFlow && enabled) return null
+  return (
+    <Callout.Root color="orange" size="1">
+      <Callout.Icon><ExclamationTriangleIcon /></Callout.Icon>
+      <Callout.Text>
+        {otherFlow
+          ? `“${flowName}” answered this request, not the flow you're editing. Real requests like this one go there too. Check both flows' paths, priorities and conditions.`
+          : 'This flow is switched off, so real requests don’t reach it. We ran it anyway.'}
+      </Callout.Text>
+    </Callout.Root>
+  )
+}
+
+/** Opens the request's History entry in a new tab, so the dialog and unsaved edits stay as they are. */
+export function HistoryLink({ id }: { id: string | null }) {
+  if (!id) return null
+  return (
+    <Button asChild size="1" variant="soft" color="gray">
+      <Link to={`/history/${id}`} target="_blank"><CounterClockwiseClockIcon /> View in History</Link>
+    </Button>
+  )
+}
+
+function ResultPane({ result, enabled }: { result: FlowTestResult; enabled: boolean }) {
+  const bodyBytes = useMemo(
+    () => (result.bodyData ? base64ToBytes(result.bodyData) : new TextEncoder().encode(result.body ?? '')),
+    [result.body, result.bodyData])
   const size = bodyBytes.length
-  const matched = result.methodMatched && result.pathMatched
+  const matched = (result.methodMatched && result.pathMatched) || result.otherFlow
   return (
     <Tabs.Root defaultValue="body" style={{ display: 'flex', flexDirection: 'column', minHeight: 0, flexGrow: 1 }}>
       <Flex gap="3" align="center" px="4" pt="4" wrap="wrap">
@@ -322,7 +354,19 @@ function ResultPane({ result }: { result: FlowTestResult }) {
         {result.branchName && (
           <Text size="2">Branch {result.branchIndex! + 1}, {result.branchName}</Text>
         )}
+        <Box ml="auto"><HistoryLink id={result.historyId} /></Box>
       </Flex>
+      {(result.otherFlow || (!enabled && matched)) && (
+        <Box px="4" pt="3"><RoutingNote otherFlow={result.otherFlow} flowName={result.flowName} enabled={enabled} /></Box>
+      )}
+      {result.connectionClosed && (
+        <Box px="4" pt="3">
+          <Callout.Root color="orange" size="1">
+            <Callout.Icon><ExclamationTriangleIcon /></Callout.Icon>
+            <Callout.Text>We closed the connection before the answer was complete, as this flow asks. Below is what the caller received.</Callout.Text>
+          </Callout.Root>
+        </Box>
+      )}
       {!matched && (
         <Box px="4" pt="3">
           <Callout.Root color="orange" size="1">
@@ -338,7 +382,7 @@ function ResultPane({ result }: { result: FlowTestResult }) {
       {matched && !result.branchName && (
         <Box px="4" pt="3">
           <Callout.Root color="orange" size="1">
-            <Callout.Text>No branch applied (the Catch-all is off), so the request would fall through to other flows.</Callout.Text>
+            <Callout.Text>No branch applied (the Catch-all is off), and no other flow took the request.</Callout.Text>
           </Callout.Root>
         </Box>
       )}

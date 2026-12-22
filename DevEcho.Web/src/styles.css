@@ -481,9 +481,29 @@ html, body, #root {
 
 /* Popovers never run off a phone screen. */
 .rt-PopoverContent { max-width: calc(100vw - 24px) !important; }
-/* Debugger on narrow windows: steps above the state, and the pair scrolls together. */
+/* Debugger: steps | settings of the step | state. The rows are bounded, so each panel scrolls inside itself. */
+.debug-grid {
+  flex-grow: 1;
+  min-height: 0;
+  grid-template-columns: 340px minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.debug-grid > * { min-width: 0; }
+.debug-step-list { width: 338px; }
+/* Marks a tab whose state changed in the last step. A dot, so all five tabs fit beside the settings. */
+.changed-dot { display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--amber-9); vertical-align: middle; }
+/* Tablets and small laptops: settings above the state, beside the steps. */
+@media (max-width: 1279px) {
+  .debug-grid { grid-template-columns: 340px minmax(0, 1fr); grid-template-rows: repeat(2, minmax(0, 1fr)); }
+  .debug-steps { grid-row: 1 / -1; }
+}
+/* Narrow windows: one under the other, scrolling together. */
 @media (max-width: 1023px) {
-  .debug-grid { overflow-y: auto; grid-auto-rows: minmax(320px, auto); }
+  /* contain: long step names and tabs never push the dialog wider than the screen. */
+  .debug-grid { display: flex; flex-direction: column; overflow-y: auto; contain: inline-size; }
+  .debug-grid > * { flex: 0 0 auto; }
+  .debug-settings, .debug-state { height: 380px; }
+  .debug-step-list { width: 100%; }
 }
 /* Vertical lists inside popovers: Radix's table-display scroll wrapper would size to the widest row and push it past the edge. */
 .rt-PopoverContent .rt-ScrollAreaViewport > div { display: block !important; min-width: 0 !important; width: 100% !important; }

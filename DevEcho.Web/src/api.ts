@@ -234,6 +234,16 @@ export interface FlowTestResult {
   error: string | null
   steps: StepLog[]
   storeOutcome?: string | null
+  /** The request's entry in History; null for paths flows never see. */
+  historyId: string | null
+  /** The flow that answered; null when none did. */
+  flowName: string | null
+  /** A different flow than the one tested answered, because it comes first for this request. */
+  otherFlow: boolean
+  /** The flow closed the connection instead of finishing its answer. */
+  connectionClosed: boolean
+  /** The body as base64 when it isn't text. */
+  bodyData: string | null
 }
 
 export interface StoredFile {
@@ -286,6 +296,11 @@ export interface DebugSession {
   elapsedMs: number
   /** The step that just ran was a Breakpoint that asked to pause. */
   paused: boolean
+  /** Set once the run is finished and recorded. */
+  historyId: string | null
+  flowName: string | null
+  /** A different flow than the one in the editor answers, because it comes first for this request. */
+  otherFlow: boolean
 }
 
 export interface DebugStateInput {
@@ -629,7 +644,7 @@ export const api = {
   /** Checks a draft with the same rules as a save, without saving it. */
   validateFlow: (input: FlowInput, signal?: AbortSignal) =>
     request<FlowValidation>('/flows/validate', { method: 'POST', body: JSON.stringify(input), signal }),
-  /** Runs a flow (saved or not) against a request. Nothing is saved or recorded in history. */
+  /** Sends a request through the server like a real one, with this flow (unsaved edits included) in place of its saved version. */
   testFlow: (flow: FlowInput, testRequest: TestRequest, flowId?: string) =>
     request<FlowTestResult>('/flows/test', { method: 'POST', body: JSON.stringify({ flow, request: testRequest, flowId }) }),
   /** The template helper: runs the steps before a processor (outside calls faked, store untouched) and renders a draft. */

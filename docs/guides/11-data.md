@@ -62,7 +62,7 @@ Keeps uploaded files so you can look at them later. **Keep** either every file i
 - `vars.uploads` lists what this request kept: `id`, `file_name`, `field`, `content_type`, `size`, `url`.
 - The admin API has them too: `GET /admin/api/uploads?bucket=<name>`, `GET /admin/api/uploads/<id>/content`, and `DELETE /admin/api/uploads?bucket=<name>`.
 
-Kept files are deleted with history, after the same retention. The Test dialog and the debugger don't keep anything.
+Kept files are deleted with history, after the same retention. Files sent from Test and Debug are kept too.
 
 ## Expectations
 Records each time the step runs, under a name, so an automated test can ask "was this called 3 times?", like WireMock's verify. **Also record** keeps one value per call, e.g. `{{ request.json.to }}`, so a test can ask about one recipient.
@@ -77,7 +77,7 @@ Ask from a test with a GET:
 | `GET /admin/api/expectations/sms-sent` | The count and the latest calls |
 | `DELETE /admin/api/expectations/sms-sent` | Starts the count again; do this at the start of each test |
 
-Both answers carry `{ ok, count, expected, message, calls }`, so a failed test can print what happened. Counts are kept in memory: a restart starts them from zero. Only real requests count, not the Test dialog or the debugger.
+Both answers carry `{ ok, count, expected, message, calls }`, so a failed test can print what happened. Counts are kept in memory: a restart starts them from zero. Requests sent from Test and Debug count too.
 
 ## Stateful store
 Keeps values **between requests**, so a mock can remember what happened before. A store has a name, a key and fields:

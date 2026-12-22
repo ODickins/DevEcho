@@ -108,11 +108,11 @@ While working on the UI, `npm run dev` in `DevEcho.Web` gives hot reload on http
 
 Secrets (SMTP passwords, JWT secrets) are encrypted with ASP.NET Data Protection when saved; the keys live in a `keys` folder next to the database.
 
-The flow editor's **Debug** button steps through the branch one processor at a time (`{AdminPath}/api/debug`), shows `vars`, `response`, `request`, `steps` and `store` between steps, lets you edit the state and set breakpoints, and can fake outside calls.
+The flow editor's **Debug** button steps through the branch one processor at a time (`{AdminPath}/api/debug`), shows `vars`, `response`, `request`, `steps` and `store` and each step's settings between steps, lets you edit the state and set breakpoints, and can fake outside calls. Otherwise it behaves like a real request too, and is recorded once the last step has run.
 
 The **Dashboard** reads `{AdminPath}/api/stats?range=1h|24h|7d&flowId=`. The **Guides** are the Markdown files in `docs/guides`, bundled into the UI at build time; add a file with `title` and `group` front matter to add a page.
 
-The flow editor's **Test** button opens an API-client dialog that runs the flow as it is in the editor (unsaved changes included) against a request you build, via `POST {AdminPath}/api/flows/test`. Test runs are not recorded in history.
+The flow editor's **Test** button opens an API-client dialog that sends a request you build through the same path as a real one, with the flow as it is in the editor (unsaved changes included), via `POST {AdminPath}/api/flows/test`. Outside calls go out, and it is recorded in history like any other request.
 
 The editor checks a flow as you leave each field and before saving, via `POST {AdminPath}/api/flows/validate` (same body as saving a flow). It always answers `200` with `{ "valid": bool, "errorMessage": string|null, "errors": { "<field path>": ["message"] } }`, e.g. `"branches[0].processors[2].url"`. Save, Test, Debug and import run the same checks and answer `400` with the same `errors` and `errorMessage`. Each processor has its own validator in `DevEcho.Server/Processing/Validation/Validators`; see the *How we check a flow* guide.
 

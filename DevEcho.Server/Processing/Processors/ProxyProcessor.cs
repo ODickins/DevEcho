@@ -137,7 +137,7 @@ public sealed class ProxyProcessor(ScribanRenderer renderer, IHttpClientFactory 
             }
 
             context.StepNote = $"{request.Method} {url} → {status}, {body.Length:N0} bytes";
-            if (settings.RecordReplies && context.Mode == RunMode.Live)
+            if (settings.RecordReplies && context.Mode != RunMode.Preview)
             {
                 var recorded = await recorder.RecordAsync(context, status, contentType, body, cancellationToken);
                 context.StepNote += recorded is null ? "" : $", {recorded}";

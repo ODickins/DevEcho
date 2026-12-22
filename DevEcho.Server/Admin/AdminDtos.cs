@@ -136,6 +136,12 @@ public sealed record TestRequestDto(
 /// <param name="FlowId">The saved flow being edited, if any: stores shared with "this flow" use it.</param>
 public sealed record FlowTestInput(FlowInput? Flow, TestRequestDto? Request, Guid? FlowId = null);
 
+/// <summary>What a caller sending the test request would have received, and how we got there.</summary>
+/// <param name="HistoryId">The request's entry in history.</param>
+/// <param name="FlowName">The flow that answered; null when none did.</param>
+/// <param name="OtherFlow">True when that is a different flow than the one tested, because it comes first for this request.</param>
+/// <param name="ConnectionClosed">True when the flow closed the connection instead of finishing its answer.</param>
+/// <param name="BodyData">The body's bytes when it isn't text.</param>
 public sealed record FlowTestResultDto(
     bool MethodMatched,
     bool PathMatched,
@@ -148,7 +154,12 @@ public sealed record FlowTestResultDto(
     double DurationMs,
     string? Error,
     IReadOnlyList<DevEcho.Server.Processing.StepLog> Steps,
-    string? StoreOutcome = null);
+    string? StoreOutcome = null,
+    Guid? HistoryId = null,
+    string? FlowName = null,
+    bool OtherFlow = false,
+    bool ConnectionClosed = false,
+    byte[]? BodyData = null);
 
 public sealed record StoredFileDto(Guid Id, string FileName, string ContentType, long Size, DateTime CreatedAt);
 
@@ -183,7 +194,10 @@ public sealed record DebugSessionDto(
     IReadOnlyList<DevEcho.Server.Processing.StepLog> Steps,
     JsonObject State,
     double ElapsedMs,
-    bool Paused = false);
+    bool Paused = false,
+    Guid? HistoryId = null,
+    string? FlowName = null,
+    bool OtherFlow = false);
 
 /// <summary>A stored body. <see cref="Data"/> is serialized as base64; it holds at most MaxCapturedBodyLength bytes.</summary>
 public sealed record BodyDto(byte[]? Data, long Size, string? ContentType, bool Truncated);

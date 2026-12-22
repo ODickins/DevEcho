@@ -60,7 +60,7 @@ public sealed class WebSocketProcessor(ScribanRenderer renderer) : Processor<Web
         var isUpgrade = context.Request.Headers.GetValueOrDefault("upgrade")?.Contains("websocket", StringComparison.OrdinalIgnoreCase) == true;
         if (!isUpgrade)
         {
-            if (context.Mode != RunMode.Live)
+            if (context.Mode == RunMode.Preview)
             {
                 context.Response.ContentType = "text/plain; charset=utf-8";
                 context.Response.SetBody("This step answers WebSocket connections. Connect with a WebSocket client (ws://) to try it; we keep a transcript in History.");
