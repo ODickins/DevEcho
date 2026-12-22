@@ -4,7 +4,8 @@ import { Badge, Box, Button, Card, Checkbox, Code, Flex, Switch, Table, Text, Te
 import { ChevronLeftIcon, ChevronRightIcon, MagnifyingGlassIcon, PlusIcon, Share1Icon } from '@radix-ui/react-icons'
 import { useEffect, useMemo, useState } from 'react'
 import { api, flowToInput, TODO, type Flow } from '../api'
-import { DeleteFlowsDialog, ExportedCallout, ImportFlowsDialog, saveFile, SelectionBar } from '../components/FlowTransfer'
+import { DeleteFlowsDialog, ExportedCallout, saveFile, SelectionBar } from '../components/FlowTransfer'
+import { ImportFlowsDialog } from '../components/ImportDialog'
 import { methodColor } from '../format'
 import { FlowEditor } from '../components/FlowEditor'
 import { TemplatePicker } from '../components/TemplatePicker'
@@ -122,17 +123,18 @@ function FlowList() {
     },
   })
 
-  const headerActions = hasFlows ? (
+  // Import keeps its place when the first flows arrive, or its dialog would close before showing what it did.
+  const headerActions = (
     <Flex gap="3" align="center" wrap="wrap">
       {!selecting && <ImportFlowsDialog />}
-      <Button size="3" variant={selecting ? 'solid' : 'soft'} color={selecting ? undefined : 'gray'}
+      {hasFlows && <Button size="3" variant={selecting ? 'solid' : 'soft'} color={selecting ? undefined : 'gray'}
         onClick={() => (selecting ? exitSelect() : (setSelecting(true), setExported(null)))}>
         {selecting ? 'Done' : 'Select'}
-      </Button>
-      {!selecting && <TemplatePicker />}
-      {!selecting && newFlow}
+      </Button>}
+      {hasFlows && !selecting && <TemplatePicker />}
+      {hasFlows && !selecting && newFlow}
     </Flex>
-  ) : <ImportFlowsDialog />
+  )
 
   return (
     <PageBody>

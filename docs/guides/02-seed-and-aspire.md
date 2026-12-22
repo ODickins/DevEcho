@@ -15,7 +15,7 @@ On **Flows**, press **Select**. Tap rows (or their boxes) to pick flows. The sel
 - **Deselect all** clears the selection, and **Done** (or the ✕ on the bar) leaves select mode and clears it.
 - **Export selected** downloads the flows as one JSON file. **Delete selected** asks first, then deletes them.
 
-**Import** (next to Select) loads a file made by Export. You choose what happens when a flow with the same method and path already exists: keep yours, replace it, or add both.
+**Import** (next to Select) loads a file made by Export. You choose what happens when a flow with the same method and path already exists: keep yours, replace it, or add both. Import also takes an OpenAPI spec and makes flows from it: see the "Import an OpenAPI spec" guide.
 
 ## The file
 

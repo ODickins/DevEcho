@@ -53,6 +53,7 @@ public static partial class AdminApi
         MapFlows(api.MapGroup("/flows"), paths);
         MapTransfer(api.MapGroup("/flows"), paths);
         MapTemplates(api.MapGroup("/flow-templates"), paths);
+        MapOpenApi(api.MapGroup("/openapi"), paths);
         MapExtras(api, paths);
         MapHistory(api.MapGroup("/history"));
         return app;
