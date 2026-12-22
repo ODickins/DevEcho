@@ -10,7 +10,7 @@ import {
   BookmarkIcon, CheckCircledIcon, CheckIcon, CopyIcon, CounterClockwiseClockIcon, CrossCircledIcon, ExclamationTriangleIcon, LockClosedIcon, MagicWandIcon,
   PaperPlaneIcon, PlayIcon,
 } from '@radix-ui/react-icons'
-import { api, ApiError, HTTP_METHODS, type FlowInput, type FlowTestResult, type HistoryDetail, type TestRequest } from '../api'
+import { api, ApiError, HTTP_METHODS, sameGroupName, type FlowInput, type FlowTestResult, type HistoryDetail, type TestRequest } from '../api'
 import { CodeEditor } from './code/CodeEditor'
 import { methodColor, statusColor } from '../format'
 import { base64ToBytes, decodeLossy, tryDecodeUtf8 } from '../body'
@@ -341,8 +341,7 @@ export function useSwitchedOff(flow: FlowInput, flowId?: string): SwitchedOff {
   if (!flow.enabled) return 'flow'
   // Not mentioned means the saved one, as on the server.
   const group = flow.group ?? flows.data?.find((f) => f.id === flowId)?.group
-  const name = group?.trim().toLowerCase()
-  return name && groups.data?.some((g) => !g.enabled && g.name.toLowerCase() === name) ? 'group' : null
+  return group && groups.data?.some((g) => !g.enabled && sameGroupName(g.name, group)) ? 'group' : null
 }
 
 /** Opens the request's History entry in a new tab, so the dialog and unsaved edits stay as they are. */

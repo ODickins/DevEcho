@@ -68,6 +68,10 @@ export interface FlowGroup {
   flows: number
 }
 
+/** The server's rule for group names: only the case of A to Z is ignored. */
+export const sameGroupName = (a: string, b: string) => foldCase(a) === foldCase(b)
+const foldCase = (name: string) => name.trim().replace(/[A-Z]/g, (c) => c.toLowerCase())
+
 export type FlowInput = Omit<Flow, 'id' | 'createdAt' | 'updatedAt' | 'groupEnabled'>
 
 export type FieldKind =

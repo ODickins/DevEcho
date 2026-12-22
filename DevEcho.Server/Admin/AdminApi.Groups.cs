@@ -39,6 +39,8 @@ public static partial class AdminApi
         // Only what is sent changes, so the switch in the list never undoes a rename made elsewhere.
         groups.MapPatch("/{id:guid}", async (Guid id, FlowGroupInput input, DevEchoDbContext db, FlowCache cache, CancellationToken ct) =>
         {
+            // One transaction, so the group can't be deleted between reading and saving it.
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
             var group = await db.FlowGroups.FirstOrDefaultAsync(g => g.Id == id, ct);
             if (group is null)
             {
@@ -66,8 +68,10 @@ public static partial class AdminApi
                 return GroupNameError($"There's already a group called \"{group.Name}\".");
             }
 
+            var saved = await GroupDtos(db.FlowGroups.Where(g => g.Id == id), db).SingleAsync(ct);
+            await transaction.CommitAsync(ct);
             cache.Invalidate();
-            return Results.Ok(await GroupDtos(db.FlowGroups.Where(g => g.Id == id), db).SingleAsync(ct));
+            return Results.Ok(saved);
         });
 
         // The flows stay, in no group (the database sets their GroupId to null).

@@ -16,7 +16,7 @@ public sealed record FlowMatch(CompiledFlow Flow, IReadOnlyDictionary<string, st
 /// </summary>
 public sealed class FlowCache(IDbContextFactory<DevEchoDbContext> dbFactory, ILogger<FlowCache>? logger = null)
 {
-    private sealed record Snapshot(long Version, IReadOnlyList<CompiledFlow> Flows, IReadOnlySet<string> OffGroups);
+    private sealed record Snapshot(long Version, IReadOnlyList<CompiledFlow> Flows);
 
     private readonly SemaphoreSlim _loadLock = new(1, 1);
     private volatile Snapshot? _snapshot;
@@ -28,14 +28,11 @@ public sealed class FlowCache(IDbContextFactory<DevEchoDbContext> dbFactory, ILo
     /// </summary>
     public void Invalidate() => Interlocked.Increment(ref _version);
 
-    public async Task<IReadOnlyList<CompiledFlow>> GetFlowsAsync(CancellationToken cancellationToken) =>
-        (await GetSnapshotAsync(cancellationToken)).Flows;
-
-    private async Task<Snapshot> GetSnapshotAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<CompiledFlow>> GetFlowsAsync(CancellationToken cancellationToken)
     {
         if (_snapshot is { } cached && cached.Version == Interlocked.Read(ref _version))
         {
-            return cached;
+            return cached.Flows;
         }
 
         await _loadLock.WaitAsync(cancellationToken);
@@ -43,7 +40,7 @@ public sealed class FlowCache(IDbContextFactory<DevEchoDbContext> dbFactory, ILo
         {
             if (_snapshot is { } loaded && loaded.Version == Interlocked.Read(ref _version))
             {
-                return loaded;
+                return loaded.Flows;
             }
 
             var version = Interlocked.Read(ref _version);
@@ -56,15 +53,12 @@ public sealed class FlowCache(IDbContextFactory<DevEchoDbContext> dbFactory, ILo
                 .AsSplitQuery()
                 .ToListAsync(cancellationToken);
 
-            var offGroups = await db.FlowGroups.Where(g => !g.Enabled).Select(g => g.Name).ToListAsync(cancellationToken);
-
             var compiled = BestFirst(flows.Select(TryCompile).OfType<CompiledFlow>());
 
             // Tagged with the version read before loading: if the flows changed meanwhile, the next call loads again.
-            var snapshot = new Snapshot(version, compiled, offGroups.ToHashSet(StringComparer.OrdinalIgnoreCase));
-            _snapshot = snapshot;
+            _snapshot = new Snapshot(version, compiled);
 
-            return snapshot;
+            return compiled;
         }
         finally
         {
@@ -85,11 +79,10 @@ public sealed class FlowCache(IDbContextFactory<DevEchoDbContext> dbFactory, ILo
     /// The flows as they would be with <paramref name="draft"/> saved. A draft that is switched off, or whose group is, goes first instead:
     /// real requests never reach it, and testing it before switching it on is the point.
     /// </summary>
-    private static List<CompiledFlow> WithDraft(Snapshot snapshot, CompiledFlow draft)
+    private static List<CompiledFlow> WithDraft(IReadOnlyList<CompiledFlow> flows, CompiledFlow draft)
     {
-        var others = snapshot.Flows.Where(f => f.Flow.Id != draft.Flow.Id);
-        var isOn = draft.Flow.Enabled && (draft.Flow.Group is not { } group || !snapshot.OffGroups.Contains(group.Name));
-        return isOn ? BestFirst(others.Append(draft)) : [draft, .. others];
+        var others = flows.Where(f => f.Flow.Id != draft.Flow.Id);
+        return draft.Flow is { Enabled: true, Group: null or { Enabled: true } } ? BestFirst(others.Append(draft)) : [draft, .. others];
     }
 
     /// <summary>All enabled flows whose method and path match, best first.</summary>
@@ -97,8 +90,8 @@ public sealed class FlowCache(IDbContextFactory<DevEchoDbContext> dbFactory, ILo
     public async Task<IReadOnlyList<FlowMatch>> MatchAsync(string method, PathString path, CancellationToken cancellationToken, CompiledFlow? draft = null)
     {
         var matches = new List<FlowMatch>();
-        var snapshot = await GetSnapshotAsync(cancellationToken);
-        foreach (var candidate in draft is null ? snapshot.Flows : WithDraft(snapshot, draft))
+        var flows = await GetFlowsAsync(cancellationToken);
+        foreach (var candidate in draft is null ? flows : WithDraft(flows, draft))
         {
             if (!MethodMatches(candidate.Flow.Method, method))
             {

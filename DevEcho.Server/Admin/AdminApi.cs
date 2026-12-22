@@ -196,6 +196,8 @@ public static partial class AdminApi
 
         flows.MapPost("/{id:guid}/duplicate", async (Guid id, DevEchoDbContext db, FlowCache cache, TimeProvider time, CancellationToken ct) =>
         {
+            // One transaction, so its group can't be deleted between reading the flow and saving the copy.
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
             var source = await LoadAsync(db, id, ct);
             if (source is null)
             {
@@ -233,6 +235,7 @@ public static partial class AdminApi
             };
             db.Flows.Add(copy);
             await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
             cache.Invalidate();
             copy.Group = source.Group;
             return Results.Created($"{adminPath}/api/flows/{copy.Id}", ToDto(copy));

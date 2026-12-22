@@ -341,10 +341,10 @@ public static partial class AdminApi
 
     /// <summary>
     /// Gives a flow being tested its group, which decides whether real requests reach it. As on save, not mentioning a group
-    /// means the saved one.
+    /// means the saved one. A name we don't have yet is a group that would be made, switched on.
     /// </summary>
     private static async Task SetTestGroupAsync(Flow flow, FlowInput input, DevEchoDbContext db, CancellationToken ct) =>
-        flow.Group = GroupName(input.Group) is { } name ? new FlowGroup { Name = name }
+        flow.Group = GroupName(input.Group) is { } name ? await db.FlowGroups.AsNoTracking().FirstOrDefaultAsync(g => g.Name == name, ct)
             : input.Group is null ? await db.Flows.AsNoTracking().Where(f => f.Id == flow.Id).Select(f => f.Group).FirstOrDefaultAsync(ct)
             : null;
 

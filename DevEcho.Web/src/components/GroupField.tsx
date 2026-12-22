@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { IconButton, Select, TextField } from '@radix-ui/themes'
 import { Cross2Icon } from '@radix-ui/react-icons'
-import { api } from '../api'
+import { api, sameGroupName } from '../api'
 
 /** The server's limit on a group's name. */
 export const MAX_GROUP_NAME = 100
@@ -27,7 +27,7 @@ export function GroupField({ id, value, onChange, onBlur }: {
   // What was picked before "New group…", to go back to.
   const [before, setBefore] = useState<string | null>(null)
   const names = (groups.data ?? []).map((g) => g.name)
-  const current = names.find((n) => n.toLowerCase() === (value ?? '').trim().toLowerCase()) ?? value
+  const current = names.find((n) => sameGroupName(n, value ?? '')) ?? value
 
   if (typing) {
     return (

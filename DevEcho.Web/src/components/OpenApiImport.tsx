@@ -92,7 +92,7 @@ function EndpointPicker({ source, spec, text }: { source: string; spec: OpenApiS
   const [open, setOpen] = useState(() => new Set(
     endpoints.length > OPEN_UP_TO ? [] : [...keysOf(buildTree(endpoints, 'tag')), ...keysOf(buildTree(endpoints, 'path'))]))
   const [prefix, setPrefix] = useState(spec.basePath)
-  const [group, setGroup] = useState<string | null>(() => spec.title.trim().slice(0, MAX_GROUP_NAME))
+  const [group, setGroup] = useState<string | null>(() => spec.title.replace(/[\s\p{Cc}]+/gu, ' ').trim().slice(0, MAX_GROUP_NAME))
   const [useExamples, setUseExamples] = useState(false)
   const [conflict, setConflict] = useState<ImportConflict>('skip')
 
@@ -219,7 +219,7 @@ function EndpointPicker({ source, spec, text }: { source: string; spec: OpenApiS
         <Text size="1" color="gray">Every answer waits 80 ms, give or take 25%, so it feels real.</Text>
         <Flex gap="3" ml="auto">
           <Dialog.Close><Button variant="soft" color="gray">Cancel</Button></Dialog.Close>
-          <Button disabled={count === 0} loading={run.isPending} onClick={() => run.mutate()}>
+          <Button disabled={count === 0 || group === null} loading={run.isPending} onClick={() => run.mutate()}>
             Import {count === 0 ? '' : `${count} `}flow{count === 1 ? '' : 's'}
           </Button>
         </Flex>
