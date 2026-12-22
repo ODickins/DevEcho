@@ -62,7 +62,7 @@ public sealed class OAuthServerProcessor(
             "Empty accepts any client id and redirect URI. With rows, only these clients can sign in; redirect URIs are comma separated (empty allows any).",
             Columns: [Field.Text("clientId", "Client id", ""), Field.Text("redirectUris", "Redirect URIs", "")]),
         new ProcessorField("clientSecret", "Client secret", ProcessorFieldKinds.Password, null, "Optional, stored encrypted. When set, the token endpoint checks it (Basic auth or client_secret)."),
-        Field.Text("subject", "Signs in as", "test-user",
+        Field.ScribanLine("subject", "Signs in as", "test-user",
             "Scriban. Who authorize signs in (it approves at once, no sign-in page). The password grant uses the username sent instead.") with { Required = true },
         Field.Text("scopes", "Scopes offered", "openid profile email offline_access", "Space separated. Listed in discovery; requests can ask for any."),
         Field.Text("audience", "Audience (aud)", "", "Optional. Empty uses the client id."),
@@ -72,7 +72,7 @@ public sealed class OAuthServerProcessor(
                 new JsonObject { ["name"] = "name", ["value"] = "Test User" },
                 new JsonObject { ["name"] = "email", ["value"] = "{{ oauth.subject }}@example.com" }),
             "Added to tokens and userinfo. Scriban values see oauth.subject, oauth.client_id, oauth.scope and oauth.grant_type.",
-            Columns: [Field.Text("name", "Claim", ""), Field.Text("value", "Value (Scriban)", "")]),
+            Columns: [Field.Text("name", "Claim", ""), Field.ScribanLine("value", "Value (Scriban)", "")]),
     ];
 
     protected override async Task ExecuteAsync(ProcessorContext context, OAuthServerSettings settings, CancellationToken cancellationToken)

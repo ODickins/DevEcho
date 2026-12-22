@@ -132,7 +132,7 @@ Templates use [Scriban](https://github.com/scriban/scriban). Available values:
 | `previous.body`, `previous.json.x`, `previous.status_code`, `previous.type` | Output of the processor before this one, so templates can chain |
 | `steps[i]` | Outputs of all earlier processors |
 | `flow.name`, `branch.name`, `vars.x` | Context, and values shared between processors |
-| `guid`, `to_json x`, `parse_json s` | Helpers, plus all Scriban built-ins (`date.now`, `string.upcase`, ...) |
+| `guid`, `to_json x`, `parse_json s`, `x \| remove_whitespace`, `x \| trim` | Helpers, plus all Scriban built-ins (`date.now`, `string.upcase`, ...) |
 | `x \| xml.escape`, `to_xml x "Root"`, `parse_xml s`, `xml.xpath s "//a"`, `soap.envelope s`, `soap.fault "msg"` | XML and SOAP helpers. See the "XML and SOAP" guide (docs/guides/18-xml-and-soap.md) |
 
 ## Flow templates

@@ -44,8 +44,8 @@ public sealed partial class GraphQlProcessor(ScribanRenderer renderer) : Process
             [
                 Field.Text("operation", "Operation", "*"),
                 new("when", "When (expression)", ProcessorFieldKinds.Expression, JsonValue.Create("")),
-                Field.Text("data", "Data (Scriban JSON)", ""),
-                Field.Text("error", "Error message", ""),
+                Field.ScribanBlock("data", "Data (Scriban JSON)", ""),
+                Field.ScribanLine("error", "Error message", ""),
             ]) with { Required = true },
         Field.Select("noMatch", "When no row fits", ["error=Answer with a GraphQL error", "null=Answer with data: null"]),
     ];

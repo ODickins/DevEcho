@@ -85,6 +85,24 @@ public sealed class ExampleRequestTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, render.StatusCode);
     }
 
+    [Fact]
+    public async Task Templates_in_a_url_encoded_form_body_are_filled_in_and_encoded_again()
+    {
+        var form = Example with
+        {
+            Headers = [new KeyValueDto("Content-Type", "application/x-www-form-urlencoded")],
+            Body = "To=%7B%7B+fake.email+%7D%7D&Text=%7B%7B+%22a+%26+b%22+%7D%7D&From=%2B4477",
+        };
+
+        var rendered = await RenderAsync(form);
+
+        var parts = rendered.Body!.Split('&');
+        Assert.Equal(3, parts.Length);
+        Assert.Contains("%40", parts[0], StringComparison.Ordinal);
+        Assert.Equal("Text=a+%26+b", parts[1]);
+        Assert.Equal("From=%2B4477", parts[2]);
+    }
+
     private async Task<TestRequestDto> RenderAsync(TestRequestDto example)
     {
         var response = await _client.PostAsJsonAsync("/admin/api/flows/example", example, TestContext.Current.CancellationToken);

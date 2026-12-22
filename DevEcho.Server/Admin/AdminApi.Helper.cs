@@ -1,8 +1,10 @@
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using DevEcho.Server.Data;
 using DevEcho.Server.Echo;
 using DevEcho.Server.Processing;
+using DevEcho.Server.State;
 using Microsoft.Extensions.Options;
 
 namespace DevEcho.Server.Admin;
@@ -14,6 +16,8 @@ namespace DevEcho.Server.Admin;
 /// <param name="Template">The template to render. Leave it out to get only the state.</param>
 /// <param name="ContentType">The body's content type; when it says JSON, the output is checked as JSON.</param>
 /// <param name="FakeOutsideCalls">Webhooks, email and proxies pretend instead of calling out. On unless switched off.</param>
+/// <param name="Field">The setting being written, e.g. "url" or "rules.reply", so names only it sees (job, message, tick...) get sample values.</param>
+/// <param name="Expression">The template is an expression without braces (Set variables, Paginate); the output is its value as JSON.</param>
 public sealed record TemplatePreviewInput(
     FlowInput? Flow,
     BranchDto? Branch,
@@ -22,7 +26,12 @@ public sealed record TemplatePreviewInput(
     string? Template,
     string? ContentType,
     bool FakeOutsideCalls = true,
-    Guid? FlowId = null);
+    Guid? FlowId = null,
+    string? Field = null,
+    bool Expression = false);
+
+/// <summary>A template that isn't part of a branch, such as a value in the example request: it has no request or earlier steps to read.</summary>
+public sealed record TemplateRenderInput(string? Template, string? ContentType = null, bool Expression = false);
 
 public sealed record TemplateStepDto(string Type, string Name, bool Success, string? Note);
 
@@ -54,6 +63,14 @@ public static partial class AdminApi
     /// <summary>The Scriban template helper: works out the state a template sees and renders a draft against it.</summary>
     private static void MapTemplateHelper(RouteGroupBuilder api)
     {
+        api.MapGet("/templates/functions", () => Results.Ok(TemplateFunctions.Catalogue));
+
+        api.MapPost("/templates/render", (TemplateRenderInput input, ScribanRenderer renderer, StateStore store, IServiceProvider services) =>
+            Results.Ok(Check(
+                renderer.RenderTraced(input.Template ?? string.Empty, StandaloneContext("GET", store, services), expression: input.Expression),
+                input.ContentType,
+                input.Expression)));
+
         api.MapPost("/templates/preview", async (TemplatePreviewInput input, FlowRunner runner, ScribanRenderer renderer,
             IOptionsMonitor<DevEchoOptions> options, TimeProvider time, CancellationToken ct) =>
         {
@@ -132,14 +149,23 @@ public static partial class AdminApi
                 problem = $"\"{run.Steps[^1].Name}\" stopped the branch with this sample, so later steps did not run: {run.Context.StopReason}";
             }
 
+            // Some settings see names their own step sets while it runs. They have no value yet, so they get sample ones.
+            var step = input.ProcessorIndex < processors.Count ? processors[input.ProcessorIndex] : null;
+            var samples = TemplateSamples.For(step?.Type, input.Field, run.Context);
+            foreach (var (key, value) in samples.Variables)
+            {
+                run.Context.Variables[key] = value;
+                sources[key] = "This step";
+            }
+
             TemplateCheckDto? check = null;
             if (input.Template is not null)
             {
-                check = Check(renderer.RenderTraced(input.Template, run.Context), input.ContentType);
+                check = Check(renderer.RenderTraced(input.Template, run.Context, samples.Globals, input.Expression), input.ContentType, input.Expression);
             }
 
             // Anything held for the store is thrown away: previews never change it.
-            var state = ScribanRenderer.DescribeState(run.Context);
+            var state = ScribanRenderer.DescribeState(run.Context, samples.Globals);
             run.Context.Store.Rollback();
 
             return Results.Ok(new TemplatePreviewDto(
@@ -154,8 +180,24 @@ public static partial class AdminApi
 
     private sealed record CompiledFlowAndRequest(Flows.CompiledFlow Flow, Requests.RequestData Request);
 
-    private static TemplateCheckDto Check(TemplateTrace trace, string? contentType)
+    /// <summary>What a template on its own runs with: helpers and fake data, an empty request, and a store it can't change.</summary>
+    private static ProcessorContext StandaloneContext(string method, StateStore store, IServiceProvider services) => new()
     {
+        Request = BuildTestRequest(new TestRequestDto(method, "/example", [], [], null)),
+        Flow = new Flow { Id = Guid.Empty, Name = "Example request" },
+        Services = services,
+        Mode = RunMode.Preview,
+        Store = new StoreTransaction(store, dryRun: true),
+    };
+
+    private static TemplateCheckDto Check(TemplateTrace trace, string? contentType, bool expression = false)
+    {
+        if (expression)
+        {
+            // An expression's value is shown as JSON for reading; it isn't a body to check.
+            return new TemplateCheckDto(trace.ParseErrors, trace.Output, trace.RenderError, null, null, trace.Missing);
+        }
+
         bool? isJson = null;
         string? jsonError = null;
         var output = trace.Output;

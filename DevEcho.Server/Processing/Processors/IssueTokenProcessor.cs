@@ -41,13 +41,13 @@ public sealed class IssueTokenProcessor(ScribanRenderer renderer, SecretProtecto
         Field.Select("algorithm", "Signature", ["HS256=HS256 (HMAC SHA-256)", "HS384=HS384 (HMAC SHA-384)", "HS512=HS512 (HMAC SHA-512)"]),
         new("secret", "Shared secret", ProcessorFieldKinds.Password, null,
             "Stored encrypted. Use the same secret in Auth check. Secrets shorter than 32 bytes are padded the same way on both sides.", Required: true),
-        Field.Text("subject", "Subject (sub)", "{{ request.json.username }}", "Scriban. Who the token is for."),
-        Field.Text("issuer", "Issuer (iss)", "", "Optional."),
-        Field.Text("audience", "Audience (aud)", "", "Optional."),
+        Field.ScribanLine("subject", "Subject (sub)", "{{ request.json.username }}", "Scriban. Who the token is for."),
+        Field.ScribanLine("issuer", "Issuer (iss)", "", "Optional."),
+        Field.ScribanLine("audience", "Audience (aud)", "", "Optional."),
         Field.Number("expiresInSeconds", "Expires in (seconds)", 3600, 1, 31536000),
         new("claims", "Extra claims", ProcessorFieldKinds.Rows, new JsonArray(new JsonObject { ["name"] = "role", ["value"] = "admin" }),
             "Scriban values. Numbers, true/false, lists and objects are added as JSON.",
-            Columns: [Field.Text("name", "Claim", ""), Field.Text("value", "Value (Scriban)", "")]),
+            Columns: [Field.Text("name", "Claim", ""), Field.ScribanLine("value", "Value (Scriban)", "")]),
         Field.SaveAs("token", "Read it as vars.<name>: access_token, token_type, expires_in, expires_at, claims. "
             + "Reply with e.g. { \"access_token\": \"{{ vars.token.access_token }}\", \"token_type\": \"Bearer\", \"expires_in\": {{ vars.token.expires_in }} }."),
     ];

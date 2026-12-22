@@ -10,6 +10,14 @@ internal static class Field
     public static ProcessorField Text(string key, string label, string? value = "", string? help = null, string? visibleWhen = null) =>
         new(key, label, ProcessorFieldKinds.Text, JsonValue.Create(value), help, VisibleWhen: visibleWhen);
 
+    /// <summary>A one-line text field that is run as a Scriban template.</summary>
+    public static ProcessorField ScribanLine(string key, string label, string? value = "", string? help = null, string? visibleWhen = null) =>
+        Text(key, label, value, help, visibleWhen) with { Scriban = ScribanFields.Line };
+
+    /// <summary>A Scriban body in a table row: shown on one line, but it can hold several.</summary>
+    public static ProcessorField ScribanBlock(string key, string label, string? value = "", string? help = null, string? visibleWhen = null) =>
+        Text(key, label, value, help, visibleWhen) with { Scriban = ScribanFields.Block };
+
     public static ProcessorField Template(string key, string label, string value = "", string? help = null, string? visibleWhen = null) =>
         new(key, label, ProcessorFieldKinds.Template, JsonValue.Create(value), help, VisibleWhen: visibleWhen);
 

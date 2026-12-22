@@ -53,7 +53,8 @@ public sealed record ProcessorFieldDto(
     IReadOnlyList<ProcessorFieldDto>? Columns,
     double? Min,
     double? Max,
-    bool Required = false);
+    bool Required = false,
+    string? Scriban = null);
 
 public sealed record ProcessorTypeDto(
     string Type,

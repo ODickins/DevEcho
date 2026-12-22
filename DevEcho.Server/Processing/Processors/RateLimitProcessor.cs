@@ -28,7 +28,7 @@ public sealed class RateLimitProcessor(ScribanRenderer renderer, TimeProvider ti
 
     public override IReadOnlyList<ProcessorField> Fields { get; } =
     [
-        Field.Text("key", "Count requests per", "{{ request.headers[\"x-apikey\"] ?? request.remote_ip }}", "Scriban. Each distinct value gets its own count."),
+        Field.ScribanLine("key", "Count requests per", "{{ request.headers[\"x-apikey\"] ?? request.remote_ip }}", "Scriban. Each distinct value gets its own count."),
         Field.Number("limit", "Requests allowed", 10, 1, 1000000),
         Field.Number("windowSeconds", "Per window (seconds)", 60, 1, 86400),
         Field.Template("body", "Body when limited", "{ \"error\": \"Too many requests\", \"retryAfter\": {{ vars.rate_limit.retry_after }} }"),

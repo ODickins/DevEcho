@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using DevEcho.Server.Data;
 using DevEcho.Server.Processing;
@@ -55,7 +56,18 @@ public static class ExampleRequests
         }
 
         CheckTemplate(example.Path, "exampleRequest.path", errors);
-        CheckTemplate(example.Body, "exampleRequest.body", errors);
+        if (HasEncodedTemplates(example))
+        {
+            foreach (var pair in example.Body!.Split('&'))
+            {
+                CheckTemplate(WebUtility.UrlDecode(pair.Split('=', 2)[^1]), "exampleRequest.body", errors);
+            }
+        }
+        else
+        {
+            CheckTemplate(example.Body, "exampleRequest.body", errors);
+        }
+
         foreach (var (row, i) in (example.Headers ?? []).Select((r, i) => (r, i)))
         {
             CheckTemplate(row.Value, $"exampleRequest.headers[{i}].value", errors);
@@ -79,8 +91,24 @@ public static class ExampleRequests
             Render(example.Path),
             (example.Query ?? []).Select(r => new KeyValueDto(r.Name, Render(r.Value))).ToList(),
             (example.Headers ?? []).Select(r => new KeyValueDto(r.Name, Render(r.Value))).ToList(),
-            Render(example.Body));
+            HasEncodedTemplates(example) ? RenderForm(example.Body!) : Render(example.Body));
+
+        string RenderForm(string body) => string.Join('&', body.Split('&').Select(pair =>
+            pair.Split('=', 2) is [var name, var value] && WebUtility.UrlDecode(value) is var text && text.Contains("{{", StringComparison.Ordinal)
+                ? $"{name}={WebUtility.UrlEncode(renderer.Render(text, context))}"
+                : pair));
     }
+
+    /// <summary>
+    /// The editor writes form fields URL encoded, so a field's {{ fake.email }} is stored as %7B%7B+fake.email+%7D%7D.
+    /// Those are decoded, rendered and encoded again one field at a time, so an &amp; in a value can't split it.
+    /// </summary>
+    private static bool HasEncodedTemplates(TestRequestDto example) =>
+        example.Body is { } body
+        && body.Contains("%7B%7B", StringComparison.OrdinalIgnoreCase)
+        && !body.Contains("{{", StringComparison.Ordinal)
+        && (example.Headers ?? []).Any(h => string.Equals(h.Name, "Content-Type", StringComparison.OrdinalIgnoreCase)
+            && h.Value?.Contains("x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase) == true);
 
     private static bool IsEmpty(TestRequestDto? example) =>
         example is null || (string.IsNullOrWhiteSpace(example.Path) && string.IsNullOrEmpty(example.Body)

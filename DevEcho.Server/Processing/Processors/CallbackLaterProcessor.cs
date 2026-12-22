@@ -24,7 +24,7 @@ public sealed class CallbackLaterProcessor(ScribanRenderer renderer) : Processor
     public override IReadOnlyList<ProcessorField> Fields { get; } =
     [
         Field.Select("method", "Method", [.. Field.HttpMethods], value: "POST"),
-        Field.Text("url", "URL", "{{ request.json.callbackUrl }}", "Scriban allowed.") with { Required = true },
+        Field.ScribanLine("url", "URL", "{{ request.json.callbackUrl }}", "Scriban allowed.") with { Required = true },
         Field.Headers("headers", "Headers", "Values are templates.", ("Content-Type", "application/json")),
         Field.Template("body", "Body", "{\n  \"status\": \"delivered\"\n}",
             "Rendered when this step runs, so it can use vars from earlier steps."),

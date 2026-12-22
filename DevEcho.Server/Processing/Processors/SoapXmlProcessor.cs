@@ -51,7 +51,7 @@ public sealed class SoapXmlProcessor(ScribanRenderer renderer) : Processor<SoapX
         Field.Switch("requireAll", "Fault when a value is missing", false, visibleWhen: "onProblem=fault"),
         Field.Switch("alwaysFault", "Always answer with a fault", false, "On: this step answers with the fault below and the branch stops. Use it in a branch with conditions."),
         Field.Select("faultCode", "Fault code", ["client=Client / Sender (the caller's fault)", "server=Server / Receiver (our fault)"]),
-        Field.Text("faultString", "Fault message", "Something went wrong", "Scriban. Used for faults you ask for; broken XML says what's wrong instead."),
+        Field.ScribanLine("faultString", "Fault message", "Something went wrong", "Scriban. Used for faults you ask for; broken XML says what's wrong instead."),
         Field.Template("faultDetail", "Fault detail", "", "Optional Scriban. XML goes in as XML, anything else as text.", "alwaysFault=true"),
         Field.Number("faultStatus", "Fault status", 500, 400, 599, "SOAP 1.1 and 1.2 both expect 500 for faults."),
     ];

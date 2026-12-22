@@ -4,11 +4,13 @@ group: Flows
 ---
 # Template helper
 
-Writing a body template with loops and ifs by hand is fiddly. The **Template helper** button above a Scriban body's template opens a bigger editor that knows what the template can read.
+Writing a template with loops and ifs by hand is fiddly. The template helper is a bigger editor that knows what the template can read and shows what it makes as you type.
+
+Every setting that takes a template or expression has it. Multi-line templates have a **Template helper** button above them. One-line settings, such as a URL, a header, a key, a branch condition or a cell in a table, have a small icon at the end of the box.
 
 ## What it shows
 
-When it opens, we run the steps before the Scriban body against a sample request, the same way Test does. Then:
+When it opens, we run the steps before this one against a sample request, the same way Test does. Then:
 
 - **What we have here** lists everything the template can read at that point: `request`, `vars` (with the step that set each one), `store`, `response`, `previous` and `steps`, with the sample's values in grey. Click a row to insert it. Outside `{{ }}` it goes in as `{{ to_json … }}`; inside it goes in as the bare path. Inside a loop, a list's "each item" values are written with the loop's name, e.g. `item.name`.
 - **Preview** renders your template against that state as you type.
@@ -25,7 +27,20 @@ The helper never changes anything outside the preview. **Fake outside calls** is
 - **Loop over a list** writes a `for` loop that outputs a JSON array, with commas between the items. Pick the fields to write for each item.
 - **If / else** builds a condition, offering the tests that fit the value: a list gets "has items" and "has more than … items" (counted with `array.size`), a number gets comparisons, text gets equals, contains and starts with, true/false gets is true or is false, and an object gets has a value or has the field. Press Tab to move from the "then" text to the "else" text.
 - **JSON value** and **Default if missing** insert a value with `to_json`, so text is quoted and escaped for you. `??` supplies the default.
-- **Fake value** inserts a Bogus value that changes on every request.
+- **Fake value** lists every fake value by category, with a search box. Click one to insert it. It changes on every request.
+- **Function** lists every function templates can call: ours, such as `remove_whitespace` and `to_json`, and all of Scriban's for text, lists, dates, numbers and more. Point at one to see what it does and an example. With the cursor after a value inside `{{ }}`, it goes in as `| function`.
+
+Inside a JSON string, such as `"email": "…"`, values go in without `to_json`, so you don't get two pairs of quotes.
+
+## One-line settings and expressions
+
+A one-line setting stays on one line, so Enter does nothing there. An expression (Set variables, Paginate) is written without `{{ }}`, and the preview shows its value as JSON.
+
+Some settings can read names that only exist while their step runs, such as `job` in an Async job's bodies or `message` in a WebSocket reply. The helper fills those with sample values.
+
+## The example request
+
+The flow's example request uses the same helper for its path, query, headers and body. It has no request or earlier steps to read, only fake data and functions. Its own editor shows **What it sends** beside the form: the whole request with its templates filled in.
 
 ## Bodies that aren't JSON
 

@@ -27,7 +27,7 @@ public sealed class FileDownloadProcessor(ScribanRenderer renderer, FileStore fi
         new("fileId", "File", ProcessorFieldKinds.File, null,
             "Writes the file as the response body and sets Content-Type, Content-Length and Content-Disposition. A header set in Response setup wins over these.", Required: true),
         Field.Select("disposition", "Send as", ["attachment=Attachment", "inline=Inline"]),
-        Field.Text("fileName", "Download file name", "", "Scriban allowed. Empty uses the uploaded file's name."),
+        Field.ScribanLine("fileName", "Download file name", "", "Scriban allowed. Empty uses the uploaded file's name."),
         Field.Text("contentType", "Content-Type", "", "Empty uses the uploaded file's type."),
     ];
 

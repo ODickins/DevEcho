@@ -39,9 +39,9 @@ public sealed class ServerSentEventsProcessor(ScribanRenderer renderer) : Proces
             "Each event waits its pause, then goes out. Data is Scriban; vars.event_number counts from 1 across repeats, vars.repeat_number counts the rounds. Empty Id uses the event number.",
             Columns:
             [
-                Field.Text("event", "Event name", ""),
-                Field.Text("data", "Data (Scriban)", ""),
-                Field.Text("id", "Id", ""),
+                Field.ScribanLine("event", "Event name", ""),
+                Field.ScribanBlock("data", "Data (Scriban)", ""),
+                Field.ScribanLine("id", "Id", ""),
                 Field.Number("delayMs", "Pause before (ms)", 1000, 0, 600000),
             ]) with { Required = true },
         Field.Number("repeat", "Send the list", 1, 1, 1000, "How many times to go through the events."),

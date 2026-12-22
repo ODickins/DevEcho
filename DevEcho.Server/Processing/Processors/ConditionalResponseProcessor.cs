@@ -28,8 +28,8 @@ public sealed class ConditionalResponseProcessor(ScribanRenderer renderer) : Pro
     [
         Field.Select("etag", "ETag", ["auto=Work it out from the body", "template=From a template", "none=Don't send one"],
             "Put this step after the body writer, so the body is ready."),
-        Field.Text("etagTemplate", "ETag value", "", "Scriban, e.g. {{ store.orders[request.route.id].version }}. Quotes are added for you.", "etag=template") with { Required = true },
-        Field.Text("lastModified", "Last-Modified", "", "Optional. A date, or Scriban that renders one, e.g. {{ store.orders[request.route.id].updated }}. Empty sends no header."),
+        Field.ScribanLine("etagTemplate", "ETag value", "", "Scriban, e.g. {{ store.orders[request.route.id].version }}. Quotes are added for you.", "etag=template") with { Required = true },
+        Field.ScribanLine("lastModified", "Last-Modified", "", "Optional. A date, or Scriban that renders one, e.g. {{ store.orders[request.route.id].updated }}. Empty sends no header."),
         Field.Switch("checkIfMatch", "Check If-Match on writes (412 when it doesn't match)", false,
             "For PUT, PATCH and DELETE: a caller sending an old ETag gets 412 Precondition Failed, like optimistic locking."),
     ];

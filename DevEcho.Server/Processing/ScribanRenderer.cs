@@ -16,12 +16,13 @@ namespace DevEcho.Server.Processing;
 /// <summary>
 /// Renders Scriban templates against a <see cref="ProcessorContext"/>.
 /// Templates see: request, response (current state), previous (output of the step before),
-/// steps (all earlier outputs), flow, branch, vars, plus the helpers guid, to_json and parse_json.
+/// steps (all earlier outputs), flow, branch, vars, plus our own helpers (see <see cref="TemplateFunctions"/>).
 /// </summary>
 public sealed class ScribanRenderer
 {
     private const int MaxCachedTemplates = 1000;
     private static readonly JsonSerializerOptions JsonOutput = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    private static readonly JsonSerializerOptions IndentedJsonOutput = new(JsonOutput) { WriteIndented = true };
     private readonly ConcurrentDictionary<string, Template> _templates = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Template> _expressions = new(StringComparer.Ordinal);
 
@@ -41,11 +42,14 @@ public sealed class ScribanRenderer
 
     /// <summary>
     /// Renders a template for the template helper: never cached, and every path that read as nothing is reported
-    /// with its line, so the helper can say what the sample is missing.
+    /// with its line, so the helper can say what the sample is missing. With <paramref name="expression"/> the text is
+    /// an expression without braces, and the output is its value as JSON.
     /// </summary>
-    public TemplateTrace RenderTraced(string templateText, ProcessorContext context)
+    public TemplateTrace RenderTraced(string templateText, ProcessorContext context, IReadOnlyDictionary<string, object?>? extraGlobals = null, bool expression = false)
     {
-        var template = Template.Parse(templateText);
+        var template = expression
+            ? Template.Parse(templateText, lexerOptions: new Scriban.Parsing.LexerOptions { Mode = Scriban.Parsing.ScriptMode.ScriptOnly })
+            : Template.Parse(templateText);
         if (template.HasErrors)
         {
             return new TemplateTrace(
@@ -56,7 +60,9 @@ public sealed class ScribanRenderer
         var tracing = new TracingTemplateContext();
         try
         {
-            var output = Run(context, null, templateContext => template.Render(templateContext), tracing);
+            var output = Run(context, extraGlobals, templateContext => expression
+                ? ToJsonNode(template.Evaluate(templateContext))?.ToJsonString(IndentedJsonOutput) ?? "null"
+                : template.Render(templateContext), tracing);
             return new TemplateTrace([], output, null, tracing.Missing());
         }
         catch (ProcessorException ex)
@@ -66,7 +72,8 @@ public sealed class ScribanRenderer
     }
 
     /// <summary>What templates can read right now, as JSON (functions left out). The template helper shows it as a tree.</summary>
-    public static JsonObject DescribeState(ProcessorContext context)
+    /// <param name="extraGlobals">Names only the template being written sees, e.g. job in an Async job's bodies.</param>
+    public static JsonObject DescribeState(ProcessorContext context, IReadOnlyDictionary<string, object?>? extraGlobals = null)
     {
         var vars = new JsonObject();
         foreach (var (key, value) in context.Variables)
@@ -86,7 +93,7 @@ public sealed class ScribanRenderer
             store[name] = byKey;
         }
 
-        return new JsonObject
+        var state = new JsonObject
         {
             ["request"] = ToJsonNode(BuildRequest(context)),
             ["response"] = ToJsonNode(BuildResponse(context.Response)),
@@ -97,6 +104,12 @@ public sealed class ScribanRenderer
             ["vars"] = vars,
             ["store"] = store,
         };
+        foreach (var (key, value) in extraGlobals ?? new Dictionary<string, object?>())
+        {
+            state[key] = ToJsonNode(value);
+        }
+
+        return state;
     }
 
     /// <summary>Scriban's date functions with date.now pinned (Freeze clock).</summary>
@@ -132,6 +145,7 @@ public sealed class ScribanRenderer
         globals.Import("guid", new Func<string>(() => Guid.NewGuid().ToString()));
         globals.Import("to_json", new Func<object?, string>(ToJson));
         globals.Import("parse_json", new Func<string?, object?>(ParseJson));
+        TemplateFunctions.AddTextHelpers(globals);
         XmlTemplateFunctions.AddGlobals(globals);
         if (context.FrozenNow is { } frozen)
         {

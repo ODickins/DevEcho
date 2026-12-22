@@ -135,14 +135,7 @@ public static partial class AdminApi
                 return ValidationProblem(errors);
             }
 
-            var context = new ProcessorContext
-            {
-                Request = BuildTestRequest(new TestRequestDto(input.Method ?? "GET", "/example", [], [], null)),
-                Flow = new Flow { Id = Guid.Empty, Name = "Example request" },
-                Services = services,
-                Mode = RunMode.Test,
-                Store = new StoreTransaction(store),
-            };
+            var context = StandaloneContext(input.Method ?? "GET", store, services);
             try
             {
                 return Results.Ok(ExampleRequests.Render(input, renderer, context));

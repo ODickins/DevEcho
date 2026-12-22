@@ -40,7 +40,7 @@ public sealed class SetCookieProcessor(ScribanRenderer renderer, TimeProvider ti
             [
                 Field.Select("action", "Action", ["set=Set", "delete=Delete"]),
                 Field.Text("name", "Name", ""),
-                Field.Text("value", "Value (Scriban)", ""),
+                Field.ScribanLine("value", "Value (Scriban)", ""),
                 Field.Number("maxAgeSeconds", "Max age (s)", 0, 0, 315_360_000),
             ]) with { Required = true },
         Field.Text("path", "Path", "/", "Empty leaves it out, so the browser uses the request's folder."),

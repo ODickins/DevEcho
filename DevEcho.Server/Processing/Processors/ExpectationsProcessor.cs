@@ -21,7 +21,7 @@ public sealed class ExpectationsProcessor(ScribanRenderer renderer, ExpectationL
     public override IReadOnlyList<ProcessorField> Fields { get; } =
     [
         Field.Text("name", "Record as", "", "A name to ask about later, e.g. sms-sent. Steps in other flows can share it.") with { Required = true },
-        Field.Text("value", "Also record", "", "Optional Scriban, e.g. {{ request.json.to }}. Lets a test ask about one value: ?value=447700900123."),
+        Field.ScribanLine("value", "Also record", "", "Optional Scriban, e.g. {{ request.json.to }}. Lets a test ask about one value: ?value=447700900123."),
     ];
 
     protected override Task ExecuteAsync(ProcessorContext context, ExpectationsSettings settings, CancellationToken cancellationToken)
