@@ -79,6 +79,8 @@ public sealed class TemplateFunctionTests : IDisposable
         Assert.Contains("Replaces all occurrences", (string?)replace["summary"]);
         Assert.Contains("string.replace \"world\" \"buddy\"", (string?)replace["example"]);
         Assert.Equal(["text", "match", "replace"], replace["parameters"]!.AsArray().Select(p => (string)p!["name"]!));
+        // Two overloads, and only one has the example.
+        Assert.Contains("string.split", (string?)byName["string.split"]["example"]);
         Assert.All(byName.Values, f => Assert.False(string.IsNullOrWhiteSpace((string?)f["summary"]), $"{f["name"]} has no summary"));
         Assert.All(byName.Values, f => Assert.True(((string)f["summary"]!).Length < 400, $"{f["name"]} has a very long summary"));
     }

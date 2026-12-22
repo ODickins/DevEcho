@@ -13,7 +13,7 @@
         <PackageReference Include="Confluent.Kafka" Version="2.16.0" />
         <PackageReference Include="JmesPath.Net" Version="1.1.0" />
         <PackageReference Include="JsonSchema.Net" Version="9.7.3" />
-        <PackageReference Include="MailKit" Version="5.1.1" />
+        <PackageReference Include="MailKit" Version="5.2.0" />
         <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.1" />
         <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.1">
             <PrivateAssets>all</PrivateAssets>
@@ -25,7 +25,7 @@
         <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
         <PackageReference Include="protobuf-net.Reflection" Version="3.4.68" />
         <PackageReference Include="RabbitMQ.Client" Version="7.3.1" />
-        <PackageReference Include="Scriban" Version="7.6.2" GeneratePathProperty="true" />
+        <PackageReference Include="Scriban" Version="7.7.0" GeneratePathProperty="true" />
         <PackageReference Include="SmtpServer" Version="11.1.0" />
         <PackageReference Include="YamlDotNet" Version="18.1.2" />
     </ItemGroup>

@@ -213,7 +213,12 @@ public static partial class TemplateFunctions
             var match = FunctionMember().Match(member.Attribute("name")?.Value ?? string.Empty);
             if (match.Success)
             {
-                docs.TryAdd($"{match.Groups[1].Value}.{StandardMemberRenamer.Rename(match.Groups[2].Value)}", member);
+                // Overloads share a name, and Scriban writes the example on only one of them.
+                var name = $"{match.Groups[1].Value}.{StandardMemberRenamer.Rename(match.Groups[2].Value)}";
+                if (!docs.TryGetValue(name, out var known) || (Example(known).Example is null && Example(member).Example is not null))
+                {
+                    docs[name] = member;
+                }
             }
         }
 
