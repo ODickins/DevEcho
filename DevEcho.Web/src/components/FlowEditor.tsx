@@ -22,6 +22,7 @@ import { DebugDialog } from './DebugDialog'
 import { ExampleRequestCard } from './ExampleRequestCard'
 import { FlowScope } from './helper/HelperScope'
 import { ScribanHelp } from './ScribanHelp'
+import { GroupField } from './GroupField'
 import { FieldError } from './FieldError'
 import { ErrorCallout, PageBody, PageHeader } from './Page'
 
@@ -44,6 +45,7 @@ function emptyFlow(types: ProcessorType[] | undefined): FlowInput {
     pathTemplate: '/',
     priority: 0,
     enabled: true,
+    group: '',
     branches: [newBranch('Catch-all', types, true)],
   }
 }
@@ -272,6 +274,8 @@ export function FlowEditor({ flow }: { flow?: Flow }) {
   const title = flow ? (flow.name || 'Unnamed flow') : (draft.name || 'New flow')
   const statusBadge = dirty
     ? <Badge color="amber" variant="soft" radius="full">Unsaved changes</Badge>
+    : draft.enabled && flow?.group && flow.groupEnabled === false
+      ? <Badge color="gray" variant="soft" radius="full">Group is off</Badge>
     : draft.enabled
       ? <Badge color="green" variant="soft" radius="full">Enabled</Badge>
       : <Badge color="gray" variant="soft" radius="full">Off</Badge>
@@ -345,6 +349,13 @@ export function FlowEditor({ flow }: { flow?: Flow }) {
                     onChange={(e) => update({ name: e.target.value })} onBlur={() => validation.touch('name')} />
                 </Text>
                 <FieldError errors={errorsWithin(shown, 'name')} />
+              </Box>
+              <Box width="220px">
+                <Text as="div" size="2" weight="medium" className="form-label">Group
+                  <GroupField value={draft.group ?? ''} onChange={(group) => { update({ group }); validation.check() }}
+                    onBlur={() => validation.touch('group')} />
+                </Text>
+                <FieldError errors={errorsWithin(shown, 'group')} />
               </Box>
               <Text as="label" size="2" weight="medium" style={{ paddingBottom: 6 }}>
                 <Flex gap="2" align="center">

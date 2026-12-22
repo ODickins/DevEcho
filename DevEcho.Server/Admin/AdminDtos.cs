@@ -25,8 +25,15 @@ public sealed record FlowDto(
     DateTime CreatedAt,
     DateTime UpdatedAt,
     IReadOnlyList<BranchDto> Branches,
-    TestRequestDto? ExampleRequest = null);
+    TestRequestDto? ExampleRequest = null,
+    string? Group = null,
+    bool? GroupEnabled = null);
 
+/// <param name="Group">Name of the flow's group, made if it doesn't exist. Empty for no group.</param>
+/// <param name="GroupEnabled">
+/// Whether the group is on, for export files. It applies when the group is made, or when an import replaces flows;
+/// otherwise the group keeps the state it has.
+/// </param>
 public sealed record FlowInput(
     string? Name,
     string? Description,
@@ -35,7 +42,9 @@ public sealed record FlowInput(
     int Priority,
     bool Enabled,
     IReadOnlyList<BranchDto>? Branches,
-    TestRequestDto? ExampleRequest = null);
+    TestRequestDto? ExampleRequest = null,
+    string? Group = null,
+    bool? GroupEnabled = null);
 
 /// <summary>Answer of POST {admin}/api/flows/validate. Errors are keyed by field path, like a 400 from save.</summary>
 /// <param name="ErrorMessage">A one-line summary such as "3 fields need fixing."; null when valid.</param>

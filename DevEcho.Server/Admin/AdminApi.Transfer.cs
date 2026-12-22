@@ -31,19 +31,36 @@ public static partial class AdminApi
 
     private static void MapTransfer(RouteGroupBuilder flows, ReservedPaths paths)
     {
-        // No ids exports every flow. POST, so hundreds of ids never hit a URL length limit.
-        flows.MapPost("/export", async (FlowIdsInput? input, DevEchoDbContext db, ProcessorRegistry registry, CancellationToken ct) =>
+        // No ids exports every flow, or every flow in a group when groupId is sent. POST, so hundreds of ids never hit a URL length limit.
+        flows.MapPost("/export", async (FlowExportInput? input, DevEchoDbContext db, ProcessorRegistry registry, CancellationToken ct) =>
         {
             var ids = input?.Ids ?? [];
+            FlowGroup? group = null;
+            if (input?.GroupId is { } groupId)
+            {
+                group = await db.FlowGroups.AsNoTracking().FirstOrDefaultAsync(g => g.Id == groupId, ct);
+                if (group is null)
+                {
+                    return Results.NotFound(new { errorMessage = "We can't find that group. It may have been deleted." });
+                }
+            }
+
             var query = db.Flows.AsNoTracking()
+                .Include(f => f.Group)
                 .Include(f => f.Branches.OrderBy(b => b.Order))
                 .ThenInclude(b => b.Processors.OrderBy(p => p.Order))
                 .AsSplitQuery();
-            var selected = await (ids.Count == 0 ? query : query.Where(f => ids.Contains(f.Id))).ToListAsync(ct);
+            var wanted = ids.Count == 0 ? query : query.Where(f => ids.Contains(f.Id));
+            if (group is not null)
+            {
+                wanted = wanted.Where(f => f.GroupId == group.Id);
+            }
+
+            var selected = await wanted.ToListAsync(ct);
             var export = await ExportAsync(selected, db, registry, ct);
             var json = JsonSerializer.Serialize(export, TransferJson);
             return Results.File(Encoding.UTF8.GetBytes(json), "application/json",
-                selected.Count == 1 ? $"{FileSafe(selected[0].Name)}.devecho.json" : "devecho-flows.json");
+                group is not null ? $"{FileSafe(group.Name)}.devecho.json" : selected.Count == 1 ? $"{FileSafe(selected[0].Name)}.devecho.json" : "devecho-flows.json");
         });
 
         // onConflict: what to do when a flow with the same method and path exists. skip | replace | keep (add a second one).
@@ -131,7 +148,8 @@ public static partial class AdminApi
                         return step with { Settings = settings };
                     }).ToList(),
                 }).ToList();
-                return new FlowInput(dto.Name, dto.Description, dto.Method, dto.PathTemplate, dto.Priority, dto.Enabled, branches, dto.ExampleRequest);
+                return new FlowInput(dto.Name, dto.Description, dto.Method, dto.PathTemplate, dto.Priority, dto.Enabled, branches, dto.ExampleRequest,
+                    dto.Group, dto.GroupEnabled);
             })
             .ToList();
     }
@@ -225,6 +243,12 @@ public static partial class AdminApi
                 var flow = await db.Flows.FirstAsync(f => f.Id == existingId, ct);
                 await db.FlowBranches.Where(b => b.FlowId == existingId).ExecuteDeleteAsync(ct);
                 Apply(flow, protectedInput, now);
+                if (protectedInput.Group is not null)
+                {
+                    // Files from before groups existed don't mention one: the flow stays where it is.
+                    await SetGroupAsync(flow, protectedInput, db, now, ct, updateState: true);
+                }
+
                 db.FlowBranches.AddRange(flow.Branches);
                 await db.SaveChangesAsync(ct);
                 await transaction.CommitAsync(ct);
@@ -235,6 +259,7 @@ public static partial class AdminApi
 
             var added = new Flow { Id = Guid.CreateVersion7(), CreatedAt = now };
             Apply(added, protectedInput, now);
+            await SetGroupAsync(added, protectedInput, db, now, ct, updateState: conflict == "replace");
             db.Flows.Add(added);
             await db.SaveChangesAsync(ct);
             db.ChangeTracker.Clear();
@@ -359,6 +384,9 @@ public static partial class AdminApi
 }
 
 public sealed record FlowIdsInput(IReadOnlyList<Guid>? Ids);
+
+/// <param name="GroupId">Only flows in this group.</param>
+public sealed record FlowExportInput(IReadOnlyList<Guid>? Ids, Guid? GroupId = null);
 
 /// <param name="ErrorMessage">A one-line summary, e.g. "3 fields need fixing."</param>
 public sealed record FlowImportProblem(int Index, string? Name, IReadOnlyDictionary<string, string[]> Errors, string? ErrorMessage = null);

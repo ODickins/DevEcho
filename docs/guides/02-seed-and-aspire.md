@@ -14,6 +14,7 @@ On **Flows**, press **Select**. Tap rows (or their boxes) to pick flows. The sel
 - **Select all N** selects every flow that matches the search and method filter.
 - **Deselect all** clears the selection, and **Done** (or the ✕ on the bar) leaves select mode and clears it.
 - **Export selected** downloads the flows as one JSON file. **Delete selected** asks first, then deletes them.
+- **Move to group** puts the selected flows in a group. To export a whole group, use the ⋯ menu on its heading instead.
 
 **Import** (next to Select) loads a file made by Export. You choose what happens when a flow with the same method and path already exists: keep yours, replace it, or add both. Import also takes an OpenAPI spec and makes flows from it: see the "Import an OpenAPI spec" guide.
 
@@ -44,6 +45,8 @@ The file is a JSON array of flows, in the same shape the API uses to save a flow
   }
 ]
 ```
+
+A flow in a [group](/guides/flows-and-branches) also has `"group": "Payments"`, and `"groupEnabled": false` when the group is off. The group is made when it doesn't exist yet. One that does keeps the state it has, unless you import with **Replace** or seed in `replace` mode. Leave `group` out (files from older versions do) and a replaced flow stays in the group it's in; `""` takes it out.
 
 Two things are handled for you:
 

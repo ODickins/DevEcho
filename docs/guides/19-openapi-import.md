@@ -11,9 +11,11 @@ Have a spec for the API you want to mock? We can make the flows for you: one per
 1. On **Flows**, press **Import** and pick the **OpenAPI spec** tab.
 2. Choose a file, or paste the spec's address and press **Read**. Swagger 2.0 and OpenAPI 3.0, 3.1 and 3.2 all work, as JSON or YAML, up to 25 MB.
 3. Tick the endpoints you want. They're grouped **by tag** or **by path**, ticking a folder ticks everything in it, and search narrows the list. Specs with up to 40 endpoints start with everything ticked.
-4. Check the **Path prefix**, then press **Import**.
+4. Check the **Path prefix** and **Group**, then press **Import**.
 
 The path prefix goes in front of every path. It starts as the path of the spec's first server, so `https://example.com/api/v3` gives `/api/v3`. Clear it if your app's base URL doesn't have it.
+
+**Group** keeps the new flows together on the Flows page, so you can switch them off or export them as one. It starts as the spec's title; pick another, or **No group**.
 
 Endpoints marked **Already a flow** have a flow with the same method and path. If you tick any, we ask whether to keep yours, replace it, or add both.
 

@@ -329,6 +329,7 @@ public static partial class AdminApi
     {
         var flow = new Flow { Id = flowId ?? Guid.Empty };
         Apply(flow, input, time.GetUtcNow().UtcDateTime);
+        flow.Group = GroupName(input.Group) is { } group ? new FlowGroup { Name = group } : null;
         var compiled = FlowCache.Compile(flow);
         var request = BuildTestRequest(requestInput);
         var methodMatched = FlowCache.MethodMatches(flow.Method, request.Method);

@@ -15,7 +15,7 @@ partial class DevEchoDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261221092350_HistoryTags";
+    public override string LastMigrationId => "20261222214336_FlowGroups";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -107,6 +107,9 @@ partial class DevEchoDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("ExampleRequest")
                     .HasColumnType("TEXT");
 
+                b.Property<Guid?>("GroupId")
+                    .HasColumnType("TEXT");
+
                 b.Property<string>("Method")
                     .IsRequired()
                     .HasMaxLength(16)
@@ -129,6 +132,8 @@ partial class DevEchoDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("TEXT");
 
                 b.HasKey("Id");
+
+                b.HasIndex("GroupId");
 
                 b.ToTable("Flows");
             });
@@ -168,6 +173,32 @@ partial class DevEchoDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("FlowId", "Order");
 
                 b.ToTable("FlowBranches");
+            });
+
+        modelBuilder.Entity("DevEcho.Server.Data.FlowGroup", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<bool>("Enabled")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT")
+                    .UseCollation("NOCASE");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Name")
+                    .IsUnique();
+
+                b.ToTable("FlowGroups");
             });
 
         modelBuilder.Entity("DevEcho.Server.Data.FlowProcessor", b =>
@@ -432,6 +463,16 @@ partial class DevEchoDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.ToTable("Files");
+            });
+
+        modelBuilder.Entity("DevEcho.Server.Data.Flow", b =>
+            {
+                b.HasOne("DevEcho.Server.Data.FlowGroup", "Group")
+                    .WithMany()
+                    .HasForeignKey("GroupId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                b.Navigation("Group");
             });
 
         modelBuilder.Entity("DevEcho.Server.Data.FlowBranch", b =>

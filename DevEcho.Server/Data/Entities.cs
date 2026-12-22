@@ -27,11 +27,31 @@ public sealed class Flow
     /// </summary>
     public string? ExampleRequest { get; set; }
 
+    /// <summary>The group the flow is listed under, if any. Switching the group off stops all its flows.</summary>
+    public Guid? GroupId { get; set; }
+    public FlowGroup? Group { get; set; }
+
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
     public List<FlowBranch> Branches { get; set; } = [];
 
     public const string AnyMethod = "ANY";
+}
+
+/// <summary>
+/// A named set of flows, for organising the list. A flow answers only while both it and its group are on,
+/// so switching a group off and on again leaves each flow's own switch as it was.
+/// </summary>
+public sealed class FlowGroup
+{
+    public Guid Id { get; set; }
+
+    /// <summary>Unique, ignoring case.</summary>
+    public string Name { get; set; } = string.Empty;
+    public bool Enabled { get; set; } = true;
+    public DateTime CreatedAt { get; set; }
+
+    public const int MaxNameLength = 100;
 }
 
 /// <summary>

@@ -45,6 +45,11 @@ public static partial class AdminApi
                 var spec = OpenApiSpec.Parse(input.Text);
                 var wanted = input.Endpoints?.ToHashSet(StringComparer.Ordinal);
                 var endpoints = spec.Endpoints.Where(e => wanted is null || wanted.Contains(e.Id)).ToList();
+                if (GroupNameProblem(input.Group) is { } groupProblem)
+                {
+                    return ValidationProblem(new Dictionary<string, string[]> { ["group"] = [groupProblem] });
+                }
+
                 if (endpoints.Count == 0)
                 {
                     return SpecProblem("Pick at least one endpoint to import.");
@@ -61,7 +66,7 @@ public static partial class AdminApi
                 {
                     if (routes.TryAdd(RouteKey(endpoint.Method, builder.PathOf(endpoint)), endpoint.Id))
                     {
-                        flows.Add(builder.Build(endpoint));
+                        flows.Add(builder.Build(endpoint) with { Group = input.Group });
                         continue;
                     }
 
@@ -187,4 +192,6 @@ public sealed record OpenApiEndpointDto(string Id, string Method, string Path, s
 /// <param name="PathPrefix">In front of every path; null uses the spec's own base path and "" uses none.</param>
 /// <param name="UseExamples">Answer with the spec's examples where it has them, instead of fake data.</param>
 /// <param name="OnConflict">skip | replace | keep, as for Import.</param>
-public sealed record OpenApiImportInput(string? Text, IReadOnlyList<string>? Endpoints = null, string? PathPrefix = null, bool UseExamples = false, string? OnConflict = null);
+/// <param name="Group">Group to put the flows in, made if it doesn't exist. Empty for none.</param>
+public sealed record OpenApiImportInput(string? Text, IReadOnlyList<string>? Endpoints = null, string? PathPrefix = null, bool UseExamples = false, string? OnConflict = null,
+    string? Group = null);

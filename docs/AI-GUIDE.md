@@ -37,8 +37,10 @@ Useful admin endpoints (all under the admin path):
 | `POST /admin/api/flows/validate` | Checks one flow (body = one flow object). Always `200` with `{ valid, errorMessage, errors }`. |
 | `POST /admin/api/flows/test` | Sends a request you describe through the server like a real one, with the flow you pass in place of its saved version (`flowId`). Side effects happen, and it is recorded in history (`historyId`). `otherFlow` is true when a different flow answered. |
 | `POST /admin/api/flows/import?onConflict=replace` | Loads a JSON array of flows into a running server (`skip` by default). |
-| `POST /admin/api/openapi/import` | Makes flows with fake answers from an OpenAPI spec: `{ "text": "<spec>", "endpoints": ["GET /pets/{petId}"], "pathPrefix": "/api", "onConflict": "skip" }`. Leave out `endpoints` for all of them. A quick start when the upstream has a spec. |
-| `POST /admin/api/flows/export` | Exports flows in the seed format. |
+| `POST /admin/api/openapi/import` | Makes flows with fake answers from an OpenAPI spec: `{ "text": "<spec>", "endpoints": ["GET /pets/{petId}"], "pathPrefix": "/api", "group": "Pets", "onConflict": "skip" }`. Leave out `endpoints` for all of them. A quick start when the upstream has a spec. |
+| `POST /admin/api/flows/export` | Exports flows in the seed format: all of them, or `{ "ids": [...] }`, or `{ "groupId": "..." }`. |
+| `GET /admin/api/flow-groups` | Groups, with their `id`, `enabled` and number of `flows`. `POST` makes one (`{ "name": "Payments" }`), `PATCH .../{id}` with `{ "enabled": false }` or `{ "name": "..." }` changes one, and `DELETE .../{id}` removes it but keeps its flows. |
+| `POST /admin/api/flows/group` | Moves flows into a group: `{ "ids": [...], "group": "Payments" }`. An empty `group` takes them out. |
 | `GET /admin/health/startup` | Reports `Degraded` with the rejected flows when the seed file had problems. |
 | `GET /admin/api/expectations/{name}/verify?times=N` | Call-count assertions (`200` or `417`). |
 | `GET /admin/api/mail?search=...&field=recipient` | Mail the SMTP inbox caught. |
@@ -49,7 +51,7 @@ Useful admin endpoints (all under the admin path):
 ## The flow model
 
 - A **flow** matches on **method + path only**. Methods: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`, `QUERY`, and `ANY` (also written `*`). Paths are ASP.NET-style route templates: `/v1/orders/{id}` puts `42` in `request.route.id`; `/files/{**rest}` catches everything below `/files/`.
-- When two flows match the same request, the lower `priority` number wins.
+- When two flows match the same request, the higher `priority` number wins.
 - A flow has an ordered list of **branches**. The first **enabled** branch whose **conditions all pass** answers the request.
 - Every flow ends with exactly one **Catch-all** branch: no conditions, always last, answers whatever the branches above it didn't. If you leave it out, DevEcho adds one that answers `200` with an empty body. Switch it off (`"enabled": false`) only if unmatched requests should fall through to another flow.
 - A branch runs its **processors** in order. The first is always **Response setup** (status code and headers). Each later step can write the body, check the request, call out, wait, or save values for later steps.
@@ -125,12 +127,14 @@ A seed file is a **JSON array of flow objects**, the same shape Export writes an
 
 | Property | Type | Notes |
 | --- | --- | --- |
-| `name` | string | Required, up to 200 characters. Prefix it with the upstream's name (`"Payments: create payment"`) so flows group in the UI. |
+| `name` | string | Required, up to 200 characters. Say what the call does (`"Create payment"`); use `group` for the upstream's name. |
 | `description` | string | Optional. |
 | `method` | string | See the list above. |
 | `pathTemplate` | string | Required. Must not start with the admin path. `/` is reserved too while `DevEcho__RedirectRootToAdmin` is on (the default). |
-| `priority` | int | Lower wins when two flows match. Use `0` unless you need ordering. |
+| `priority` | int | Higher wins when two flows match. Use `0` unless you need ordering. |
 | `enabled` | bool | |
+| `group` | string | Optional, up to 100 characters. The heading the flow is listed under, such as the upstream's name (`"Payments"`). Made if it doesn't exist; names ignore case. |
+| `groupEnabled` | bool | Optional. `false` makes a new group switched off, so none of its flows answer. An existing group keeps its state, except when an import or seed replaces flows. |
 | `branches` | array | Ordered. The Catch-all goes last. |
 
 Seeding and import identify a flow by **method + path**, not by name.
