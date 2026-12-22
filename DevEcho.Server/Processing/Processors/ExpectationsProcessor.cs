@@ -33,10 +33,10 @@ public sealed class ExpectationsProcessor(ScribanRenderer renderer, ExpectationL
         }
 
         var value = string.IsNullOrWhiteSpace(settings.Value) ? null : renderer.Render(settings.Value, context).Trim() is { Length: > 0 } v ? v : null;
-        if (context.Mode != RunMode.Live)
+        if (context.Mode == RunMode.Preview)
         {
-            // Tests, debugging and previews don't count, so they can't spoil a real test's numbers.
-            context.StepNote = $"Would record a call to {name}{(value is null ? "" : $" ({value})")}; not counted outside real requests";
+            // The template helper's previews don't count, so they can't spoil a real test's numbers.
+            context.StepNote = $"Would record a call to {name}{(value is null ? "" : $" ({value})")}; a preview is not counted";
             return Task.CompletedTask;
         }
 

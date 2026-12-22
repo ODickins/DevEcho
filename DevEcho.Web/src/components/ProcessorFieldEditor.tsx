@@ -4,7 +4,7 @@ import {
   Badge, Box, Button, Card, Flex, IconButton, Select, Spinner, Switch, Text, TextArea, TextField,
 } from '@radix-ui/themes'
 import { Cross2Icon, DownloadIcon, LockClosedIcon, PlusIcon, UploadIcon } from '@radix-ui/react-icons'
-import { api, fileContentUrl, type JsonObject, type ProcessorField } from '../api'
+import { api, fileContentUrl, type JsonObject, type ProcessorField, type ProcessorType } from '../api'
 import { FieldError } from './FieldError'
 import { CodeEditor, guessLanguage } from './code/CodeEditor'
 import { SchemaBuilder } from './SchemaBuilder'
@@ -28,6 +28,11 @@ interface Props {
   onChange: (value: unknown) => void
   /** The processor's other settings: a template next to a contentType setting is highlighted in that type's language. */
   settings?: JsonObject
+}
+
+/** A step's settings with what the server uses for the ones left out, so a step saved before a setting existed shows as it runs. */
+export function effectiveSettings(type: ProcessorType | undefined, settings: JsonObject | null | undefined): JsonObject {
+  return { ...type?.defaults, ...settings }
 }
 
 /** True when a field's visibleWhen ("key=a|b") matches the current settings. */

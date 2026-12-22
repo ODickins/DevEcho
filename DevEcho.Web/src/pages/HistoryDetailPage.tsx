@@ -18,6 +18,9 @@ import { formatTime, methodColor, prettyBody, statusColor } from '../format'
 import { useMemo } from 'react'
 import { EmptyState, LoadingState, PageBody, PageHeader, SectionLabel } from '../components/Page'
 
+/** The flow id of a request sent from the editor of a flow that has not been saved yet. */
+const UNSAVED_FLOW = '00000000-0000-0000-0000-000000000000'
+
 /** Full view of one recorded request: what came in, what went out, and how we got there. */
 export function HistoryDetailPage() {
   const { id } = useParams()
@@ -35,10 +38,12 @@ export function HistoryDetailPage() {
     queryFn: () => api.historyEntry(id!, scope),
   })
   const data = entry.data
+  // Test and Debug can run a flow that was never saved: it has a name but no page.
+  const flowId = data?.flowId === UNSAVED_FLOW ? undefined : data?.flowId
   const flow = useQuery({
-    queryKey: ['flow', data?.flowId],
-    queryFn: () => api.flow(data!.flowId!),
-    enabled: !!data?.flowId,
+    queryKey: ['flow', flowId],
+    queryFn: () => api.flow(flowId!),
+    enabled: !!flowId,
     retry: false,
   })
 
@@ -50,7 +55,7 @@ export function HistoryDetailPage() {
       trigger={<Button variant="soft"><ReloadIcon /> Replay</Button>}
     />
   ) : (
-    <Tooltip content={data?.flowId ? 'The flow behind this request no longer exists' : 'No flow matched this request, so there is nothing to replay'}>
+    <Tooltip content={data?.flowId === UNSAVED_FLOW ? 'The flow behind this request was never saved' : data?.flowId ? 'The flow behind this request no longer exists' : 'No flow matched this request, so there is nothing to replay'}>
       <Button variant="soft" disabled><ReloadIcon /> Replay</Button>
     </Tooltip>
   )
@@ -112,7 +117,7 @@ export function HistoryDetailPage() {
                 <Flex as="span" gap="2" wrap="wrap" align="center">
                   <span>{data.durationMs.toFixed(1)} ms</span>
                   <span aria-hidden>·</span>
-                  <span>Flow {data.flowId ? <Link to={`/flows/${data.flowId}`}>{data.flowName}</Link> : 'none matched'}</span>
+                  <span>Flow {flowId ? <Link to={`/flows/${flowId}`}>{data.flowName}</Link> : data.flowId ? `${data.flowName} (not saved)` : 'none matched'}</span>
                   {data.branchName && <><span aria-hidden>·</span><span>Branch {data.branchName}</span></>}
                   <span aria-hidden>·</span>
                   <span>From <Code size="1" variant="ghost">{data.remoteIp ?? 'unknown'}</Code></span>

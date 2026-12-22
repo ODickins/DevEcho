@@ -48,10 +48,14 @@ public sealed class CallbackLaterProcessor(ScribanRenderer renderer) : Processor
         var body = settings.Body is null ? null : renderer.Render(settings.Body, context);
         var delay = DelayProcessor.ComputeDelay(new DelaySettings { Milliseconds = settings.DelayMs, RandomMarginPercent = settings.RandomMarginPercent }, Random.Shared);
 
+        if (context.FakeOutsideCalls || context.Mode == RunMode.Preview)
+        {
+            context.StepNote = $"Would {method} {url} in {delay.TotalMilliseconds:0} ms (outside calls are faked)";
+            return Task.CompletedTask;
+        }
+
         context.Callbacks.Add(new ScheduledCallback(method, url, headers, body, delay, Math.Clamp(settings.Retries, 0, 10)));
-        context.StepNote = context.Mode == RunMode.Live
-            ? $"{method} {url} in {delay.TotalMilliseconds:0} ms"
-            : $"Would {method} {url} in {delay.TotalMilliseconds:0} ms (callbacks are only sent for real requests)";
+        context.StepNote = $"{method} {url} in {delay.TotalMilliseconds:0} ms";
         return Task.CompletedTask;
     }
 }

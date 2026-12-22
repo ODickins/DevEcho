@@ -224,9 +224,17 @@ public sealed class ConditionEvaluator(ScribanRenderer renderer)
         };
     }
 
-    /// <summary>Splits "a.b[0].c" into "a", "b", 0, "c".</summary>
+    /// <summary>
+    /// Splits "a.b[0].c" into "a", "b", 0, "c". A leading JSONPath root ("$", "$." or "$[0]")
+    /// is accepted and ignored, so "$.a.b" and "a.b" point at the same value.
+    /// </summary>
     private static IEnumerable<object> SplitPath(string path)
     {
+        if (path.StartsWith('$'))
+        {
+            path = path[1..];
+        }
+
         foreach (var part in path.Split('.', StringSplitOptions.RemoveEmptyEntries))
         {
             var name = part;

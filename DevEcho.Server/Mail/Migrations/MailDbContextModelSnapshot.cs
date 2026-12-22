@@ -15,7 +15,7 @@ partial class MailDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261219224203_MailInbox";
+    public override string LastMigrationId => "20261222110917_PostedMessages";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -110,6 +110,90 @@ partial class MailDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("ReceivedAt");
 
                 b.ToTable("InboxMessages");
+            });
+
+        modelBuilder.Entity("DevEcho.Server.Messages.PostedMessage", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("TEXT")
+                    .HasColumnOrder(0);
+
+                b.Property<string>("Body")
+                    .IsRequired()
+                    .HasColumnType("TEXT")
+                    .HasColumnOrder(14);
+
+                b.Property<string>("Broker")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT")
+                    .HasColumnOrder(8);
+
+                b.Property<string>("Channel")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT")
+                    .HasColumnOrder(3);
+
+                b.Property<string>("Details")
+                    .HasColumnType("TEXT")
+                    .HasColumnOrder(13);
+
+                b.Property<Guid?>("FlowId")
+                    .HasColumnType("TEXT")
+                    .HasColumnOrder(10);
+
+                b.Property<string>("FlowName")
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT")
+                    .HasColumnOrder(11);
+
+                b.Property<string>("From")
+                    .HasMaxLength(1000)
+                    .HasColumnType("TEXT")
+                    .HasColumnOrder(5);
+
+                b.Property<bool>("IsRead")
+                    .HasColumnType("INTEGER")
+                    .HasColumnOrder(2);
+
+                b.Property<DateTime>("ReceivedAt")
+                    .HasColumnType("TEXT")
+                    .HasColumnOrder(1);
+
+                b.Property<string>("RequestId")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT")
+                    .HasColumnOrder(9);
+
+                b.Property<long>("Size")
+                    .HasColumnType("INTEGER")
+                    .HasColumnOrder(12);
+
+                b.Property<string>("Source")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT")
+                    .HasColumnOrder(7);
+
+                b.Property<string>("Title")
+                    .HasMaxLength(2000)
+                    .HasColumnType("TEXT")
+                    .HasColumnOrder(4);
+
+                b.Property<string>("To")
+                    .HasMaxLength(4000)
+                    .HasColumnType("TEXT")
+                    .HasColumnOrder(6);
+
+                b.HasKey("Id");
+
+                b.HasIndex("Channel");
+
+                b.HasIndex("IsRead");
+
+                b.HasIndex("ReceivedAt");
+
+                b.ToTable("InboxPostedMessages");
             });
 #pragma warning restore 612, 618
     }

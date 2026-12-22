@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -34,7 +35,14 @@ public sealed class EchoHandler(
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    public async Task HandleAsync(HttpContext http)
+    public Task HandleAsync(HttpContext http) => RunAsync(http, null, RunMode.Live);
+
+    /// <summary>
+    /// Takes one request all the way: match, run, respond, record. Test uses it too, with a
+    /// <see cref="SimulatedRequest"/> and the flow from the editor in place of its saved version.
+    /// Returns null when there is nothing to record: the path is the admin's, or the caller went away.
+    /// </summary>
+    public async Task<EchoExchange?> RunAsync(HttpContext http, CompiledFlow? draft, RunMode mode)
     {
         var settings = options.CurrentValue;
         var cancellationToken = http.RequestAborted;
@@ -42,84 +50,104 @@ public sealed class EchoHandler(
         if (http.Request.Path.StartsWithSegments(settings.NormalizedAdminPath))
         {
             http.Response.StatusCode = StatusCodes.Status404NotFound;
-            return;
+            return null;
         }
 
-        var stopwatch = Stopwatch.StartNew();
-        var request = await RequestReader.ReadAsync(http, cancellationToken);
-        IReadOnlyList<FlowMatch> candidates = [];
-
-        IReadOnlyList<StepLog> steps = [];
-        IReadOnlyList<string>? tags = null;
-        string? error = null;
-        ResponseData? response = null;
-        IReadOnlyList<ScheduledCallback> scheduled = [];
-        Flow? matchedFlow = null;
-        FlowBranch? matchedBranch = null;
-
-        Exception? crash = null;
-
+        var started = Stopwatch.GetTimestamp();
+        var exchange = new EchoExchange(http, await RequestReader.ReadAsync(http, cancellationToken), started);
         try
         {
-            candidates = await flowCache.MatchAsync(request.Method, http.Request.Path, cancellationToken);
-            foreach (var candidate in candidates)
+            await foreach (var candidate in CandidatesAsync(exchange, draft, cancellationToken))
             {
-                request.Route = candidate.RouteValues;
-                var result = await runner.RunAsync(candidate.Flow, request, RunMode.Live, settings.MaxCapturedBodyLength, cancellationToken);
-                if (result is null)
+                var result = await runner.RunAsync(candidate.Flow, exchange.Request, mode, settings.MaxCapturedBodyLength, cancellationToken,
+                    candidate.RequiredProcessor);
+                if (result is not null)
                 {
-                    continue; // Path matched but no branch applies: try the next flow.
-                }
-
-                matchedFlow = candidate.Flow.Flow;
-                matchedBranch = result.Branch;
-                response = result.Response;
-                steps = result.Steps;
-                tags = result.Tags;
-                error = result.Error;
-                scheduled = result.Callbacks;
-                break;
-            }
-
-            // A browser's CORS preflight (OPTIONS) goes to the flows for the method it asks about,
-            // but only to branches with a CORS processor, so nothing else runs for it.
-            if (response is null && Processing.Processors.CorsProcessor.IsPreflight(request.Method, request.Headers))
-            {
-                var requested = request.Headers["access-control-request-method"].Trim().ToUpperInvariant();
-                foreach (var candidate in await flowCache.MatchAsync(requested, http.Request.Path, cancellationToken))
-                {
-                    request.Route = candidate.RouteValues;
-                    var result = await runner.RunAsync(candidate.Flow, request, RunMode.Live, settings.MaxCapturedBodyLength, cancellationToken,
-                        Processing.Processors.CorsProcessor.TypeName);
-                    if (result is null)
-                    {
-                        continue;
-                    }
-
-                    matchedFlow = candidate.Flow.Flow;
-                    matchedBranch = result.Branch;
-                    response = result.Response;
-                    steps = result.Steps;
-                    error = result.Error;
+                    exchange.Answer(candidate, result);
                     break;
                 }
+
+                // Path matched but no branch applies: try the next flow.
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            return; // The caller went away; nothing to send.
+            return null; // The caller went away; nothing to send.
         }
         catch (Exception ex)
         {
             // Anything that slips past the processors' own error handling: answer 500 and keep it in history.
-            crash = ex;
-            response = Crashed(matchedFlow, ex, "while running the flow");
+            exchange.Crash = ex;
         }
+
+        await FinishAsync(exchange);
+        return exchange;
+    }
+
+    /// <summary>
+    /// Starts a request for the debugger: the same matching as a real one, stopped before the branch's first step.
+    /// The run is null when no flow answers. Call <see cref="FinishAsync"/> once the run is finished, or straight away without one.
+    /// </summary>
+    public async Task<(EchoExchange Exchange, EchoCandidate? Candidate, BranchRun? Run)> StartDebugAsync(
+        HttpContext http, CompiledFlow draft, CancellationToken cancellationToken)
+    {
+        var exchange = new EchoExchange(http, await RequestReader.ReadAsync(http, cancellationToken), Stopwatch.GetTimestamp());
+        await foreach (var candidate in CandidatesAsync(exchange, draft, cancellationToken))
+        {
+            if (runner.Start(candidate.Flow, exchange.Request, RunMode.Debug, requireProcessorType: candidate.RequiredProcessor) is { } run)
+            {
+                return (exchange, candidate, run);
+            }
+        }
+
+        return (exchange, null, null);
+    }
+
+    /// <summary>The flows to try for a request, best first. Sets the request's route values for each one as it is handed out.</summary>
+    private async IAsyncEnumerable<EchoCandidate> CandidatesAsync(
+        EchoExchange exchange, CompiledFlow? draft, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var request = exchange.Request;
+        var path = exchange.Http.Request.Path;
+        var matches = await flowCache.MatchAsync(request.Method, path, cancellationToken, draft);
+        exchange.PathMatches = matches.Count;
+        foreach (var match in matches)
+        {
+            request.Route = match.RouteValues;
+            yield return new EchoCandidate(match.Flow, null);
+        }
+
+        // A browser's CORS preflight (OPTIONS) goes to the flows for the method it asks about,
+        // but only to branches with a CORS processor, so nothing else runs for it.
+        if (Processing.Processors.CorsProcessor.IsPreflight(request.Method, request.Headers))
+        {
+            var requested = request.Headers["access-control-request-method"].Trim().ToUpperInvariant();
+            foreach (var match in await flowCache.MatchAsync(requested, path, cancellationToken, draft))
+            {
+                request.Route = match.RouteValues;
+                yield return new EchoCandidate(match.Flow, Processing.Processors.CorsProcessor.TypeName);
+            }
+        }
+    }
+
+    /// <summary>Sends the response, schedules callbacks and records the exchange in history.</summary>
+    public async Task FinishAsync(EchoExchange exchange)
+    {
+        var settings = options.CurrentValue;
+        var http = exchange.Http;
+        var cancellationToken = http.RequestAborted;
+        var request = exchange.Request;
+        var result = exchange.Result;
+        var matchedFlow = exchange.Flow;
+        var matchedBranch = result?.Branch;
+        var error = result?.Error;
+        var crash = exchange.Crash;
+        var response = crash is null ? result?.Response : Crashed(matchedFlow, crash, "while running the flow");
 
         if (response is null)
         {
             request.Route = new Dictionary<string, string?>();
-            response = FlowRunner.NotMatchedResponse(request, candidates.Count, settings.NormalizedAdminPath);
+            response = FlowRunner.NotMatchedResponse(request, exchange.PathMatches, settings.NormalizedAdminPath);
         }
 
         if (!settings.DiagnosticHeaders)
@@ -165,7 +193,7 @@ public sealed class EchoHandler(
             }
         }
 
-        stopwatch.Stop();
+        var duration = exchange.Elapsed;
         if (crash is not null)
         {
             error = $"{(error is null ? "" : error + "\n")}Crashed: {crash.Message}\n\n{crash}";
@@ -190,7 +218,7 @@ public sealed class EchoHandler(
             }
         }
 
-        foreach (var callback in scheduled)
+        foreach (var callback in result?.Callbacks ?? [])
         {
             callbacks.Schedule(callback, request.Id, matchedFlow);
         }
@@ -205,7 +233,7 @@ public sealed class EchoHandler(
 
         ResponseExtras.AddToHistoryHeaders(responseHeaders, response);
 
-        history.Enqueue(new HistoryEntry
+        exchange.Entry = new HistoryEntry
         {
             Timestamp = request.Timestamp,
             FlowId = matchedFlow?.Id,
@@ -226,13 +254,15 @@ public sealed class EchoHandler(
             ResponseBodySize = responseBytes.Length,
             ResponseContentType = response.ContentType,
             ResponseBodyTruncated = max > 0 && responseBytes.Length > max,
-            DurationMs = Math.Round(stopwatch.Elapsed.TotalMilliseconds, 2),
+            DurationMs = Math.Round(duration.TotalMilliseconds, 2),
             Error = error,
-            Tags = tags?.Select(t => new HistoryTag { Tag = t }).ToList() ?? [],
-            Steps = JsonSerializer.Serialize(steps, JsonOptions),
+            Tags = result?.Tags?.Select(t => new HistoryTag { Tag = t }).ToList() ?? [],
+            Steps = JsonSerializer.Serialize(result?.Steps ?? [], JsonOptions),
             Kind = HistoryKinds.Request,
             RequestId = request.Id,
-        });
+        };
+        exchange.Response = response;
+        history.Enqueue(exchange.Entry);
     }
 
     /// <summary>The answer when something failed outside a processor: 500 with the same shape as a processor error.</summary>
@@ -308,7 +338,8 @@ public sealed class EchoHandler(
                     return;
                 case ResponseFault.Hang:
                     // Hold the connection until the caller gives up (or 5 minutes pass), then drop it.
-                    await Task.Delay(response.HangFor ?? TimeSpan.FromMinutes(5), cancellationToken);
+                    // Nobody is waiting on a simulated connection, so there "until the caller gives up" is over at once.
+                    await Task.Delay(response.HangFor ?? (SimulatedRequest.Is(http) ? TimeSpan.Zero : TimeSpan.FromMinutes(5)), cancellationToken);
                     http.Abort();
                     return;
             }
@@ -367,7 +398,7 @@ public sealed class EchoHandler(
             await http.Response.Body.FlushAsync(cancellationToken);
         }
 
-        if (!holdOpen)
+        if (!holdOpen || SimulatedRequest.Is(http))
         {
             return;
         }

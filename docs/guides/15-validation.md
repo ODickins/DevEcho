@@ -30,6 +30,7 @@ The server is the one place the rules live, so the editor, the API and imports a
 | Step | We check |
 | --- | --- |
 | Webhook, Callback later, Proxy | The URL is a full `http://` or `https://` URL (Proxy's base URL can't be a template). Timeouts and waits are within what we actually use (100 ms to 5 minutes). |
+| Post to inbox | Channel and body are filled in; a channel is at most 200 characters. |
 | Send email | From, To and Cc are email addresses; the SMTP host is a host name; a sign-in has a username and password. |
 | Validate request | The JSON schema or OpenAPI description can be read, and the step checks something. |
 | Auth check | The secret or public key for the chosen signature; users for Basic; a header name and keys for API key. |

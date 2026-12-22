@@ -53,13 +53,7 @@ public sealed class FlowCache(IDbContextFactory<DevEchoDbContext> dbFactory, ILo
                 .AsSplitQuery()
                 .ToListAsync(cancellationToken);
 
-            var compiled = flows
-                .Select(TryCompile)
-                .OfType<CompiledFlow>()
-                .OrderByDescending(f => f.Flow.Priority)
-                .ThenBy(f => f.ParameterCount)
-                .ThenBy(f => f.Flow.Name, StringComparer.OrdinalIgnoreCase)
-                .ToList();
+            var compiled = BestFirst(flows.Select(TryCompile).OfType<CompiledFlow>());
 
             // Tagged with the version read before loading: if the flows changed meanwhile, the next call loads again.
             _snapshot = new Snapshot(version, compiled);
@@ -72,11 +66,32 @@ public sealed class FlowCache(IDbContextFactory<DevEchoDbContext> dbFactory, ILo
         }
     }
 
+    /// <summary>The order flows are tried in when several match.</summary>
+    private static List<CompiledFlow> BestFirst(IEnumerable<CompiledFlow> flows) =>
+    [
+        .. flows
+            .OrderByDescending(f => f.Flow.Priority)
+            .ThenBy(f => f.ParameterCount)
+            .ThenBy(f => f.Flow.Name, StringComparer.OrdinalIgnoreCase),
+    ];
+
+    /// <summary>
+    /// The flows as they would be with <paramref name="draft"/> saved. A draft that is switched off goes first instead:
+    /// real requests never reach it, and testing it before switching it on is the point.
+    /// </summary>
+    private static List<CompiledFlow> WithDraft(IReadOnlyList<CompiledFlow> flows, CompiledFlow draft)
+    {
+        var others = flows.Where(f => f.Flow.Id != draft.Flow.Id);
+        return draft.Flow.Enabled ? BestFirst(others.Append(draft)) : [draft, .. others];
+    }
+
     /// <summary>All enabled flows whose method and path match, best first.</summary>
-    public async Task<IReadOnlyList<FlowMatch>> MatchAsync(string method, PathString path, CancellationToken cancellationToken)
+    /// <param name="draft">A flow from the editor (Test and Debug) that takes the place of its saved version.</param>
+    public async Task<IReadOnlyList<FlowMatch>> MatchAsync(string method, PathString path, CancellationToken cancellationToken, CompiledFlow? draft = null)
     {
         var matches = new List<FlowMatch>();
-        foreach (var candidate in await GetFlowsAsync(cancellationToken))
+        var flows = await GetFlowsAsync(cancellationToken);
+        foreach (var candidate in draft is null ? flows : WithDraft(flows, draft))
         {
             if (!MethodMatches(candidate.Flow.Method, method))
             {

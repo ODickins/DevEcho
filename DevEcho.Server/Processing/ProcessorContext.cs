@@ -118,11 +118,15 @@ public sealed record StepOutput(
     string? ContentType,
     string? Body);
 
-/// <summary>Why a branch is being run. Live requests may change things outside the run; tests and debugging don't.</summary>
+/// <summary>Why a branch is being run. Test and Debug do everything a live request does; only Preview holds back.</summary>
 public enum RunMode
 {
     Live,
+
+    /// <summary>Sent from the Test dialog.</summary>
     Test,
+
+    /// <summary>Stepped through in the debugger, where Breakpoint steps pause.</summary>
     Debug,
 
     /// <summary>

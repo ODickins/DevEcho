@@ -1,10 +1,13 @@
+using DevEcho.Server.Messages;
+using DevEcho.Server.Processing;
+using DevEcho.Server.Processing.Processors;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace DevEcho.Server.Mail;
 
-/// <summary>Wires up the SMTP inbox: listener, storage, cleanup and the Inbox API.</summary>
+/// <summary>Wires up the Inbox: the SMTP listener, storage, cleanup, the Post to inbox step and the APIs for mail and messages.</summary>
 public static class MailSetup
 {
     public static IServiceCollection AddMailInbox(this IServiceCollection services, IConfiguration configuration)
@@ -27,6 +30,8 @@ public static class MailSetup
         });
 
         services.AddSingleton<MailInbox>();
+        services.AddSingleton<MessageInbox>();
+        services.AddSingleton<IProcessor, PostToInboxProcessor>();
         services.AddSingleton<SmtpListenerStatus>();
         services.AddSingleton<MailCleaner>();
         services.AddHostedService<SmtpListenerService>();
@@ -37,5 +42,5 @@ public static class MailSetup
     }
 
     public static IEndpointRouteBuilder MapMailInbox(this IEndpointRouteBuilder app, DevEchoOptions settings) =>
-        app.MapMailApi(settings.NormalizedAdminPath);
+        app.MapMailApi(settings.NormalizedAdminPath).MapMessagesApi(settings.NormalizedAdminPath);
 }

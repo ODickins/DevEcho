@@ -128,6 +128,22 @@ public sealed class EchoTests : IDisposable
     }
 
     [Fact]
+    public async Task Json_conditions_accept_a_jsonpath_root()
+    {
+        await _client.CreateFlowAsync(Flow("Sms", "POST", "/jsonpath-root",
+            Branch("Valid", [
+                Condition("json", "$.ApiKey", "regex", "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"),
+                Condition("json", "$.Message", "exists"),
+            ], Status("200"), Body("ok")),
+            DisabledCatchAll()));
+
+        var content = new StringContent($"{{\"ApiKey\":\"{Guid.NewGuid()}\",\"Message\":\"hi\"}}", Encoding.UTF8, "application/json");
+        var response = await _client.PostAsync("/jsonpath-root", content, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("ok", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task Every_flow_gets_a_catch_all_branch_last()
     {
         var flow = await _client.CreateFlowAsync(Flow("Auto", "GET", "/auto",
@@ -400,7 +416,7 @@ public sealed class EchoTests : IDisposable
     }
 
     [Fact]
-    public async Task Test_endpoint_runs_an_unsaved_flow_without_recording_history()
+    public async Task Test_endpoint_runs_an_unsaved_flow_and_records_it()
     {
         var flow = Flow("Draft", "POST", "/api/users/{id}",
             Branch("Admin", [Condition("header", "X-Role", "equals", "admin")], Status("200"),
@@ -444,9 +460,8 @@ public sealed class EchoTests : IDisposable
         Assert.False((bool)wrongResult["pathMatched"]!);
         Assert.Equal(404, (int)wrongResult["statusCode"]!);
 
-        await Task.Delay(300, TestContext.Current.CancellationToken);
-        var history = await _client.GetFromJsonAsync<HistoryPageDto>("/admin/api/history", cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Empty(history!.Items);
+        var history = await _client.WaitForHistoryAsync(3);
+        Assert.Equal([200, 403, 404], history.Items.Select(i => i.StatusCode).Order()); // Ids made in the same millisecond sort either way.
         Assert.Empty((await _client.GetFromJsonAsync<FlowDto[]>("/admin/api/flows", cancellationToken: TestContext.Current.CancellationToken))!);
     }
 

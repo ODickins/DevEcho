@@ -481,9 +481,29 @@ html, body, #root {
 
 /* Popovers never run off a phone screen. */
 .rt-PopoverContent { max-width: calc(100vw - 24px) !important; }
-/* Debugger on narrow windows: steps above the state, and the pair scrolls together. */
+/* Debugger: steps | settings of the step | state. The rows are bounded, so each panel scrolls inside itself. */
+.debug-grid {
+  flex-grow: 1;
+  min-height: 0;
+  grid-template-columns: 340px minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.debug-grid > * { min-width: 0; }
+.debug-step-list { width: 338px; }
+/* Marks a tab whose state changed in the last step. A dot, so all five tabs fit beside the settings. */
+.changed-dot { display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--amber-9); vertical-align: middle; }
+/* Tablets and small laptops: settings above the state, beside the steps. */
+@media (max-width: 1279px) {
+  .debug-grid { grid-template-columns: 340px minmax(0, 1fr); grid-template-rows: repeat(2, minmax(0, 1fr)); }
+  .debug-steps { grid-row: 1 / -1; }
+}
+/* Narrow windows: one under the other, scrolling together. */
 @media (max-width: 1023px) {
-  .debug-grid { overflow-y: auto; grid-auto-rows: minmax(320px, auto); }
+  /* contain: long step names and tabs never push the dialog wider than the screen. */
+  .debug-grid { display: flex; flex-direction: column; overflow-y: auto; contain: inline-size; }
+  .debug-grid > * { flex: 0 0 auto; }
+  .debug-settings, .debug-state { height: 380px; }
+  .debug-step-list { width: 100%; }
 }
 /* Vertical lists inside popovers: Radix's table-display scroll wrapper would size to the widest row and push it past the edge. */
 .rt-PopoverContent .rt-ScrollAreaViewport > div { display: block !important; min-width: 0 !important; width: 100% !important; }
@@ -586,6 +606,65 @@ html, body, #root {
     border-right: none;
     border-bottom: 1px solid var(--gray-a5);
   }
+}
+
+/* Endpoint tree (import from an OpenAPI spec). */
+.endpoint-tree {
+  border: 1px solid var(--gray-a5);
+  border-radius: var(--radius-3);
+  overflow: hidden;
+}
+.endpoint-scroll { max-height: min(380px, 34vh); }
+.endpoint-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 36px;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-2);
+}
+.endpoint-all {
+  padding: var(--space-2) var(--space-4);
+  border-radius: 0;
+  background: var(--gray-a2);
+  border-bottom: 1px solid var(--gray-a5);
+}
+.endpoint-group {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1;
+  min-width: 0;
+  min-height: 28px;
+  cursor: pointer;
+  border-radius: var(--radius-2);
+}
+.endpoint-group:focus-visible { outline: 2px solid var(--focus-8); }
+.endpoint-chevron { flex-shrink: 0; transition: transform 120ms; }
+.endpoint-group[data-state='open'] .endpoint-chevron { transform: rotate(90deg); }
+.endpoint-children {
+  margin-left: calc(var(--space-2) + 7px);
+  padding-left: var(--space-3);
+  border-left: 1px solid var(--gray-a4);
+}
+.endpoint-leaf { cursor: pointer; }
+.endpoint-leaf:hover { background: var(--gray-a3); }
+.endpoint-method { flex-shrink: 0; min-width: 52px; justify-content: center; font-family: var(--code-font-family); }
+.endpoint-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-3);
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.endpoint-source { overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .endpoint-row { gap: var(--space-2); }
+  .endpoint-children { margin-left: 7px; padding-left: var(--space-1); }
 }
 
 /* Clickable badges (Identity check helper). */

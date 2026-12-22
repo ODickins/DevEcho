@@ -41,7 +41,7 @@ public static partial class AdminApi
         api.MapGet("/processors", (ProcessorRegistry registry) =>
             registry.All
                 .OrderBy(p => p.Name)
-                .Select(p => new ProcessorTypeDto(p.Type, p.Name, p.Description, p.Category, p.IsBodyWriter, p.Fields.Select(ToFieldDto).ToList())));
+                .Select(p => new ProcessorTypeDto(p.Type, p.Name, p.Description, p.Category, p.IsBodyWriter, p.Fields.Select(ToFieldDto).ToList(), p.DefaultSettings)));
 
         api.MapPost("/templates/validate", (TemplateValidationInput input) =>
         {
@@ -53,6 +53,7 @@ public static partial class AdminApi
         MapFlows(api.MapGroup("/flows"), paths);
         MapTransfer(api.MapGroup("/flows"), paths);
         MapTemplates(api.MapGroup("/flow-templates"), paths);
+        MapOpenApi(api.MapGroup("/openapi"), paths);
         MapExtras(api, paths);
         MapHistory(api.MapGroup("/history"));
         return app;
@@ -152,9 +153,10 @@ public static partial class AdminApi
             return Results.Ok(new FlowValidationDto(errors.IsEmpty, errors.Summary(), errors.ToDictionary()));
         });
 
-        // Runs a flow (saved or not) against a request built in the UI. Nothing is recorded in history.
-        flows.MapPost("/test", async (FlowTestInput input, FlowValidator validator, FlowRunner runner,
-            IOptionsMonitor<DevEchoOptions> options, TimeProvider time, CancellationToken ct) =>
+        // Sends a request built in the UI through the same path as a real one, with the flow in the editor (saved or not)
+        // in place of its saved version. It is recorded in history like any other request.
+        flows.MapPost("/test", async (FlowTestInput input, HttpContext http, FlowValidator validator, EchoHandler echo,
+            TimeProvider time, CancellationToken ct) =>
         {
             if (input.Flow is null || input.Request is null)
             {
@@ -166,48 +168,26 @@ public static partial class AdminApi
                 return problem;
             }
 
-            var stopwatch = Stopwatch.StartNew();
             var (compiled, request, methodMatched, pathMatched) = PrepareTest(input.Flow, input.Request, input.FlowId, time);
-
-            FlowRunResult? result = null;
-            string? storeOutcome = null;
-            if (methodMatched && pathMatched)
+            var simulated = Simulate(request, input.Request, http, ct);
+            if (await echo.RunAsync(simulated, compiled, RunMode.Test) is not { Response: { } response, Entry: { } entry } exchange)
             {
-                var run = runner.Start(compiled, request, RunMode.Test);
-                if (run is not null)
-                {
-                    try
-                    {
-                        while (!run.Finished)
-                        {
-                            await runner.StepAsync(run, options.CurrentValue.MaxCapturedBodyLength, ct);
-                        }
-
-                        FlowRunner.Complete(run);
-                        storeOutcome = run.StoreOutcome;
-                        result = run.ToResult();
-                    }
-                    finally
-                    {
-                        FlowRunner.Abandon(run); // never leave the store locked if the test is cancelled
-                    }
-                }
+                return Results.Ok(new FlowTestResultDto(methodMatched, pathMatched, request.Route, null, null,
+                    simulated.Response.StatusCode, new Dictionary<string, string>(), null, 0, AdminPathAnswer, []));
             }
 
-            var response = result?.Response
-                ?? FlowRunner.NotMatchedResponse(request, methodMatched && pathMatched ? 1 : 0, adminPath);
-            stopwatch.Stop();
-
-            var headers = new Dictionary<string, string>(response.Headers, StringComparer.OrdinalIgnoreCase);
-            if (response.ContentType is not null)
-            {
-                headers["Content-Type"] = response.ContentType;
-            }
-
+            var received = SimulatedRequest.ReceivedBody(simulated);
+            var headers = simulated.Response.Headers.ToDictionary(h => h.Key, h => h.Value.ToString(), StringComparer.OrdinalIgnoreCase);
+            ResponseExtras.AddToHistoryHeaders(headers, response);
+            var result = exchange.Result;
             return Results.Ok(new FlowTestResultDto(
-                methodMatched, pathMatched, request.Route, result?.Branch?.Name, result?.BranchIndex,
-                response.StatusCode, headers, response.TextBody, Math.Round(stopwatch.Elapsed.TotalMilliseconds, 2),
-                result?.Error, result?.Steps ?? [], storeOutcome));
+                methodMatched, pathMatched, exchange.Request.Route, result?.Branch?.Name, result?.BranchIndex,
+                simulated.Response.StatusCode, headers,
+                received.Length == 0 ? null : response.Body is null ? response.TextBody : System.Text.Encoding.UTF8.GetString(received),
+                entry.DurationMs, entry.Error, result?.Steps ?? [], result?.StoreOutcome,
+                entry.Id, exchange.Flow?.Name, exchange.Flow is not null && exchange.Flow != compiled.Flow,
+                SimulatedRequest.ConnectionClosed(simulated),
+                response.Body is null && received.Length > 0 ? received : null));
         });
 
         flows.MapPost("/{id:guid}/duplicate", async (Guid id, DevEchoDbContext db, FlowCache cache, TimeProvider time, CancellationToken ct) =>

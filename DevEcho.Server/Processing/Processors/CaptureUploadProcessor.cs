@@ -73,7 +73,7 @@ public sealed class CaptureUploadProcessor(
         var list = new ScriptArray(uploads.Select(u => new ScriptObject
         {
             ["id"] = u.Id.ToString(), ["file_name"] = u.FileName, ["field"] = u.FieldName, ["content_type"] = u.ContentType,
-            ["size"] = u.Size, ["url"] = context.Mode == RunMode.Live ? $"{adminPath}/api/uploads/{u.Id}/content" : null,
+            ["size"] = u.Size, ["url"] = context.Mode != RunMode.Preview ? $"{adminPath}/api/uploads/{u.Id}/content" : null,
         }));
         ProcessorResults.Save(context, settings.SaveAs, list);
 
@@ -83,9 +83,9 @@ public sealed class CaptureUploadProcessor(
             return;
         }
 
-        if (context.Mode != RunMode.Live)
+        if (context.Mode == RunMode.Preview)
         {
-            context.StepNote = $"Would keep {Describe(uploads)} in {bucket}; nothing is kept outside real requests";
+            context.StepNote = $"Would keep {Describe(uploads)} in {bucket}; a preview keeps nothing";
             return;
         }
 
