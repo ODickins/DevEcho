@@ -55,7 +55,7 @@ export interface Flow {
   branches: Branch[]
   /** A request that works against this flow. Values can be templates, such as {{ fake.email }}. */
   exampleRequest?: TestRequest | null
-  /** The name of its group, if it's in one. */
+  /** The name of its group; empty or null for none. Leave it out of a save to keep the current one. */
   group?: string | null
   /** Whether that group is on. A flow answers only while both are. */
   groupEnabled?: boolean | null

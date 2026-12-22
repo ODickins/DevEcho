@@ -188,9 +188,10 @@ export function DeleteGroupDialog({ group, flows, onClose }: { group: FlowGroup;
 
 export function MoveFlowsDialog({ ids, onMoved, onClose }: { ids: string[]; onMoved: () => void; onClose: () => void }) {
   const queryClient = useQueryClient()
-  const [group, setGroup] = useState('')
+  // Nothing picked to begin with, so nobody takes flows out of their groups by accident.
+  const [group, setGroup] = useState<string | null>(null)
   const move = useMutation({
-    mutationFn: () => api.moveFlows(ids, group),
+    mutationFn: () => api.moveFlows(ids, group ?? ''),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['flows'] })
       onMoved()
@@ -199,7 +200,7 @@ export function MoveFlowsDialog({ ids, onMoved, onClose }: { ids: string[]; onMo
   return (
     <GroupDialog title={`Move ${ids.length} flow${ids.length === 1 ? '' : 's'}`}
       help="Pick a group, or make a new one. A flow is in one group at a time, and stops answering while its group is off."
-      action="Move" pending={move.isPending} error={move.error?.message} onSubmit={() => move.mutate()} onClose={onClose}>
+      action="Move" disabled={group === null} pending={move.isPending} error={move.error?.message} onSubmit={() => move.mutate()} onClose={onClose}>
       <Text as="div" size="2" weight="medium" className="form-label">Group
         <GroupField value={group} onChange={setGroup} />
       </Text>

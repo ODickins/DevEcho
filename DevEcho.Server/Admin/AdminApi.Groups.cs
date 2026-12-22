@@ -140,10 +140,18 @@ public static partial class AdminApi
         _ => null,
     };
 
-    /// <summary>Puts a flow in the group its input names. Save the flow afterwards.</summary>
+    /// <summary>
+    /// Puts a flow in the group its input names, or in none when that's empty. An input that doesn't mention a group leaves
+    /// the flow where it is. Call it in the transaction that saves the flow, so the group can't be deleted in between.
+    /// </summary>
     /// <param name="updateState">Switch an existing group on or off as the input says, for imports that replace.</param>
     private static async Task SetGroupAsync(Flow flow, FlowInput input, DevEchoDbContext db, DateTime now, CancellationToken ct, bool updateState = false)
     {
+        if (input.Group is null)
+        {
+            return;
+        }
+
         var group = await FindOrAddGroupAsync(input.Group, input.GroupEnabled, db, now, ct);
         flow.GroupId = group?.Id;
         flow.Group = group;
@@ -151,6 +159,16 @@ public static partial class AdminApi
         {
             group.Enabled = enabled;
         }
+    }
+
+    /// <summary>Saves a new flow, and its group when that is new too: both or neither.</summary>
+    private static async Task AddFlowAsync(Flow flow, FlowInput input, DevEchoDbContext db, DateTime now, CancellationToken ct, bool updateState = false)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await SetGroupAsync(flow, input, db, now, ct, updateState);
+        db.Flows.Add(flow);
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
     }
 
     private static async Task<FlowGroup?> FindOrAddGroupAsync(string? input, bool? enabled, DevEchoDbContext db, DateTime now, CancellationToken ct)

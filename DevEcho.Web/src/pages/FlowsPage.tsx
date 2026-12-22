@@ -58,7 +58,8 @@ function FlowList() {
   const groups = useQuery({ queryKey: ['flows', 'groups'], queryFn: api.flowGroups })
 
   const toggle = useMutation({
-    mutationFn: (flow: Flow) => api.updateFlow(flow.id, { ...flowToInput(flow), enabled: !flow.enabled }),
+    // No group: this page may not know yet that it was renamed or deleted elsewhere.
+    mutationFn: (flow: Flow) => api.updateFlow(flow.id, { ...flowToInput(flow), group: undefined, enabled: !flow.enabled }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['flows'] }),
   })
 

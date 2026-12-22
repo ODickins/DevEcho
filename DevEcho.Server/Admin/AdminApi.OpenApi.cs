@@ -74,7 +74,7 @@ public static partial class AdminApi
                     repeated.Add(new FlowImportProblem(-1, endpoint.Id, new Dictionary<string, string[]> { ["pathTemplate"] = [message] }, message));
                 }
 
-                var result = await ImportAsync(flows, input.OnConflict ?? "skip", db, registry, validator, secrets, files, paths, time.GetUtcNow().UtcDateTime, ct);
+                var result = await ImportAsync(flows, input.OnConflict ?? "skip", db, registry, validator, secrets, files, paths, time.GetUtcNow().UtcDateTime, ct, keepGroups: true);
                 cache.Invalidate();
                 return Results.Ok(result with
                 {
@@ -192,6 +192,6 @@ public sealed record OpenApiEndpointDto(string Id, string Method, string Path, s
 /// <param name="PathPrefix">In front of every path; null uses the spec's own base path and "" uses none.</param>
 /// <param name="UseExamples">Answer with the spec's examples where it has them, instead of fake data.</param>
 /// <param name="OnConflict">skip | replace | keep, as for Import.</param>
-/// <param name="Group">Group to put the flows in, made if it doesn't exist. Empty for none.</param>
+/// <param name="Group">Group to put the flows in, made if it doesn't exist. Empty for none. Flows that are replaced stay in the group they're in.</param>
 public sealed record OpenApiImportInput(string? Text, IReadOnlyList<string>? Endpoints = null, string? PathPrefix = null, bool UseExamples = false, string? OnConflict = null,
     string? Group = null);

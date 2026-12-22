@@ -29,7 +29,7 @@ public sealed record FlowDto(
     string? Group = null,
     bool? GroupEnabled = null);
 
-/// <param name="Group">Name of the flow's group, made if it doesn't exist. Empty for no group.</param>
+/// <param name="Group">Name of the flow's group, made if it doesn't exist. Empty for no group; left out, a saved flow stays where it is.</param>
 /// <param name="GroupEnabled">
 /// Whether the group is on, for export files. It applies when the group is made, or when an import replaces flows;
 /// otherwise the group keeps the state it has.

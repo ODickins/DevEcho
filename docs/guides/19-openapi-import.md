@@ -15,7 +15,7 @@ Have a spec for the API you want to mock? We can make the flows for you: one per
 
 The path prefix goes in front of every path. It starts as the path of the spec's first server, so `https://example.com/api/v3` gives `/api/v3`. Clear it if your app's base URL doesn't have it.
 
-**Group** keeps the new flows together on the Flows page, so you can switch them off or export them as one. It starts as the spec's title; pick another, or **No group**.
+**Group** keeps the new flows together on the Flows page, so you can switch them off or export them as one. It starts as the spec's title; pick another, or **No group**. Flows you replace stay in the group they're in.
 
 Endpoints marked **Already a flow** have a flow with the same method and path. If you tick any, we ask whether to keep yours, replace it, or add both.
 

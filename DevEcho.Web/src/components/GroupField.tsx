@@ -12,25 +12,28 @@ const NEW = 'new'
 // Names go behind a prefix, so a group called "none" or "new" stays a group.
 const PREFIX = 'group:'
 
-/** Pick a group by name, or type a new one. Groups are made when the flows are saved. */
+/**
+ * Pick a group by name, or type a new one. Groups are made when the flows are saved.
+ * '' is "No group"; null is nothing chosen yet, such as a new group without a name.
+ */
 export function GroupField({ id, value, onChange, onBlur }: {
   id?: string
-  value: string
-  onChange: (name: string) => void
+  value: string | null
+  onChange: (name: string | null) => void
   onBlur?: () => void
 }) {
   const groups = useQuery({ queryKey: ['flows', 'groups'], queryFn: api.flowGroups })
   const [typing, setTyping] = useState(false)
   const names = (groups.data ?? []).map((g) => g.name)
-  const current = names.find((n) => n.toLowerCase() === value.trim().toLowerCase()) ?? value
+  const current = names.find((n) => n.toLowerCase() === (value ?? '').trim().toLowerCase()) ?? value
 
   if (typing) {
     return (
-      <TextField.Root id={id} value={value} placeholder="Group name" maxLength={MAX_GROUP_NAME} autoFocus aria-label="New group name"
-        onChange={(e) => onChange(e.target.value)} onBlur={onBlur}>
+      <TextField.Root id={id} value={value ?? ''} placeholder="Group name" maxLength={MAX_GROUP_NAME} autoFocus aria-label="New group name"
+        onChange={(e) => onChange(e.target.value.trim() ? e.target.value : null)} onBlur={onBlur}>
         <TextField.Slot side="right">
           <IconButton size="1" variant="ghost" color="gray" type="button" aria-label="Pick an existing group"
-            onClick={() => { setTyping(false); onChange('') }}>
+            onClick={() => { setTyping(false); onChange(null) }}>
             <Cross2Icon />
           </IconButton>
         </TextField.Slot>
@@ -39,12 +42,12 @@ export function GroupField({ id, value, onChange, onBlur }: {
   }
 
   return (
-    <Select.Root value={current ? PREFIX + current : NONE}
+    <Select.Root value={current === null ? '' : current ? PREFIX + current : NONE}
       onValueChange={(v) => {
         if (v === NEW) setTyping(true)
-        onChange(v.startsWith(PREFIX) ? v.slice(PREFIX.length) : '')
+        onChange(v === NEW ? null : v === NONE ? '' : v.slice(PREFIX.length))
       }}>
-      <Select.Trigger id={id} aria-label="Group" style={{ width: '100%' }} />
+      <Select.Trigger id={id} placeholder="Pick a group" aria-label="Group" style={{ width: '100%' }} />
       <Select.Content position="popper"
         // Closing hands focus back to the trigger, which has just been swapped for the text box.
         onCloseAutoFocus={(e) => e.preventDefault()}>

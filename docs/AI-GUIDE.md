@@ -133,7 +133,7 @@ A seed file is a **JSON array of flow objects**, the same shape Export writes an
 | `pathTemplate` | string | Required. Must not start with the admin path. `/` is reserved too while `DevEcho__RedirectRootToAdmin` is on (the default). |
 | `priority` | int | Higher wins when two flows match. Use `0` unless you need ordering. |
 | `enabled` | bool | |
-| `group` | string | Optional, up to 100 characters. The heading the flow is listed under, such as the upstream's name (`"Payments"`). Made if it doesn't exist; names ignore case. |
+| `group` | string | Optional, up to 100 characters. The heading the flow is listed under, such as the upstream's name (`"Payments"`). Made if it doesn't exist; names ignore case. `""` is no group; left out of a `PUT` or a replacing import, the flow stays where it is. |
 | `groupEnabled` | bool | Optional. `false` makes a new group switched off, so none of its flows answer. An existing group keeps its state, except when an import or seed replaces flows. |
 | `branches` | array | Ordered. The Catch-all goes last. |
 

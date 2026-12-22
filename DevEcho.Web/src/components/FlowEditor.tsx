@@ -203,7 +203,10 @@ export function FlowEditor({ flow }: { flow?: Flow }) {
   }
 
   const save = useMutation({
-    mutationFn: (input: FlowInput) => (flow ? api.updateFlow(flow.id, input) : api.createFlow(input)),
+    // An unchanged group isn't sent: it may have been renamed or deleted elsewhere since the editor opened.
+    mutationFn: (input: FlowInput) => (flow
+      ? api.updateFlow(flow.id, input.group === original.group ? { ...input, group: undefined } : input)
+      : api.createFlow(input)),
     onSuccess: async (saved) => {
       setErrors({})
       setSaveError(null)
@@ -352,7 +355,7 @@ export function FlowEditor({ flow }: { flow?: Flow }) {
               </Box>
               <Box width="220px">
                 <Text as="div" size="2" weight="medium" className="form-label">Group
-                  <GroupField value={draft.group ?? ''} onChange={(group) => { update({ group }); validation.check() }}
+                  <GroupField value={draft.group ?? ''} onChange={(group) => { update({ group: group ?? '' }); validation.check() }}
                     onBlur={() => validation.touch('group')} />
                 </Text>
                 <FieldError errors={errorsWithin(shown, 'group')} />

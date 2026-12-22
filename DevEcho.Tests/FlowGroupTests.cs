@@ -73,8 +73,10 @@ public sealed class FlowGroupTests : IDisposable
         var group = Assert.Single(await GroupsAsync());
         Assert.Equal(2, group.Flows);
 
-        // Saving without a group takes the flow out; the group stays.
-        (await _client.PutAsJsonAsync($"/admin/api/flows/{one.Id}", InGroup("One", "/one", null), Ct)).EnsureSuccessStatusCode();
+        // Saving without mentioning a group leaves the flow in it. An empty one takes it out; the group stays.
+        var kept = await _client.PutAsJsonAsync($"/admin/api/flows/{one.Id}", InGroup("One", "/one", null), Ct);
+        Assert.Equal("Payments", (await kept.Content.ReadFromJsonAsync<FlowDto>(Ct))!.Group);
+        (await _client.PutAsJsonAsync($"/admin/api/flows/{one.Id}", InGroup("One", "/one", ""), Ct)).EnsureSuccessStatusCode();
         Assert.Null((await FlowAsync(one.Id)).Group);
         Assert.Equal(1, Assert.Single(await GroupsAsync()).Flows);
     }
@@ -214,8 +216,11 @@ public sealed class FlowGroupTests : IDisposable
         var flow = await FlowAsync(one.Id);
         Assert.Equal(("One again", "Payments"), (flow.Name, flow.Group));
 
-        // An empty one takes it out.
-        await ImportAsync(new[] { InGroup("One", "/one", "") }, "replace");
+        // One exported while it was in no group goes back to none.
+        (await _client.PostAsJsonAsync("/admin/api/flows/group", new { ids = new[] { one.Id }, group = "" }, Ct)).EnsureSuccessStatusCode();
+        var export = await ExportAsync(new { });
+        (await _client.PostAsJsonAsync("/admin/api/flows/group", new { ids = new[] { one.Id }, group = "Payments" }, Ct)).EnsureSuccessStatusCode();
+        await ImportAsync(export, "replace");
         Assert.Null((await FlowAsync(one.Id)).Group);
     }
 
@@ -228,6 +233,12 @@ public sealed class FlowGroupTests : IDisposable
         (await _client.PostAsJsonAsync("/admin/api/openapi/import", new { text, group = "Pets" }, Ct)).EnsureSuccessStatusCode();
 
         Assert.Equal(("Pets", 1), (Assert.Single(await GroupsAsync()).Name, (await GroupsAsync())[0].Flows));
+
+        // Importing a newer spec over it keeps how the flows were sorted since.
+        var flow = Assert.Single((await _client.GetFromJsonAsync<List<FlowDto>>("/admin/api/flows", Ct))!);
+        (await _client.PostAsJsonAsync("/admin/api/flows/group", new { ids = new[] { flow.Id }, group = "Mine" }, Ct)).EnsureSuccessStatusCode();
+        (await _client.PostAsJsonAsync("/admin/api/openapi/import", new { text, group = "Pets", onConflict = "replace" }, Ct)).EnsureSuccessStatusCode();
+        Assert.Equal("Mine", (await FlowAsync(flow.Id)).Group);
     }
 
     [Fact]

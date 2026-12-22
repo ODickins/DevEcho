@@ -72,9 +72,15 @@ public static partial class AdminApi
                 return ValidationProblem(new Dictionary<string, string[]> { ["flows"] = ["The file has no flows. It should hold a JSON array of flows, like Export makes."] });
             }
 
-            var result = await ImportAsync(input, onConflict ?? "skip", db, registry, validator, secrets, files, paths, time.GetUtcNow().UtcDateTime, ct);
-            cache.Invalidate();
-            return Results.Ok(result);
+            try
+            {
+                return Results.Ok(await ImportAsync(input, onConflict ?? "skip", db, registry, validator, secrets, files, paths, time.GetUtcNow().UtcDateTime, ct));
+            }
+            finally
+            {
+                // Flows are saved one by one, so some may be in even when a later one fails.
+                cache.Invalidate();
+            }
         });
 
         flows.MapPost("/delete", async (FlowIdsInput input, DevEchoDbContext db, FlowCache cache, StateStore store, CancellationToken ct) =>
@@ -149,14 +155,16 @@ public static partial class AdminApi
                     }).ToList(),
                 }).ToList();
                 return new FlowInput(dto.Name, dto.Description, dto.Method, dto.PathTemplate, dto.Priority, dto.Enabled, branches, dto.ExampleRequest,
-                    dto.Group, dto.GroupEnabled);
+                    dto.Group ?? "", dto.GroupEnabled);
             })
             .ToList();
     }
 
     /// <summary>Adds flows from the export format. Every flow is checked like a save; bad ones are reported and skipped.</summary>
+    /// <param name="keepGroups">Leave flows that are replaced in the group they're in, whatever the input says.</param>
     private static async Task<FlowImportResult> ImportAsync(IReadOnlyList<FlowInput> input, string onConflict, DevEchoDbContext db,
-        ProcessorRegistry registry, FlowValidator validator, SecretProtector secrets, FileStore files, ReservedPaths paths, DateTime now, CancellationToken ct)
+        ProcessorRegistry registry, FlowValidator validator, SecretProtector secrets, FileStore files, ReservedPaths paths, DateTime now, CancellationToken ct,
+        bool keepGroups = false)
     {
         var conflict = onConflict.Trim().ToLowerInvariant() switch
         {
@@ -243,9 +251,8 @@ public static partial class AdminApi
                 var flow = await db.Flows.FirstAsync(f => f.Id == existingId, ct);
                 await db.FlowBranches.Where(b => b.FlowId == existingId).ExecuteDeleteAsync(ct);
                 Apply(flow, protectedInput, now);
-                if (protectedInput.Group is not null)
+                if (!keepGroups)
                 {
-                    // Files from before groups existed don't mention one: the flow stays where it is.
                     await SetGroupAsync(flow, protectedInput, db, now, ct, updateState: true);
                 }
 
@@ -259,9 +266,7 @@ public static partial class AdminApi
 
             var added = new Flow { Id = Guid.CreateVersion7(), CreatedAt = now };
             Apply(added, protectedInput, now);
-            await SetGroupAsync(added, protectedInput, db, now, ct, updateState: conflict == "replace");
-            db.Flows.Add(added);
-            await db.SaveChangesAsync(ct);
+            await AddFlowAsync(added, protectedInput, db, now, ct, updateState: conflict == "replace");
             db.ChangeTracker.Clear();
             byRoute.TryAdd(key, added.Id);
             created.Add(label);

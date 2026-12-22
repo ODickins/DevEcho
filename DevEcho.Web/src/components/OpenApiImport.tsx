@@ -92,7 +92,7 @@ function EndpointPicker({ source, spec, text }: { source: string; spec: OpenApiS
   const [open, setOpen] = useState(() => new Set(
     endpoints.length > OPEN_UP_TO ? [] : [...keysOf(buildTree(endpoints, 'tag')), ...keysOf(buildTree(endpoints, 'path'))]))
   const [prefix, setPrefix] = useState(spec.basePath)
-  const [group, setGroup] = useState(() => spec.title.trim().slice(0, MAX_GROUP_NAME))
+  const [group, setGroup] = useState<string | null>(() => spec.title.trim().slice(0, MAX_GROUP_NAME))
   const [useExamples, setUseExamples] = useState(false)
   const [conflict, setConflict] = useState<ImportConflict>('skip')
 
@@ -109,7 +109,7 @@ function EndpointPicker({ source, spec, text }: { source: string; spec: OpenApiS
   const clashes = picked.filter(taken).length
 
   const run = useMutation({
-    mutationFn: () => api.importOpenApi({ text, endpoints: [...selected], pathPrefix: prefix, useExamples, onConflict: conflict, group }),
+    mutationFn: () => api.importOpenApi({ text, endpoints: [...selected], pathPrefix: prefix, useExamples, onConflict: conflict, group: group ?? '' }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['flows'] }),
   })
 
@@ -195,7 +195,11 @@ function EndpointPicker({ source, spec, text }: { source: string; spec: OpenApiS
         <Box flexGrow="1" flexBasis="0" minWidth="0">
           <Text as="label" size="2" weight="medium" htmlFor="openapi-group">Group</Text>
           <Box mt="1"><GroupField id="openapi-group" value={group} onChange={setGroup} /></Box>
-          <Text as="div" size="1" color="gray" mt="1">Keeps these flows together, to switch on, off or export as one.</Text>
+          <Text as="div" size="1" color="gray" mt="1">
+            {clashes > 0 && conflict === 'replace'
+              ? 'For new flows. The ones you replace stay in the group they’re in.'
+              : 'Keeps these flows together, to switch on, off or export as one.'}
+          </Text>
         </Box>
         <Box flexGrow="1" flexBasis="0">
           <Text as="label" size="2" weight="medium" htmlFor="openapi-examples">Use the spec's examples</Text>

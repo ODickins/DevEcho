@@ -92,9 +92,7 @@ public static partial class AdminApi
             var now = time.GetUtcNow().UtcDateTime;
             var flow = new Flow { Id = Guid.CreateVersion7(), CreatedAt = now };
             Apply(flow, input, now);
-            await SetGroupAsync(flow, input, db, now, ct);
-            db.Flows.Add(flow);
-            await db.SaveChangesAsync(ct);
+            await AddFlowAsync(flow, input, db, now, ct);
             cache.Invalidate();
             return Results.Created($"{adminPath}/api/flows/{flow.Id}", ToDto(flow));
         });
@@ -111,7 +109,7 @@ public static partial class AdminApi
             // Branches and processors are replaced wholesale on every save, so only the flow row is loaded.
             // One transaction: a failed save must not leave the flow with its old branches deleted.
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            var flow = await db.Flows.FirstOrDefaultAsync(f => f.Id == id, ct);
+            var flow = await db.Flows.Include(f => f.Group).FirstOrDefaultAsync(f => f.Id == id, ct);
             if (flow is null)
             {
                 return Results.NotFound();

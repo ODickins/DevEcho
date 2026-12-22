@@ -46,7 +46,7 @@ The file is a JSON array of flows, in the same shape the API uses to save a flow
 ]
 ```
 
-A flow in a [group](/guides/flows-and-branches) also has `"group": "Payments"`, and `"groupEnabled": false` when the group is off. The group is made when it doesn't exist yet. One that does keeps the state it has, unless you import with **Replace** or seed in `replace` mode. Leave `group` out (files from older versions do) and a replaced flow stays in the group it's in; `""` takes it out.
+A flow in a [group](/guides/flows-and-branches) also has `"group": "Payments"`, and `"groupEnabled": false` when the group is off, or `"group": ""` when it's in none. The group is made when it doesn't exist yet. One that does keeps the state it has, unless you import with **Replace** or seed in `replace` mode. Leave `group` out (files from older versions do) and a replaced flow stays in the group it's in; an empty one takes it out.
 
 Two things are handled for you:
 
