@@ -45,6 +45,7 @@ Useful admin endpoints (all under the admin path):
 | `GET /admin/api/expectations/{name}/verify?times=N` | Call-count assertions (`200` or `417`). |
 | `GET /admin/api/mail?search=...&field=recipient` | Mail the SMTP inbox caught. |
 | `GET /admin/api/messages?channel=...&search=...` | Messages flows posted to the Inbox (`post-to-inbox`, or `publish-message` with `deliverTo` `inbox`). `GET /admin/api/messages/{id}` has the full `body` and `details`. |
+| `GET /admin/api/stores?name=...` | What stores hold now. `POST` (add) or `PUT` (replace) `/admin/api/stores/entry` with `{ "storeName", "key", "data": { } }` sets up a record before a test; `DELETE /admin/api/stores?name=...` resets a store. |
 | `GET /admin/api/history` | Recorded requests and responses. |
 | `GET /admin/api/identity/providers` | Mock identity providers; each answers at `/admin/idp/<slug>`. |
 
