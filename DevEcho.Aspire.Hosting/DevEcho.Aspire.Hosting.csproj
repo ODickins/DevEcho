@@ -39,6 +39,8 @@
 
     <ItemGroup>
         <PackageReference Include="Aspire.Hosting" Version="17.0.2" />
+        <!-- Aspire.Hosting brings 18.1.0, which has a known vulnerability (GHSA-r5w3-c3gf-w53h). Drop this once it brings a fixed version. -->
+        <PackageReference Include="YamlDotNet" Version="18.1.2" />
     </ItemGroup>
 
     <ItemGroup>
