@@ -130,7 +130,8 @@ public sealed class EndToEndTestRunTests : IDisposable
         var id = debug ? (await DebugToEndAsync(flow, Get)).HistoryId : (await TestAsync(flow, Get)).HistoryId;
 
         Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/admin/api/expectations/called/verify?times=1", Ct)).StatusCode);
-        var page = await _client.WaitForHistoryAsync(2);
+        // The run, the request its callback made to /back, and the callback itself, which is written last.
+        var page = await _client.WaitForHistoryAsync(3);
         Assert.Contains(page.Items, i => i.Id == id && i.Kind == "request");
         Assert.Contains(page.Items, i => i.Kind == "callback");
     }
