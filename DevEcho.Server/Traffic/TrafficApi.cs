@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text.Json;
+using DevEcho.Server.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -382,7 +383,7 @@ public static class TrafficApi
         var uri = message.RequestUri!;
         var replay = new TrafficSession
         {
-            Id = Guid.CreateVersion7(),
+            Id = OrderedId.New(),
             StartedAt = time.GetUtcNow().UtcDateTime,
             Kind = TrafficKinds.Replay,
             State = TrafficStates.Open,

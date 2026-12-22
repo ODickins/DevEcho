@@ -1,3 +1,4 @@
+using DevEcho.Server.Data;
 using Microsoft.EntityFrameworkCore;
 using MimeKit;
 
@@ -30,7 +31,7 @@ public sealed class MailInbox(IDbContextFactory<MailDbContext> dbFactory, TimePr
     {
         var entity = new InboxMessage
         {
-            Id = Guid.CreateVersion7(),
+            Id = OrderedId.New(),
             ReceivedAt = timeProvider.GetUtcNow().UtcDateTime,
             From = Clip(message.From.ToString(), 1000),
             To = Clip(message.To.ToString(), 4000),

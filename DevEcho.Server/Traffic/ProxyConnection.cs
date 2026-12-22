@@ -6,6 +6,7 @@ using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Text;
 using System.Text.Json;
+using DevEcho.Server.Data;
 using DevEcho.Server.Telemetry;
 
 namespace DevEcho.Server.Traffic;
@@ -872,7 +873,7 @@ internal sealed class ProxyConnection(TcpClient client, TrafficProxyServer serve
 
     private TrafficSession CreateSession(string kind, string host, int port, string method, string url, Guid? connectionId) => new()
     {
-        Id = Guid.CreateVersion7(),
+        Id = OrderedId.New(),
         StartedAt = _time.GetUtcNow().UtcDateTime,
         Kind = kind,
         State = TrafficStates.Open,

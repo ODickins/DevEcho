@@ -43,12 +43,13 @@ public sealed class NetworkRules
         var clients = proxy?.AllowedClients ?? ["*"];
         _anyProxyClient = clients.Any(c => c.Trim() == "*");
         _proxyClients = clients.Where(c => c.Trim() != "*").Select(IpRange.Parse).ToList();
-        if (proxy is { Port: > 0 })
+        // Only listeners that are on: with one off, its port may well be another dev server's.
+        if (proxy is { Enabled: true, Port: > 0 })
         {
             ServicePorts.Add(proxy.Port);
         }
 
-        if (services.GetService<IOptions<MailOptions>>()?.Value is { Port: > 0 } mail)
+        if (services.GetService<IOptions<MailOptions>>()?.Value is { Enabled: true, Port: > 0 } mail)
         {
             ServicePorts.Add(mail.Port);
             _smtpPort = mail.Port;

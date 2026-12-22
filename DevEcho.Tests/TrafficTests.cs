@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Json;
@@ -120,7 +121,22 @@ public sealed class TrafficTests : IAsyncLifetime
                 },
             },
         };
-        return new HttpClient(handler);
+        return new HttpClient(new ShowProxyErrors(handler));
+    }
+
+    /// <summary>Puts our own errors (errorMessage) in the reason phrase, so a failed test says what went wrong and not just "502".</summary>
+    private sealed class ShowProxyErrors(HttpMessageHandler inner) : DelegatingHandler(inner)
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var response = await base.SendAsync(request, cancellationToken);
+            if (response.Headers.Contains("X-DevEcho-Proxy"))
+            {
+                response.ReasonPhrase = await response.Content.ReadAsStringAsync(cancellationToken);
+            }
+
+            return response;
+        }
     }
 
     private async Task<TrafficPageDto> WaitForSessionsAsync(Func<TrafficPageDto, bool> done, string query = "")
@@ -306,6 +322,22 @@ public sealed class TrafficTests : IAsyncLifetime
         Assert.True(detail.ResponseBody.Decoded);
         Assert.Equal("gzip", detail.ResponseBody.Encoding);
         Assert.Equal("{\"zipped\":true}", Encoding.UTF8.GetString(Convert.FromBase64String(detail.ResponseBody.Data!)));
+    }
+
+    [Fact]
+    public async Task A_dev_server_on_the_smtp_port_is_reachable_while_our_smtp_is_off()
+    {
+        // The port is only ours while our listener is on. We used to refuse it either way (502).
+        using var factory = new DevEchoFactory
+        {
+            ProxyEnabled = true,
+            ExtraSettings = { ["DevEcho:Smtp:Port"] = _httpPort.ToString(CultureInfo.InvariantCulture) },
+        };
+        using var admin = factory.CreateClient();
+        var proxyPort = factory.Services.GetRequiredService<TrafficProxyStatus>().Port;
+        using var app = new HttpClient(new SocketsHttpHandler { Proxy = new WebProxy($"http://127.0.0.1:{proxyPort}") });
+        var response = await app.GetAsync($"http://127.0.0.1:{_httpPort}/hello", TestContext.Current.CancellationToken);
+        Assert.Equal("{\"message\":\"hello\"}", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
