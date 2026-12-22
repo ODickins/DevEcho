@@ -31,7 +31,7 @@ Posts a message to the **Messages** tab of our [Inbox](/guides/inbox): a fake SM
 - **Channel** says what kind of message it is, such as `SMS`. The Inbox filters by it.
 - **Body** is the message, as text, JSON or XML.
 - **Title**, **From** and **To** are optional. Without a title, the message shows its channel and who it went to.
-- **Details** are extra values to show beside it, such as the credits it cost.
+- **Details** are extra values to show beside it, such as the credits it cost. A detail that renders empty is left out.
 
 Every field can use templates. The result is saved as `vars.posted` (`id`, `channel`, `faked`), so the response can answer with the message's ID: `{ "messageId": "{{ vars.posted.id }}" }`. Nothing leaves this server, so the step still posts when **Fake outside calls** is on in the debugger.
 

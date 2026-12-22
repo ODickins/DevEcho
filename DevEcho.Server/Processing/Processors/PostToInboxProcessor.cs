@@ -33,7 +33,7 @@ public sealed class PostToInboxProcessor(ScribanRenderer renderer, MessageInbox 
         Field.ScribanLine("to", "To (optional)", "", "Scriban allowed, such as {{ request.json.to }}."),
         Field.Template("body", "Body", "{{ request.body }}", "The message, as text, JSON or XML. Scriban, so you can pick parts of the request.") with { Required = true },
         new("details", "Details (optional)", ProcessorFieldKinds.Rows, new JsonArray(),
-            "Extra values to show beside the message, such as what it cost. Values are templates.",
+            "Extra values to show beside the message, such as what it cost. Values are templates. A value that renders empty is left out.",
             Columns: [Field.Text("name", "Name", ""), Field.ScribanLine("value", "Value", "")]),
         Field.SaveAs("posted", "Later steps read the result as vars.<name>: id, channel and faked."),
     ];
@@ -51,6 +51,7 @@ public sealed class PostToInboxProcessor(ScribanRenderer renderer, MessageInbox 
             Details = settings.Details
                 .Where(d => !string.IsNullOrWhiteSpace(d.Name))
                 .Select(d => new MessageDetail(d.Name.Trim(), renderer.Render(d.Value, context)))
+                .Where(d => !string.IsNullOrWhiteSpace(d.Value))
                 .ToList(),
         };
 

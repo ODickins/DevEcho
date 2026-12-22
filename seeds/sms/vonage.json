@@ -1,7 +1,7 @@
 [
   {
     "name": "Vonage: send an SMS",
-    "description": "Mocks Vonage's (Nexmo) SMS API (https://developer.vonage.com/en/api/sms). Takes api_key, api_secret, from, to and text as form fields or JSON. Like the real API it always answers 200 and puts the outcome in messages[0].status: \"0\" is sent, \"2\" a missing parameter, \"3\" an invalid one and \"4\" bad credentials, with error-text.",
+    "description": "Mocks Vonage's (Nexmo) SMS API (https://developer.vonage.com/en/api/sms). Takes api_key, api_secret, from, to and text as form fields or JSON. Like the real API it always answers 200 and puts the outcome in messages[0].status: \"0\" is sent, \"2\" a missing parameter, \"3\" an invalid one and \"4\" bad credentials, with error-text. A sent SMS lands in our Inbox.",
     "method": "POST",
     "pathTemplate": "/sms/json",
     "priority": 0,
@@ -42,6 +42,24 @@
             "settings": {
               "template": "{{~ x = request.form ?? request.json ~}}\n{\n  \"message-count\": \"1\",\n  \"messages\": [\n    {\n      \"to\": {{ x.to | to_json }},\n      \"message-id\": \"{{ guid | string.replace '-' '' | string.slice 0 16 | string.upcase }}\",\n      \"status\": \"0\",\n      \"remaining-balance\": \"{{ fake.between 10 99 }}.{{ fake.between 10000000 99999999 }}\",\n      \"message-price\": \"0.03330000\",\n      \"network\": \"23410\"\n    }\n  ]\n}",
               "contentType": "application/json"
+            }
+          },
+          {
+            "type": "post-to-inbox",
+            "enabled": true,
+            "settings": {
+              "channel": "SMS",
+              "title": "",
+              "from": "{{ x = request.form ?? request.json; x.from }}",
+              "to": "{{ x = request.form ?? request.json; x.to }}",
+              "body": "{{ x = request.form ?? request.json; x.text }}",
+              "details": [
+                {
+                  "name": "Message ID",
+                  "value": "{{ response.json.messages[0][\"message-id\"] }}"
+                }
+              ],
+              "saveAs": "posted"
             }
           }
         ]

@@ -1,7 +1,7 @@
 [
   {
     "name": "Plivo: send a message",
-    "description": "Mocks Plivo's Send a Message API (https://www.plivo.com/docs/messaging/api/message/send-a-message). Needs HTTP Basic auth whose user name is the auth_id in the path. Takes JSON src (or powerpack_uuid), dst and text, answering 400 with Plivo's { api_id, error } body. A good request gets 202 with \"message(s) queued\" and a message_uuid per destination (dst can hold several numbers separated by \"<\").",
+    "description": "Mocks Plivo's Send a Message API (https://www.plivo.com/docs/messaging/api/message/send-a-message). Needs HTTP Basic auth whose user name is the auth_id in the path. Takes JSON src (or powerpack_uuid), dst and text, answering 400 with Plivo's { api_id, error } body. A good request gets 202 with \"message(s) queued\" and a message_uuid per destination (dst can hold several numbers separated by \"<\"), and the message lands in our Inbox.",
     "method": "POST",
     "pathTemplate": "/v1/Account/{auth_id}/Message/",
     "priority": 0,
@@ -42,6 +42,24 @@
             "settings": {
               "template": "{{~ uuids = []\n    for n in request.json.dst | string.split \"<\"; uuids = uuids | array.add guid; end ~}}\n{\n  \"api_id\": \"{{ guid }}\",\n  \"message\": \"message(s) queued\",\n  \"message_uuid\": {{ uuids | to_json }}\n}",
               "contentType": "application/json"
+            }
+          },
+          {
+            "type": "post-to-inbox",
+            "enabled": true,
+            "settings": {
+              "channel": "SMS",
+              "title": "",
+              "from": "{{ request.json.src ?? request.json.powerpack_uuid }}",
+              "to": "{{ request.json.dst | string.replace '<' ', ' }}",
+              "body": "{{ request.json.text }}",
+              "details": [
+                {
+                  "name": "Message UUID",
+                  "value": "{{ response.json.message_uuid | array.join \", \" }}"
+                }
+              ],
+              "saveAs": "posted"
             }
           }
         ]

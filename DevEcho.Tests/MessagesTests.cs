@@ -58,7 +58,7 @@ public sealed class MessagesTests : IDisposable
         from = "{{ request.json.from }}",
         to = "{{ request.json.to }}",
         body = "{{ request.json.text }}",
-        details = new[] { new { name = "Credits used", value = "{{ 1 + 1 }}" } },
+        details = new[] { new { name = "Credits used", value = "{{ 1 + 1 }}" }, new { name = "Media", value = "{{ request.json.media }}" } },
     });
 
     [Fact]

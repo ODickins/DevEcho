@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DevEcho.Server.Admin;
+using DevEcho.Server.Messages;
 
 namespace DevEcho.Tests;
 
@@ -120,6 +121,34 @@ public sealed partial class FlowTemplateTests(FlowTemplateTests.Host host) : ICl
             // A template that builds JSON by hand must still produce JSON.
             using var _ = JsonDocument.Parse(body);
         }
+    }
+
+    [Theory]
+    [InlineData("sms/aws-sns")]
+    [InlineData("sms/bird")]
+    [InlineData("sms/plivo")]
+    [InlineData("sms/twilio")]
+    [InlineData("sms/vonage")]
+    public async Task Sms_templates_post_the_message_to_the_inbox(string id)
+    {
+        await host.CreateAllAsync();
+        await host.Client.DeleteAsync("/admin/api/messages/", TestContext.Current.CancellationToken);
+
+        // A refused message isn't sent, so it doesn't show either.
+        using var refused = await host.Client.SendAsync(BuildRequest(Cases().First(c => c.Template == id && c.Kind == "failure")), TestContext.Current.CancellationToken);
+        var happy = Cases().First(c => c.Template == id && c.Kind == "happy");
+        using var response = await host.Client.SendAsync(BuildRequest(happy), TestContext.Current.CancellationToken);
+        var answer = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        var page = await host.Client.GetFromJsonAsync<PostedMessagePageDto>("/admin/api/messages/", TestContext.Current.CancellationToken);
+        var item = Assert.Single(page!.Items);
+        var message = await host.Client.GetFromJsonAsync<PostedMessageDetailDto>($"/admin/api/messages/{item.Id}", TestContext.Current.CancellationToken);
+        Assert.Equal("SMS", message!.Channel);
+        var sent = happy.Form is null ? happy.Json!.ToJsonString() : JsonSerializer.Serialize(happy.Form);
+        Assert.Contains(JsonSerializer.Serialize(message.Body), sent, StringComparison.Ordinal);
+        // Plivo takes several numbers at once and answers with an id for each.
+        Assert.All(message.To!.Split(", "), to => Assert.Contains(JsonSerializer.Serialize(to).Trim('"'), sent, StringComparison.Ordinal));
+        Assert.All(Assert.Single(message.Details).Value.Split(", "), sid => Assert.Contains(sid, answer, StringComparison.Ordinal));
     }
 
     /// <summary>
