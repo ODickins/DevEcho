@@ -51,6 +51,14 @@
             }
           },
           {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
+            }
+          },
+          {
             "type": "fake-data",
             "enabled": true,
             "settings": {
@@ -121,6 +129,14 @@
             }
           },
           {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
+            }
+          },
+          {
             "type": "static-body",
             "enabled": true,
             "settings": {
@@ -157,6 +173,14 @@
             "settings": {
               "statusCode": 400,
               "headers": []
+            }
+          },
+          {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
             }
           },
           {
@@ -199,6 +223,14 @@
             }
           },
           {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
+            }
+          },
+          {
             "type": "static-body",
             "enabled": true,
             "settings": {
@@ -220,6 +252,14 @@
             "settings": {
               "statusCode": 401,
               "headers": []
+            }
+          },
+          {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
             }
           },
           {

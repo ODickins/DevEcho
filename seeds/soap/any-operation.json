@@ -35,6 +35,14 @@
             }
           },
           {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
+            }
+          },
+          {
             "type": "scriban-body",
             "enabled": true,
             "settings": {
@@ -61,6 +69,14 @@
                   "value": "{{ soap.content_type }}"
                 }
               ]
+            }
+          },
+          {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
             }
           },
           {

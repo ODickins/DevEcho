@@ -30,6 +30,14 @@
             }
           },
           {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
+            }
+          },
+          {
             "type": "validate-request",
             "enabled": true,
             "settings": {
@@ -84,6 +92,14 @@
             "settings": {
               "statusCode": 401,
               "headers": []
+            }
+          },
+          {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
             }
           },
           {

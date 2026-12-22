@@ -89,6 +89,14 @@
               "template": "{{~ r = request.route\n    n = store.github_issue_numbers[r.owner + \"/\" + r.repo].next\n    api = \"https://api.github.com/repos/\" + r.owner + \"/\" + r.repo\n    now = date.now | date.to_string \"%FT%TZ\"\n    labels = [] \n    for l in (request.json.labels ?? []); labels = labels | array.add { id: 208045946 + for.index, name: ((l | object.typeof) == \"string\" ? l : l.name), color: \"f29513\", default: false, description: null }; end ~}}\n{\n  \"id\": {{ 1000000000 + n }},\n  \"node_id\": \"I_kwDO{{ guid | string.replace '-' '' | string.slice 0 14 }}\",\n  \"url\": \"{{ api }}/issues/{{ n }}\",\n  \"repository_url\": \"{{ api }}\",\n  \"labels_url\": \"{{ api }}/issues/{{ n }}/labels{/name}\",\n  \"comments_url\": \"{{ api }}/issues/{{ n }}/comments\",\n  \"events_url\": \"{{ api }}/issues/{{ n }}/events\",\n  \"html_url\": \"https://github.com/{{ r.owner }}/{{ r.repo }}/issues/{{ n }}\",\n  \"number\": {{ n }},\n  \"state\": \"open\",\n  \"state_reason\": null,\n  \"title\": {{ request.json.title | to_json }},\n  \"body\": {{ request.json.body | to_json }},\n  \"user\": { \"login\": \"octocat\", \"id\": 1, \"node_id\": \"MDQ6VXNlcjE=\", \"avatar_url\": \"https://github.com/images/error/octocat_happy.gif\", \"type\": \"User\", \"site_admin\": false },\n  \"labels\": {{ labels | to_json }},\n  \"assignee\": null,\n  \"assignees\": [],\n  \"milestone\": null,\n  \"locked\": false,\n  \"comments\": 0,\n  \"closed_at\": null,\n  \"created_at\": \"{{ now }}\",\n  \"updated_at\": \"{{ now }}\",\n  \"author_association\": \"OWNER\",\n  \"reactions\": { \"url\": \"{{ api }}/issues/{{ n }}/reactions\", \"total_count\": 0, \"+1\": 0, \"-1\": 0, \"laugh\": 0, \"hooray\": 0, \"confused\": 0, \"heart\": 0, \"rocket\": 0, \"eyes\": 0 }\n}",
               "contentType": "application/json"
             }
+          },
+          {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
+            }
           }
         ]
       },
@@ -112,6 +120,14 @@
             "settings": {
               "statusCode": 403,
               "headers": []
+            }
+          },
+          {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
             }
           },
           {
@@ -154,6 +170,14 @@
             }
           },
           {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
+            }
+          },
+          {
             "type": "scriban-body",
             "enabled": true,
             "settings": {
@@ -180,6 +204,14 @@
                   "value": "{{ guid | string.upcase | string.slice 0 20 }}"
                 }
               ]
+            }
+          },
+          {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
             }
           },
           {

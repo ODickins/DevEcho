@@ -30,6 +30,7 @@ Every template:
 - Validates the body with a JSON schema (or form fields), answering with the service's error shape and status code, such as Stripe's `{ error: { type, code, param, message } }` with 400, Postmark's 422 or Vonage's 200 with a status in the body.
 - Answers good requests with a realistic body. Ids and made-up data are repeatable where it helps: the same DVLA registration always gives the same vehicle.
 - Never answers 500 for junk input. Our tests send empty, wrong-type and non-JSON bodies to every template.
+- Takes a realistic moment to answer. Every branch, errors included, has a **Delay** step of 80 ms with a 25% random margin (60 to 100 ms). Change it to try a slower service, or switch it off for an instant answer.
 
 Some go further:
 

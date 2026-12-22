@@ -30,6 +30,14 @@
             }
           },
           {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
+            }
+          },
+          {
             "type": "scriban-body",
             "enabled": true,
             "settings": {
@@ -56,6 +64,14 @@
                   "value": "Bearer authorization_uri=\"http://devecho/oauth2/default/v1/authorize\", realm=\"http://devecho/oauth2/default\", scope=\"openid\", error=\"invalid_token\", error_description=\"The access token is invalid.\", resource=\"/oauth2/default/v1/userinfo\""
                 }
               ]
+            }
+          },
+          {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
             }
           },
           {

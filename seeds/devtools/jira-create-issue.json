@@ -61,6 +61,14 @@
               "template": "{{~ project = request.json.fields.project.key ?? (\"P\" + request.json.fields.project.id)\n    n = store.jira_issue_numbers[request.json.fields.project.key ?? request.json.fields.project.id].next\n    id = 10000 + n ~}}\n{\n  \"id\": \"{{ id }}\",\n  \"key\": \"{{ project | string.upcase }}-{{ n }}\",\n  \"self\": \"https://your-domain.atlassian.net/rest/api/3/issue/{{ id }}\"\n}",
               "contentType": "application/json"
             }
+          },
+          {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
+            }
           }
         ]
       },
@@ -94,6 +102,14 @@
             }
           },
           {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
+            }
+          },
+          {
             "type": "scriban-body",
             "enabled": true,
             "settings": {
@@ -120,6 +136,14 @@
                   "value": "OAuth realm=\"https%3A%2F%2Fyour-domain.atlassian.net\""
                 }
               ]
+            }
+          },
+          {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
             }
           },
           {
