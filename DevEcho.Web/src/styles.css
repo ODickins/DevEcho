@@ -603,3 +603,44 @@ html, body, #root {
 
 /* History tags are buttons (they filter the list) that look like badges. */
 .tag-badge { border: 0; cursor: pointer; font-family: inherit; }
+
+/* Two-step pickers (fake values, functions): groups | options, with an explanation below. */
+.picker-groups { width: 180px; }
+.picker-detail {
+  overflow-y: auto;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--gray-a5);
+}
+.picker-example { font-size: 12px; padding: 8px 10px; }
+@media (max-width: 520px) {
+  .picker-groups { width: 132px; }
+}
+
+/* A template that stands alone has no state tree: editor | preview. */
+.helper-grid-plain { grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr); }
+
+/* The example request beside what it sends. Narrow windows stack them and the pair scrolls. */
+.example-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  flex-grow: 1;
+  min-height: 0;
+}
+.example-pane {
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--gray-a4);
+  border-radius: var(--radius-3);
+}
+@media (max-width: 1100px) {
+  .helper-grid-plain { grid-template-columns: minmax(0, 1fr); }
+  .example-grid { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
+  .example-pane { height: 420px; }
+}
+
+/* Five body types are wider than a phone at their normal padding. */
+@media (max-width: 520px) {
+  .body-type { width: 100%; min-width: 0; grid-auto-columns: minmax(0, 1fr); }
+  .body-type .rt-SegmentedControlItemLabel { padding-left: var(--space-1); padding-right: var(--space-1); }
+}

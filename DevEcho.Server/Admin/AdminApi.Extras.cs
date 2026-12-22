@@ -306,7 +306,7 @@ public static partial class AdminApi
 
     private static ProcessorFieldDto ToFieldDto(ProcessorField f) => new(
         f.Key, f.Label, f.Kind, f.Default?.DeepClone(), f.Help, f.Options, f.OptionLabels, f.VisibleWhen,
-        f.Columns?.Select(ToFieldDto).ToList(), f.Min, f.Max, f.Required);
+        f.Columns?.Select(ToFieldDto).ToList(), f.Min, f.Max, f.Required, f.Scriban);
 
     /// <summary>Encrypts password fields before a flow is saved.</summary>
     private static FlowInput ProtectSecrets(FlowInput input, ProcessorRegistry registry, SecretProtector secrets)

@@ -1,6 +1,6 @@
 /** Languages the code editor knows. Monaco highlights each; anything else shows as plain text. */
 export type EditorLanguage =
-  | 'json' | 'scriban' | 'scriban-xml' | 'yaml' | 'plaintext' | 'xml' | 'html' | 'javascript' | 'css' | 'markdown' | 'graphql'
+  | 'json' | 'scriban' | 'scriban-xml' | 'scriban-text' | 'scriban-expression' | 'yaml' | 'plaintext' | 'xml' | 'html' | 'javascript' | 'css' | 'markdown' | 'graphql'
 
 /** True for application/json, text/json and +json types such as application/problem+json. */
 export function isJsonType(contentType: string | null | undefined): boolean {
@@ -25,13 +25,13 @@ export function languageForContentType(contentType: string | null | undefined): 
 /**
  * The editor language for a body template. JSON bodies (or no content type, which keeps an earlier step's) get the
  * Scriban-in-JSON language with {{ }} suggestions, XML bodies Scriban-in-XML; other types get their own highlighting.
- * With no content type, a template that starts with "<" (a SOAP fault detail, say) is taken as XML.
+ * Plain text gets {{ }} highlighting and suggestions only. With no content type, a template that starts with "<" (a SOAP fault detail, say) is taken as XML.
  */
 export function templateLanguage(contentType: string | null | undefined, text?: string): EditorLanguage {
   if (typeof contentType !== 'string' || !contentType.trim()) return text && looksLikeXmlTemplate(text) ? 'scriban-xml' : 'scriban'
   if (isJsonType(contentType)) return 'scriban'
   const language = languageForContentType(contentType)
-  return language === 'xml' ? 'scriban-xml' : language
+  return language === 'xml' ? 'scriban-xml' : language === 'plaintext' ? 'scriban-text' : language
 }
 
 /** A template that writes XML: it starts with "<", or uses the SOAP / XML writers (soap.envelope, soap.fault, to_xml). */

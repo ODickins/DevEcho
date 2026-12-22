@@ -12,6 +12,7 @@ import { jsonDefaults } from 'monaco-editor/languages/features/json/register'
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker'
 import JsonWorker from 'monaco-editor/language/json/json.worker?worker'
 import { loader } from '@monaco-editor/react'
+import type { TemplateFunction } from '../../api'
 
 self.MonacoEnvironment = {
   getWorker: (_id: string, label: string) => (label === 'json' ? new JsonWorker() : new EditorWorker()),
@@ -23,9 +24,13 @@ loader.config({ monaco })
 
 export const SCRIBAN = 'scriban-json'
 export const SCRIBAN_XML = 'scriban-xml'
+/** Plain text (a URL, a subject, an email) with {{ }} in it. */
+export const SCRIBAN_TEXT = 'scriban-text'
+/** A bare expression, written without braces. */
+export const SCRIBAN_EXPRESSION = 'scriban-expression'
 
 /** What templates can read. Children of each node are what Monaco suggests after a dot. */
-interface Node { doc: string; children?: Record<string, Node> }
+interface Node { doc: string; children?: Record<string, Node>; signature?: string; example?: string }
 const leaf = (doc: string): Node => ({ doc })
 
 const MESSAGE = (what: string): Record<string, Node> => ({
@@ -135,6 +140,24 @@ export function setFakeCatalogue(options: string[], labels: string[]) {
   })
 }
 
+/** Feeds every template function into suggestions, with its signature and docs. */
+export function setFunctionCatalogue(functions: TemplateFunction[]) {
+  for (const fn of functions) {
+    const parts = fn.name.split('.')
+    const name = parts.pop()!
+    let nodes = ROOT
+    for (const part of parts) nodes = ((nodes[part] ??= { doc: fn.group, children: {} }).children ??= {})
+    nodes[name] = { ...nodes[name], ...leaf(fn.summary), signature: functionSignature(fn), example: fn.example ?? undefined }
+  }
+}
+
+/** How a function is called: value | string.replace match replace. Optional arguments are in brackets. */
+export function functionSignature(fn: TemplateFunction): string {
+  const names = fn.parameters.map((p) => (p.required ? p.name : `[${p.name}]`))
+  if (!fn.piped) return [fn.name, ...names].join(' ')
+  return `${names[0]} | ${[fn.name, ...names.slice(1)].join(' ')}`
+}
+
 /** Editor themes that sit on Radix Themes panels (slate gray, indigo accent), light and dark. */
 export const EDITOR_THEME = { light: 'devecho-light', dark: 'devecho-dark' } as const
 
@@ -216,11 +239,12 @@ export function registerScriban() {
     },
   })
   registerXml()
-  for (const language of [SCRIBAN, SCRIBAN_XML]) monaco.languages.registerCompletionItemProvider(language, {
+  registerText()
+  for (const language of [SCRIBAN, SCRIBAN_XML, SCRIBAN_TEXT, SCRIBAN_EXPRESSION]) monaco.languages.registerCompletionItemProvider(language, {
     triggerCharacters: ['.', '{', ' ', '|'],
     provideCompletionItems(model, position) {
       const before = model.getValueInRange({ startLineNumber: 1, startColumn: 1, endLineNumber: position.lineNumber, endColumn: position.column })
-      const inside = before.lastIndexOf('{{') > before.lastIndexOf('}}')
+      const inside = language === SCRIBAN_EXPRESSION || before.lastIndexOf('{{') > before.lastIndexOf('}}')
       const word = model.getWordUntilPosition(position)
       const range = new monaco.Range(position.lineNumber, word.startColumn, position.lineNumber, word.endColumn)
       if (!inside) {
@@ -239,7 +263,8 @@ export function registerScriban() {
         label: name,
         kind: node.children ? monaco.languages.CompletionItemKind.Module : monaco.languages.CompletionItemKind.Field,
         insertText: name,
-        detail: node.doc,
+        detail: node.signature ?? node.doc,
+        documentation: node.signature ? { value: node.example ? `${node.doc}\n\n\`\`\`\n${node.example}\n\`\`\`` : node.doc } : undefined,
         range,
       }))
       if (parts.length === 0) {
@@ -266,6 +291,22 @@ const CODE_STATE: monaco.languages.IMonarchLanguageRule[] = [
 ]
 
 const OPEN_CODE: monaco.languages.IMonarchLanguageRule = [/\{\{-?/, { token: 'delimiter.bracket.scriban', next: '@code' }]
+
+/** Plain text with {{ }}, and expressions on their own. */
+function registerText() {
+  const brackets: monaco.languages.CharacterPair[] = [['{{', '}}'], ['(', ')'], ['[', ']']]
+  const autoClosingPairs = [{ open: '(', close: ')' }, { open: '[', close: ']' }, { open: '"', close: '"', notIn: ['string'] }]
+  for (const id of [SCRIBAN_TEXT, SCRIBAN_EXPRESSION]) {
+    monaco.languages.register({ id })
+    monaco.languages.setLanguageConfiguration(id, { brackets, autoClosingPairs })
+  }
+  monaco.languages.setMonarchTokensProvider(SCRIBAN_TEXT, {
+    keywords: KEYWORDS,
+    tokenizer: { root: [OPEN_CODE, [/[^{]+/, ''], [/\{/, '']], code: CODE_STATE },
+  })
+  // The first rule closes {{ }}, which an expression never opens.
+  monaco.languages.setMonarchTokensProvider(SCRIBAN_EXPRESSION, { keywords: KEYWORDS, tokenizer: { root: CODE_STATE.slice(1) } })
+}
 
 /** Scriban inside XML: tags, attributes, comments and CDATA, with {{ }} anywhere (including attribute values). */
 function registerXml() {

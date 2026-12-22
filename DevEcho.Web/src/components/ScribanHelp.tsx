@@ -21,6 +21,8 @@ const VARIABLES: [string, string][] = [
   ['guid', 'A new random GUID'],
   ['to_json <value>', 'Serializes a value as JSON'],
   ['parse_json <text>', 'Parses JSON text into an object'],
+  ['<value> | remove_whitespace', 'Takes out every space, tab and line break'],
+  ['<value> | trim', 'Takes whitespace off both ends'],
   ['<value> | xml.escape', 'Escapes text for XML (also xml.xpath, xml.list, to_xml, parse_xml)'],
   ['soap.envelope <xml>', 'Wraps XML in an Envelope matching the request (also soap.fault)'],
   ['date.now', 'Current time (plus all Scriban built-ins)'],

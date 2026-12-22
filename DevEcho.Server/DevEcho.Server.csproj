@@ -25,9 +25,14 @@
         <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
         <PackageReference Include="protobuf-net.Reflection" Version="3.4.68" />
         <PackageReference Include="RabbitMQ.Client" Version="7.3.1" />
-        <PackageReference Include="Scriban" Version="7.6.2" />
+        <PackageReference Include="Scriban" Version="7.6.2" GeneratePathProperty="true" />
         <PackageReference Include="SmtpServer" Version="11.1.0" />
-        <PackageReference Include="YamlDotNet" Version="18.1.1" />
+        <PackageReference Include="YamlDotNet" Version="18.1.2" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- Scriban's own API docs: the template editor's function list reads each function's summary, parameters and example from here. -->
+        <EmbeddedResource Include="$(PkgScriban)/lib/net8.0/Scriban.xml" LogicalName="Scriban.xml" />
     </ItemGroup>
 
     <ItemGroup>

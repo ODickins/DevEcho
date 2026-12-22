@@ -338,7 +338,7 @@ public sealed class FreezeClockProcessor(ScribanRenderer renderer, TimeProvider 
     public override IReadOnlyList<ProcessorField> Fields { get; } =
     [
         Field.Select("mode", "Clock", ["fixed=Stopped at a moment", "shift=Shifted from now"]),
-        Field.Text("at", "Moment", "2026-02-28T23:59:30Z", "An ISO date and time, e.g. 2028-02-29T12:00:00Z. Scriban allowed, e.g. {{ request.headers[\"x-test-now\"] }}.", "mode=fixed") with { Required = true },
+        Field.ScribanLine("at", "Moment", "2026-02-28T23:59:30Z", "An ISO date and time, e.g. 2028-02-29T12:00:00Z. Scriban allowed, e.g. {{ request.headers[\"x-test-now\"] }}.", "mode=fixed") with { Required = true },
         Field.Text("shift", "Shift by", "1.00:00:00", "days.hours:minutes:seconds; negative goes back, e.g. -7.00:00:00 for a week ago.", "mode=shift") with { Required = true },
     ];
 

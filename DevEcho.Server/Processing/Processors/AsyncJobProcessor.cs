@@ -87,7 +87,7 @@ public sealed class AsyncJobProcessor(ScribanRenderer renderer, AsyncJobStore jo
     public override IReadOnlyList<ProcessorField> Fields { get; } =
     [
         Field.Select("mode", "This step", ["start=Starts a job (answers 202)", "status=Answers a status check"]),
-        Field.Text("jobUrl", "Status URL", "{{ request.path }}/{{ job.id }}",
+        Field.ScribanLine("jobUrl", "Status URL", "{{ request.path }}/{{ job.id }}",
             "Scriban; job.id is the new job's id. Sent in the Location header. Add a second flow for this path with an Async job step that answers status checks.",
             "mode=start") with { Required = true },
         Field.Number("retryAfterSeconds", "Retry-After (seconds)", 1, 0, 3600, "0 leaves the header out.", "mode=start"),
@@ -100,7 +100,7 @@ public sealed class AsyncJobProcessor(ScribanRenderer renderer, AsyncJobStore jo
         Field.Text("resultContentType", "Result Content-Type", "application/json", visibleWhen: "mode=start"),
         Field.Template("resultBody", "Result body", "{\n  \"id\": \"{{ job.id }}\",\n  \"status\": \"done\"\n}",
             "Rendered now, when the job starts, so it can use this request. Status checks return it once the job is done.", "mode=start"),
-        Field.Text("jobId", "Job id", "{{ request.route.id }}", "Scriban. Where the status check's job id is, e.g. a {id} in this flow's path.", "mode=status") with { Required = true },
+        Field.ScribanLine("jobId", "Job id", "{{ request.route.id }}", "Scriban. Where the status check's job id is, e.g. a {id} in this flow's path.", "mode=status") with { Required = true },
         Field.Number("pendingStatus", "Pending status", 200, 200, 599, "Some APIs answer 202 while a job runs.", "mode=status"),
         Field.Template("pendingBody", "Pending body", "{\n  \"id\": \"{{ job.id }}\",\n  \"status\": \"pending\",\n  \"progress\": {{ job.progress }}\n}",
             "Scriban; job.id, job.polls, job.progress (0-100) and job.created_at.", "mode=status"),

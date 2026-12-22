@@ -42,6 +42,7 @@ public interface IProcessor
 /// <param name="Options">Choices for a select (the stored values).</param>
 /// <param name="VisibleWhen">Shows the field only when another field has one of these values, e.g. "auth=true" or "mode=jsonSchema|openApi".</param>
 /// <param name="Columns">For rows fields: the fields of each row.</param>
+/// <param name="Scriban">For text fields that are run as a Scriban template: one of <see cref="ScribanFields"/>. The UI then offers the template editor.</param>
 public sealed record ProcessorField(
     string Key,
     string Label,
@@ -54,7 +55,18 @@ public sealed record ProcessorField(
     IReadOnlyList<string>? OptionLabels = null,
     double? Min = null,
     double? Max = null,
-    bool Required = false);
+    bool Required = false,
+    string? Scriban = null);
+
+/// <summary>How a text field that holds a template is edited.</summary>
+public static class ScribanFields
+{
+    /// <summary>One line, such as a URL, a key or a subject.</summary>
+    public const string Line = "line";
+
+    /// <summary>A body or other text that can run over several lines.</summary>
+    public const string Block = "block";
+}
 
 public static class ProcessorFieldKinds
 {

@@ -31,7 +31,7 @@ public sealed class CaptureUploadProcessor(
     [
         Field.Text("bucket", "Keep in", "uploads", "A name to find them by. The step lists what it kept; steps in other flows can share it.") with { Required = true },
         Field.Select("what", "Keep", ["files=Files from a multipart form (every part with a file name)", "body=The whole request body, as one file"]),
-        Field.Text("fileName", "File name", "{{ request.route.name ?? \"upload\" }}", "Scriban.", "what=body"),
+        Field.ScribanLine("fileName", "File name", "{{ request.route.name ?? \"upload\" }}", "Scriban.", "what=body"),
         Field.SaveAs("uploads", "Read it as vars.<name>: a list of { id, file_name, field, content_type, size, url }."),
     ];
 

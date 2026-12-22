@@ -79,6 +79,8 @@ export interface ProcessorField {
   max?: number | null
   /** Must not be left empty. */
   required?: boolean
+  /** A text field that runs as a Scriban template: one line (a URL, a key) or a block (a body). */
+  scriban?: 'line' | 'block' | null
 }
 
 export type ProcessorCategory = 'setup' | 'body' | 'calls' | 'checks' | 'data' | 'timing' | 'protocols' | 'response' | 'other'
@@ -564,6 +566,22 @@ export interface TemplatePreviewInput {
   contentType?: string
   fakeOutsideCalls?: boolean
   flowId?: string
+  /** The setting being written ("url", "rules.reply"), so names only it sees get sample values. */
+  field?: string
+  /** The template is an expression without braces; the output is its value as JSON. */
+  expression?: boolean
+}
+
+/** A function templates can call, for the function picker and suggestions. */
+export interface TemplateFunction {
+  name: string
+  group: string
+  summary: string
+  parameters: { name: string; type: 'text' | 'number' | 'boolean' | 'list' | 'value'; required: boolean; description: string | null }[]
+  /** Reads best as value | function. */
+  piped: boolean
+  example: string | null
+  output: string | null
 }
 
 export interface TemplatePreview {
@@ -617,6 +635,10 @@ export const api = {
   /** The template helper: runs the steps before a processor (outside calls faked, store untouched) and renders a draft. */
   templatePreview: (input: TemplatePreviewInput, signal?: AbortSignal) =>
     request<TemplatePreview>('/templates/preview', { method: 'POST', body: JSON.stringify(input), signal }),
+  /** Renders a template that isn't in a branch (an example request's value): helpers and fake data only. */
+  templateRender: (input: { template: string; contentType?: string; expression?: boolean }, signal?: AbortSignal) =>
+    request<TemplateCheck>('/templates/render', { method: 'POST', body: JSON.stringify(input), signal }),
+  templateFunctions: () => request<TemplateFunction[]>('/templates/functions'),
   uploadFile: async (file: File) => {
     const form = new FormData()
     form.append('file', file)
@@ -688,7 +710,8 @@ export const api = {
   importFlows: (flows: unknown, onConflict: ImportConflict) =>
     request<FlowImportResult>(`/flows/import?onConflict=${onConflict}`, { method: 'POST', body: JSON.stringify(flows) }),
   /** Renders an example request's templates (fake data and so on) into a request that can be sent. */
-  renderExample: (example: TestRequest) => request<TestRequest>('/flows/example', { method: 'POST', body: JSON.stringify(example) }),
+  renderExample: (example: TestRequest, signal?: AbortSignal) =>
+    request<TestRequest>('/flows/example', { method: 'POST', body: JSON.stringify(example), signal }),
   flowTemplates: () => request<FlowTemplate[]>('/flow-templates'),
   createFromTemplate: async (id: string, keepBoth = false): Promise<Flow> => {
     const response = await send(`${BASE}/flow-templates/create`, {

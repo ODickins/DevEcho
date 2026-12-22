@@ -42,7 +42,7 @@ public sealed class MultipartResponseProcessor(ScribanRenderer renderer) : Proce
                 Field.Text("name", "Name", ""),
                 Field.Text("contentType", "Content-Type", "application/json"),
                 Field.Text("fileName", "File name", ""),
-                Field.Text("body", "Body (Scriban)", ""),
+                Field.ScribanBlock("body", "Body (Scriban)", ""),
             ]) with { Required = true },
         Field.Text("boundary", "Boundary", "", "Empty: we make a random one."),
     ];
