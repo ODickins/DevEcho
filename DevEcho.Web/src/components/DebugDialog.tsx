@@ -36,7 +36,7 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
   const [editing, setEditing] = useState<string | null>(null)
   const sessionId = useRef<string | null>(null)
   const example = useExample(flow, setDraft)
-  const off = useSwitchedOff(flow)
+  const off = useSwitchedOff(flow, flowId)
 
   const end = () => {
     if (sessionId.current) api.debugEnd(sessionId.current).catch(() => {})

@@ -114,7 +114,7 @@ public static partial class AdminApi
     {
         // Steps a request through the flow in the editor. Everything else is what a real request gets: other flows can
         // answer first, outside calls go out (unless faked), and once it finishes it is recorded in history.
-        debug.MapPost("/", async (DebugStartInput input, HttpContext http, ProcessorRegistry registry, FlowValidator validator, EchoHandler echo,
+        debug.MapPost("/", async (DebugStartInput input, HttpContext http, DevEchoDbContext db, ProcessorRegistry registry, FlowValidator validator, EchoHandler echo,
             DebugSessions sessions, TimeProvider time, CancellationToken ct) =>
         {
             if (input.Flow is null || input.Request is null)
@@ -128,6 +128,7 @@ public static partial class AdminApi
             }
 
             var (compiled, request, methodMatched, pathMatched) = PrepareTest(input.Flow, input.Request, input.FlowId, time);
+            await SetTestGroupAsync(compiled.Flow, input.Flow, db, ct);
             if (IsAdminPath(request, paths))
             {
                 return Results.Ok(new DebugSessionDto(null, methodMatched, pathMatched, request.Route, null, null, [], 0, true,
@@ -329,7 +330,6 @@ public static partial class AdminApi
     {
         var flow = new Flow { Id = flowId ?? Guid.Empty };
         Apply(flow, input, time.GetUtcNow().UtcDateTime);
-        flow.Group = GroupName(input.Group) is { } group ? new FlowGroup { Name = group } : null;
         var compiled = FlowCache.Compile(flow);
         var request = BuildTestRequest(requestInput);
         var methodMatched = FlowCache.MethodMatches(flow.Method, request.Method);
@@ -338,6 +338,15 @@ public static partial class AdminApi
         request.Route = route.ToDictionary(kv => kv.Key, kv => kv.Value?.ToString(), StringComparer.OrdinalIgnoreCase);
         return (compiled, request, methodMatched, pathMatched);
     }
+
+    /// <summary>
+    /// Gives a flow being tested its group, which decides whether real requests reach it. As on save, not mentioning a group
+    /// means the saved one.
+    /// </summary>
+    private static async Task SetTestGroupAsync(Flow flow, FlowInput input, DevEchoDbContext db, CancellationToken ct) =>
+        flow.Group = GroupName(input.Group) is { } name ? new FlowGroup { Name = name }
+            : input.Group is null ? await db.Flows.AsNoTracking().Where(f => f.Id == flow.Id).Select(f => f.Group).FirstOrDefaultAsync(ct)
+            : null;
 
     private static ProcessorFieldDto ToFieldDto(ProcessorField f) => new(
         f.Key, f.Label, f.Kind, f.Default?.DeepClone(), f.Help, f.Options, f.OptionLabels, f.VisibleWhen,

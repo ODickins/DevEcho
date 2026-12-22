@@ -124,7 +124,7 @@ export function TestDialog({ flow, flowId, initial, trigger, onSaveExample }: {
   const [draft, setDraft] = useState<Draft>(() => blankDraft(flow))
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }))
   const queryClient = useQueryClient()
-  const off = useSwitchedOff(flow)
+  const off = useSwitchedOff(flow, flowId ?? initial?.flowId ?? undefined)
   const send = useMutation({
     mutationFn: () => api.testFlow(flow, toRequest(draft), flowId ?? initial?.flowId ?? undefined),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['history'] }),
@@ -335,10 +335,13 @@ export function RoutingNote({ otherFlow, flowName, off }: { otherFlow: boolean; 
 export type SwitchedOff = 'flow' | 'group' | null
 
 /** Why real requests don't reach a flow: its own switch, or its group's. */
-export function useSwitchedOff(flow: FlowInput): SwitchedOff {
+export function useSwitchedOff(flow: FlowInput, flowId?: string): SwitchedOff {
+  const flows = useQuery({ queryKey: ['flows'], queryFn: api.flows })
   const groups = useQuery({ queryKey: ['flows', 'groups'], queryFn: api.flowGroups })
   if (!flow.enabled) return 'flow'
-  const name = flow.group?.trim().toLowerCase()
+  // Not mentioned means the saved one, as on the server.
+  const group = flow.group ?? flows.data?.find((f) => f.id === flowId)?.group
+  const name = group?.trim().toLowerCase()
   return name && groups.data?.some((g) => !g.enabled && g.name.toLowerCase() === name) ? 'group' : null
 }
 

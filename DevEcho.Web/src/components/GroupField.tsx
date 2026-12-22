@@ -24,6 +24,8 @@ export function GroupField({ id, value, onChange, onBlur }: {
 }) {
   const groups = useQuery({ queryKey: ['flows', 'groups'], queryFn: api.flowGroups })
   const [typing, setTyping] = useState(false)
+  // What was picked before "New group…", to go back to.
+  const [before, setBefore] = useState<string | null>(null)
   const names = (groups.data ?? []).map((g) => g.name)
   const current = names.find((n) => n.toLowerCase() === (value ?? '').trim().toLowerCase()) ?? value
 
@@ -32,8 +34,8 @@ export function GroupField({ id, value, onChange, onBlur }: {
       <TextField.Root id={id} value={value ?? ''} placeholder="Group name" maxLength={MAX_GROUP_NAME} autoFocus aria-label="New group name"
         onChange={(e) => onChange(e.target.value.trim() ? e.target.value : null)} onBlur={onBlur}>
         <TextField.Slot side="right">
-          <IconButton size="1" variant="ghost" color="gray" type="button" aria-label="Pick an existing group"
-            onClick={() => { setTyping(false); onChange(null) }}>
+          <IconButton size="1" variant="ghost" color="gray" type="button" aria-label="Go back to picking a group"
+            onClick={() => { setTyping(false); onChange(before) }}>
             <Cross2Icon />
           </IconButton>
         </TextField.Slot>
@@ -44,7 +46,10 @@ export function GroupField({ id, value, onChange, onBlur }: {
   return (
     <Select.Root value={current === null ? '' : current ? PREFIX + current : NONE}
       onValueChange={(v) => {
-        if (v === NEW) setTyping(true)
+        if (v === NEW) {
+          setBefore(value)
+          setTyping(true)
+        }
         onChange(v === NEW ? null : v === NONE ? '' : v.slice(PREFIX.length))
       }}>
       <Select.Trigger id={id} placeholder="Pick a group" aria-label="Group" style={{ width: '100%' }} />

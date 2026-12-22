@@ -68,6 +68,8 @@ export function FlowEditor({ flow }: { flow?: Flow }) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   // The step to open after a failed save: BranchCard selects it when seq changes.
   const [jump, setJump] = useState<{ branch: number; step: number | null; seq: number } | null>(null)
+  // An unchanged group isn't sent: it may have been renamed or deleted elsewhere since the editor opened.
+  const outgoing: FlowInput = flow && draft.group === original.group ? { ...draft, group: undefined } : draft
   const dirty = JSON.stringify(draft) !== JSON.stringify(original)
 
   // Checking the draft: each request bumps seq and aborts the one before, so an older answer never wins.
@@ -203,10 +205,7 @@ export function FlowEditor({ flow }: { flow?: Flow }) {
   }
 
   const save = useMutation({
-    // An unchanged group isn't sent: it may have been renamed or deleted elsewhere since the editor opened.
-    mutationFn: (input: FlowInput) => (flow
-      ? api.updateFlow(flow.id, input.group === original.group ? { ...input, group: undefined } : input)
-      : api.createFlow(input)),
+    mutationFn: (input: FlowInput) => (flow ? api.updateFlow(flow.id, input) : api.createFlow(input)),
     onSuccess: async (saved) => {
       setErrors({})
       setSaveError(null)
@@ -225,7 +224,7 @@ export function FlowEditor({ flow }: { flow?: Flow }) {
 
   /** Save checks the draft first and only sends it when the server finds nothing to fix. */
   const trySave = async () => {
-    const input = draft
+    const input = outgoing
     setShowAll(true)
     setSaveError(null)
     setCheckingSave(true)
@@ -314,8 +313,8 @@ export function FlowEditor({ flow }: { flow?: Flow }) {
                 Discard
               </Button>
             )}
-            <TestDialog flow={draft} flowId={flow?.id} onSaveExample={(exampleRequest) => update({ exampleRequest })} />
-            <DebugDialog flow={draft} flowId={flow?.id} />
+            <TestDialog flow={outgoing} flowId={flow?.id} onSaveExample={(exampleRequest) => update({ exampleRequest })} />
+            <DebugDialog flow={outgoing} flowId={flow?.id} />
             <Button disabled={!dirty && !!flow} loading={checkingSave || save.isPending} onClick={trySave}>
               {flow ? 'Save flow' : 'Create flow'}
             </Button>
@@ -355,7 +354,7 @@ export function FlowEditor({ flow }: { flow?: Flow }) {
               </Box>
               <Box width="220px">
                 <Text as="div" size="2" weight="medium" className="form-label">Group
-                  <GroupField value={draft.group ?? ''} onChange={(group) => { update({ group: group ?? '' }); validation.check() }}
+                  <GroupField value={draft.group ?? null} onChange={(group) => { update({ group }); validation.check() }}
                     onBlur={() => validation.touch('group')} />
                 </Text>
                 <FieldError errors={errorsWithin(shown, 'group')} />

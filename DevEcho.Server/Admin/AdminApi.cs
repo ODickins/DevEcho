@@ -158,7 +158,7 @@ public static partial class AdminApi
 
         // Sends a request built in the UI through the same path as a real one, with the flow in the editor (saved or not)
         // in place of its saved version. It is recorded in history like any other request.
-        flows.MapPost("/test", async (FlowTestInput input, HttpContext http, FlowValidator validator, EchoHandler echo,
+        flows.MapPost("/test", async (FlowTestInput input, HttpContext http, DevEchoDbContext db, FlowValidator validator, EchoHandler echo,
             TimeProvider time, CancellationToken ct) =>
         {
             if (input.Flow is null || input.Request is null)
@@ -172,6 +172,7 @@ public static partial class AdminApi
             }
 
             var (compiled, request, methodMatched, pathMatched) = PrepareTest(input.Flow, input.Request, input.FlowId, time);
+            await SetTestGroupAsync(compiled.Flow, input.Flow, db, ct);
             var simulated = Simulate(request, input.Request, http, ct);
             if (await echo.RunAsync(simulated, compiled, RunMode.Test) is not { Response: { } response, Entry: { } entry } exchange)
             {
