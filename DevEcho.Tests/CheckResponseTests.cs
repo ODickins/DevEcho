@@ -62,6 +62,7 @@ public sealed class CheckResponseTests : IDisposable
                 name: { type: string, example: Rex }
                 nickname: { type: string, nullable: true }
                 mood: { type: string, nullable: true, enum: [happy, sad] }
+                size: { type: string, nullable: true, enum: [small, null] }
                 born: { type: string, format: date-time }
                 secret: { type: string, writeOnly: true }
                 example: { type: string }
