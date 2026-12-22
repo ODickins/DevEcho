@@ -56,7 +56,7 @@ public sealed class CaptureUploadProcessor(
         var now = time.GetUtcNow().UtcDateTime;
         var uploads = files.Select(f => new CapturedUpload
         {
-            Id = Guid.CreateVersion7(),
+            Id = OrderedId.New(),
             CapturedAt = now,
             Bucket = bucket,
             FlowId = context.Flow.Id == Guid.Empty ? null : context.Flow.Id,

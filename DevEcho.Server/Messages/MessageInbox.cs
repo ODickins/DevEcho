@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using DevEcho.Server.Data;
 using DevEcho.Server.Mail;
 using DevEcho.Server.Processing;
 using Microsoft.EntityFrameworkCore;
@@ -31,7 +32,7 @@ public sealed class MessageInbox(IDbContextFactory<MailDbContext> dbFactory, Tim
     {
         var entity = new PostedMessage
         {
-            Id = Guid.CreateVersion7(),
+            Id = OrderedId.New(),
             ReceivedAt = timeProvider.GetUtcNow().UtcDateTime,
             Channel = Clip(message.Channel, 200)!,
             Title = Clip(message.Title, 2000),

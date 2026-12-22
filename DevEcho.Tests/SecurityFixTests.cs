@@ -133,6 +133,11 @@ public sealed class SecurityFixTests : IDisposable
         Assert.NotNull(rules.Refuse(IPAddress.Parse("169.254.169.254"), 80));
         Assert.NotNull(rules.Refuse(IPAddress.Parse("100.100.100.200"), 80));
         Assert.Null(rules.Refuse(IPAddress.Parse("93.184.215.14"), 443));
+
+        // Our SMTP port is off limits while the listener is on; with it off, the port may be someone else's server.
+        using var withSmtp = new DevEchoFactory { SmtpEnabled = true };
+        Assert.NotNull(withSmtp.Services.GetRequiredService<NetworkRules>().Refuse(IPAddress.Loopback, withSmtp.SmtpPort));
+        Assert.Null(rules.Refuse(IPAddress.Loopback, _factory.SmtpPort));
     }
 
     [Fact]

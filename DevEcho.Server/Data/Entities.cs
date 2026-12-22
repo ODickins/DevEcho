@@ -86,8 +86,8 @@ public sealed class FlowProcessor
 /// <summary>A recorded request and the response DevEcho sent back.</summary>
 public sealed class HistoryEntry
 {
-    /// <summary>UUIDv7: time-ordered, so sorting by id is sorting by arrival.</summary>
-    public Guid Id { get; set; } = Guid.CreateVersion7();
+    /// <summary>UUIDv7 from <see cref="OrderedId"/>: sorting by id is sorting by when the entry was made.</summary>
+    public Guid Id { get; set; } = OrderedId.New();
     public DateTime Timestamp { get; set; }
 
     /// <summary>Null when no flow matched.</summary>
