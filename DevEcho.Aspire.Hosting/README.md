@@ -139,7 +139,7 @@ builder.AddDevEcho(
 | `WithSeedMode(DevEchoSeedMode.Add)` | With a data volume: keep flows you edited in the UI instead of overwriting them from the seed (the default is `Replace`). |
 | `WithFixtures("fixtures")` | Folder Static file steps serve files from. |
 | `WithSetting("HistoryRetention", "1.00:00:00")` | Any DevEcho setting (`DevEcho__...`). |
-| `WithImageTag("initial-development")` | Another image tag, from the standard Aspire container methods. |
+| `WithImageTag("main")` | Another image tag, from the standard Aspire container methods. |
 
 To run DevEcho from source instead of the published image, use Aspire's `WithDockerfile("path/to/DevEcho", "DevEcho.Server/Dockerfile")`.
 

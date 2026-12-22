@@ -7,7 +7,7 @@ fullnameOverride: ""
 
 image:
   repository: ghcr.io/odickins/devecho
-  # Empty: the chart's appVersion. Use "initial-development", "main" or "sha-abc1234" for a branch build.
+  # Empty: the chart's appVersion. Use "main" or "sha-abc1234" for a branch build.
   tag: ""
   # Wins over tag when set, e.g. sha256:...
   digest: ""
