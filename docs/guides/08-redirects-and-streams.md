@@ -22,7 +22,7 @@ Renders a body like **Scriban body**, then sends it in small pieces with a pause
 - **Pause between pieces** is in milliseconds. 10 pieces with 200 ms take about 2 seconds.
 - **Wait before the first piece** sends the status and headers, then waits. Good for testing a client's "time to first byte" timeout.
 
-The Test dialog shows the whole body at once; the pauses only happen on real requests.
+The Test dialog waits for the last piece, then shows the whole body at once.
 
 ## Server-sent events
 Streams events as `text/event-stream`, for clients that listen with `EventSource` or similar.

@@ -112,8 +112,10 @@ public static partial class AdminApi
 
     private static void MapDebug(RouteGroupBuilder debug, ReservedPaths paths)
     {
-        debug.MapPost("/", (DebugStartInput input, ProcessorRegistry registry, FlowValidator validator, FlowRunner runner, DebugSessions sessions,
-            IOptionsMonitor<DevEchoOptions> options, TimeProvider time) =>
+        // Steps a request through the flow in the editor. Everything else is what a real request gets: other flows can
+        // answer first, outside calls go out (unless faked), and once it finishes it is recorded in history.
+        debug.MapPost("/", async (DebugStartInput input, HttpContext http, ProcessorRegistry registry, FlowValidator validator, EchoHandler echo,
+            DebugSessions sessions, TimeProvider time, CancellationToken ct) =>
         {
             if (input.Flow is null || input.Request is null)
             {
@@ -126,25 +128,34 @@ public static partial class AdminApi
             }
 
             var (compiled, request, methodMatched, pathMatched) = PrepareTest(input.Flow, input.Request, input.FlowId, time);
-            var run = methodMatched && pathMatched ? runner.Start(compiled, request, RunMode.Debug) : null;
-            if (run is null)
+            if (IsAdminPath(request, paths))
             {
                 return Results.Ok(new DebugSessionDto(null, methodMatched, pathMatched, request.Route, null, null, [], 0, true,
+                    AdminPathAnswer, null, null, input.FakeOutsideCalls, [], new JsonObject(), 0));
+            }
+
+            // The session outlives this call, so the simulated request isn't tied to it.
+            var (exchange, candidate, run) = await echo.StartDebugAsync(Simulate(request, input.Request, http, CancellationToken.None), compiled, ct);
+            if (run is null || candidate is null)
+            {
+                await echo.FinishAsync(exchange);
+                return Results.Ok(new DebugSessionDto(null, methodMatched, pathMatched, exchange.Request.Route, null, null, [], 0, true,
                     methodMatched && pathMatched ? "No branch's conditions passed, and the Catch-all is switched off." : "The request does not match this flow's method and path.",
-                    null, null, input.FakeOutsideCalls, [], new JsonObject(), 0));
+                    null, null, input.FakeOutsideCalls, [], new JsonObject(), 0, HistoryId: exchange.Entry?.Id));
             }
 
             run.Context.FakeOutsideCalls = input.FakeOutsideCalls;
-            var session = sessions.Add(run, methodMatched, pathMatched);
+            var session = sessions.Add(run, exchange, candidate, methodMatched, pathMatched);
+            session.OtherFlow = candidate.Flow != compiled;
             if (run.Finished)
             {
-                FlowRunner.Complete(run);
+                await FinishDebugAsync(session, echo);
             }
 
             return Results.Ok(ToDebugDto(session, registry));
         });
 
-        debug.MapPost("/{id}/step", async (string id, DebugSessions sessions, FlowRunner runner, ProcessorRegistry registry,
+        debug.MapPost("/{id}/step", async (string id, DebugSessions sessions, FlowRunner runner, EchoHandler echo, ProcessorRegistry registry,
             IOptionsMonitor<DevEchoOptions> options, CancellationToken ct) =>
         {
             if (sessions.Get(id) is not { } session)
@@ -162,7 +173,7 @@ public static partial class AdminApi
                     session.Elapsed += watch.Elapsed;
                     if (session.Run.Finished)
                     {
-                        FlowRunner.Complete(session.Run);
+                        await FinishDebugAsync(session, echo);
                     }
                 }
 
@@ -262,6 +273,15 @@ public static partial class AdminApi
         });
     }
 
+    /// <summary>The last step is done: answer, send callbacks and record it, as for a real request.</summary>
+    private static async Task FinishDebugAsync(DebugSession session, EchoHandler echo)
+    {
+        FlowRunner.Complete(session.Run);
+        session.Exchange.Answer(session.Candidate, session.Run.ToResult());
+        session.Exchange.DebugTime = session.Elapsed;
+        await echo.FinishAsync(session.Exchange);
+    }
+
     private static DebugSessionDto ToDebugDto(DebugSession session, ProcessorRegistry registry)
     {
         var run = session.Run;
@@ -286,8 +306,22 @@ public static partial class AdminApi
             run.Steps,
             DebugSnapshot.Capture(run),
             Math.Round(session.Elapsed.TotalMilliseconds, 2),
-            run.Paused);
+            run.Paused,
+            session.Exchange.Entry?.Id,
+            context.Flow.Name,
+            session.OtherFlow);
     }
+
+    private const string AdminPathAnswer = "This path belongs to the admin UI, so flows never see it.";
+
+    private static bool IsAdminPath(RequestData request, ReservedPaths paths) =>
+        new PathString(request.Path).StartsWithSegments(paths.AdminPath);
+
+    /// <summary>The request built in the UI, as the server would receive it.</summary>
+    private static HttpContext Simulate(RequestData request, TestRequestDto input, HttpContext sentBy, CancellationToken ct) =>
+        SimulatedRequest.Create(request.Method, request.Path, request.QueryString,
+            (input.Headers ?? []).Where(h => !string.IsNullOrWhiteSpace(h.Name)).Select(h => KeyValuePair.Create(h.Name!.Trim(), h.Value ?? string.Empty)),
+            input.Body, sentBy, ct);
 
     /// <summary>Builds the flow (unsaved changes included) and the request for Test and Debug.</summary>
     private static (CompiledFlow Flow, RequestData Request, bool MethodMatched, bool PathMatched) PrepareTest(

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Badge, Box, Button, Callout, Code, Dialog, Flex, Grid, IconButton, Kbd, ScrollArea, Switch, Tabs, Text,
+  Badge, Box, Button, Callout, Dialog, Flex, Grid, IconButton, Kbd, ScrollArea, Switch, Tabs, Text,
   TextField, Tooltip,
 } from '@radix-ui/themes'
 import {
@@ -9,15 +9,16 @@ import {
 } from '@radix-ui/react-icons'
 import { api, BREAKPOINT, type DebugSession, type FlowInput, type JsonObject } from '../api'
 import { CodeEditor } from './code/CodeEditor'
+import { StepSettings } from './StepSettings'
 import { statusColor } from '../format'
-import { blankDraft, RequestEditor, toRequest, useExample, type Draft } from './TestDialog'
+import { blankDraft, RequestEditor, toRequest, useExample, HistoryLink, RoutingNote, type Draft } from './TestDialog'
 
 type StateTab = 'vars' | 'response' | 'request' | 'steps' | 'store'
 const TABS: StateTab[] = ['vars', 'response', 'request', 'steps', 'store']
 
 /**
  * Steps through a flow one processor at a time, showing the state each processor hands to the next.
- * Runs the flow as it is in the editor; nothing is saved or recorded in History.
+ * Runs the flow as it is in the editor, otherwise like a real request: recorded in History once the last step is done.
  */
 export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string }) {
   const [open, setOpen] = useState(false)
@@ -28,7 +29,7 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
   const [snapshots, setSnapshots] = useState<JsonObject[]>([])
   const [viewing, setViewing] = useState<number | null>(null)
   const [breakpoints, setBreakpoints] = useState<Set<number>>(new Set())
-  const [fake, setFake] = useState(true)
+  const [fake, setFake] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [tab, setTab] = useState<StateTab>('vars')
@@ -170,6 +171,9 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
   const state = snapshots[shown]
   const previous = shown > 0 ? snapshots[shown - 1] : undefined
   const nextProcessor = session && !session.finished ? session.processors[session.position] : undefined
+  // The step whose settings we show: the one picked from the list, else the one about to run, else the last that ran.
+  const settingsIndex = !session ? -1 : viewing !== null ? viewing - 1 : session.finished ? session.steps.length - 1 : session.position
+  const settingsStep = session?.processors[settingsIndex]
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -184,10 +188,10 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
           <Box style={{ flex: '1 1 320px' }}>
             <Dialog.Title mb="1">Debug “{flow.name || 'New flow'}”</Dialog.Title>
             <Dialog.Description size="2" color="gray">
-              Runs one processor at a time so you can see, and change, the state each one passes on. Nothing is recorded in History.
+              Runs one processor at a time so you can see, and change, the state each one passes on. Otherwise it’s a real request: it shows up in History once it finishes.
             </Dialog.Description>
           </Box>
-          <Tooltip content="Webhooks, emails, proxies and callbacks are not really sent; each returns a stand-in reply.">
+          <Tooltip content="Off, webhooks, emails, proxies and callbacks really go out. On, each returns a stand-in reply instead.">
             <Text as="label" size="2">
               <Flex gap="2" align="center">
                 <Switch checked={fake} onCheckedChange={toggleFake} /> Fake outside calls
@@ -238,9 +242,9 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
             <RequestEditor draft={draft} onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))} />
           </Flex>
         ) : (
-          <Grid columns={{ initial: '1', md: '340px minmax(0, 1fr)' }} gap="4" className="debug-grid" style={{ flexGrow: 1, minHeight: 0 }}>
-            <Flex direction="column" gap="3" style={{ minHeight: 0 }}>
-              <Flex gap="2">
+          <Grid gap="4" className="debug-grid">
+            <Flex direction="column" gap="3" className="debug-steps" style={{ minHeight: 0 }}>
+              <Flex gap="2" wrap="wrap">
                 <Button style={{ flexGrow: 1 }} disabled={busy || session.finished || editing !== null} onClick={() => advance(false)}>
                   <TrackNextIcon /> Step <ShortcutKey>F10</ShortcutKey>
                 </Button>
@@ -251,7 +255,7 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
               <Box style={{ flexGrow: 1, minHeight: 0, border: '1px solid var(--gray-a4)', borderRadius: 'var(--radius-3)' }}>
                 <ScrollArea type="auto" scrollbars="vertical" style={{ height: '100%' }}>
                   {/* Fixed width so long notes truncate instead of widening the list and scrolling it sideways. */}
-                  <Flex direction="column" gap="1" p="2" style={{ width: 338 }}>
+                  <Flex direction="column" gap="1" p="2" className="debug-step-list">
                     {!session.methodMatched || !session.pathMatched || session.branchIndex === null ? (
                       <Text size="2" color="gray" m="2">{session.error}</Text>
                     ) : (
@@ -268,10 +272,31 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
                   </Flex>
                 </ScrollArea>
               </Box>
+              {session.sessionId && (session.otherFlow || !flow.enabled) && (
+                <RoutingNote otherFlow={session.otherFlow} flowName={session.flowName} enabled={flow.enabled} />
+              )}
               <Summary session={session} />
             </Flex>
 
-            <Flex direction="column" style={{ minHeight: 0, border: '1px solid var(--gray-a4)', borderRadius: 'var(--radius-3)' }}>
+            <Flex direction="column" className="debug-settings" style={{ minHeight: 0, border: '1px solid var(--gray-a4)', borderRadius: 'var(--radius-3)' }}>
+              <Flex align="center" gap="2" px="4" py="3" style={{ borderBottom: '1px solid var(--gray-a4)' }}>
+                <Text size="2" weight="medium" truncate>
+                  {settingsStep ? `Step ${settingsIndex + 1}: ${settingsStep.name}` : 'Step settings'}
+                </Text>
+                {settingsStep && (
+                  <Badge size="1" color={viewing === null && !session.finished ? undefined : 'gray'} variant="soft" style={{ flexShrink: 0 }}>
+                    {viewing === null && !session.finished ? 'Runs next' : 'Ran'}
+                  </Badge>
+                )}
+              </Flex>
+              <ScrollArea type="auto" scrollbars="vertical" className="fit-width" style={{ flexGrow: 1 }}>
+                <Box p="4">
+                  {settingsStep ? <StepSettings key={settingsIndex} step={settingsStep} /> : <Text size="2" color="gray">No step to show.</Text>}
+                </Box>
+              </ScrollArea>
+            </Flex>
+
+            <Flex direction="column" className="debug-state" style={{ minHeight: 0, border: '1px solid var(--gray-a4)', borderRadius: 'var(--radius-3)' }}>
               <Flex justify="between" align="center" px="4" pt="3" gap="3">
                 <Text size="2" weight="medium">
                   {viewing !== null
@@ -311,7 +336,7 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
                   <Tabs.List size="2" mt="2">
                     {TABS.map((t) => (
                       <Tabs.Trigger key={t} value={t}>
-                        {t}{previous && changed(state?.[t], previous?.[t]) && <Badge ml="2" size="1" color="amber">changed</Badge>}
+                        {t}{previous && changed(state?.[t], previous?.[t]) && <span className="changed-dot" role="img" aria-label="changed" title="Changed in the last step" />}
                       </Tabs.Trigger>
                     ))}
                   </Tabs.List>
@@ -320,14 +345,6 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
                       <JsonDiff value={state?.[tab]} previous={previous?.[tab]} />
                     </Box>
                   </ScrollArea>
-                  {nextProcessor && viewing === null && (
-                    <Box px="4" py="3" style={{ borderTop: '1px solid var(--gray-a4)', maxHeight: 180, overflow: 'auto' }}>
-                      <Text as="div" size="1" color="gray" mb="1">Next: {nextProcessor.name}, with these settings</Text>
-                      <Code variant="ghost" size="1" style={{ whiteSpace: 'pre', display: 'block' }}>
-                        {JSON.stringify(nextProcessor.settings ?? {}, null, 2)}
-                      </Code>
-                    </Box>
-                  )}
                 </Tabs.Root>
               )}
             </Flex>
@@ -385,10 +402,10 @@ function StepRow({ index, name, isBreakpointStep, session, breakpoint, selected,
         </IconButton>
       </Tooltip>
       <Button variant="ghost" color="gray" highContrast disabled={!done} onClick={onView}
-        style={{ flexGrow: 1, minWidth: 0, overflow: 'hidden', justifyContent: 'flex-start', margin: 0, height: 'auto', padding: '4px 6px' }}>
+        style={{ flex: '1 1 0', minWidth: 0, overflow: 'hidden', justifyContent: 'flex-start', margin: 0, height: 'auto', padding: '4px 6px' }}>
         <Flex gap="2" align="center" width="100%">
           {done && log ? (
-            log.success ? <CheckCircledIcon color="var(--green-9)" /> : <CrossCircledIcon color="var(--red-9)" />
+            log.success ? <CheckCircledIcon color="var(--green-9)" style={{ flexShrink: 0 }} /> : <CrossCircledIcon color="var(--red-9)" style={{ flexShrink: 0 }} />
           ) : isNext ? <PlayIcon color="var(--accent-9)" /> : <span style={{ width: 15 }} />}
           <Box flexGrow="1" style={{ textAlign: 'left', minWidth: 0 }}>
             <Flex gap="2" align="center" style={{ minWidth: 0 }}>
@@ -399,7 +416,7 @@ function StepRow({ index, name, isBreakpointStep, session, breakpoint, selected,
             {log?.error && <Text as="div" size="1" color="red" truncate>{log.error}</Text>}
             {skipped && <Text as="div" size="1" color="gray">Skipped</Text>}
           </Box>
-          {log && <Text size="1" color="gray">{log.durationMs.toFixed(0)} ms</Text>}
+          {log && <Text size="1" color="gray" style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>{log.durationMs.toFixed(0)} ms</Text>}
         </Flex>
       </Button>
     </Flex>
@@ -422,6 +439,7 @@ function Summary({ session }: { session: DebugSession }) {
           {session.stopReason && <span>{session.stopReason}</span>}
           {session.error && <span>{session.error}</span>}
           {session.storeOutcome && <span>Store transaction: {session.storeOutcome}</span>}
+          <span><HistoryLink id={session.historyId} /></span>
         </Flex>
       </Callout.Text>
     </Callout.Root>

@@ -27,6 +27,11 @@ public sealed class ProxyRecorder(IDbContextFactory<DevEchoDbContext> factory, F
             return "not recorded (binary reply)";
         }
 
+        if (context.Flow.Id == Guid.Empty)
+        {
+            return "not recorded (save the flow first)";
+        }
+
         var request = context.Request;
         var name = $"Recorded {request.Method} {request.Path}{request.QueryString} → {status}";
         if (name.Length > 200)

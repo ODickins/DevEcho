@@ -35,7 +35,7 @@ Useful admin endpoints (all under the admin path):
 | --- | --- |
 | `GET /admin/api/processors` | Every processor type with its settings, defaults, options and which are required. The source of truth for `settings`. |
 | `POST /admin/api/flows/validate` | Checks one flow (body = one flow object). Always `200` with `{ valid, errorMessage, errors }`. |
-| `POST /admin/api/flows/test` | Runs one unsaved flow against a request you describe. Nothing is recorded. |
+| `POST /admin/api/flows/test` | Sends a request you describe through the server like a real one, with the flow you pass in place of its saved version (`flowId`). Side effects happen, and it is recorded in history (`historyId`). `otherFlow` is true when a different flow answered. |
 | `POST /admin/api/flows/import?onConflict=replace` | Loads a JSON array of flows into a running server (`skip` by default). |
 | `POST /admin/api/openapi/import` | Makes flows with fake answers from an OpenAPI spec: `{ "text": "<spec>", "endpoints": ["GET /pets/{petId}"], "pathPrefix": "/api", "onConflict": "skip" }`. Leave out `endpoints` for all of them. A quick start when the upstream has a spec. |
 | `POST /admin/api/flows/export` | Exports flows in the seed format. |
@@ -293,7 +293,7 @@ The answer for one flow looks like this; each key is the path of the field to fi
 }
 ```
 
-Fix and re-run until every flow is `OK`. Then **run the scenarios** without saving anything, with the test endpoint (body: `{ "flow": <one flow>, "request": { "method", "path", "query": [{name,value}], "headers": [{name,value}], "body": "<text>" } }`):
+Fix and re-run until every flow is `OK`. Then **run the scenarios** without saving the flows, with the test endpoint (body: `{ "flow": <one flow>, "request": { "method", "path", "query": [{name,value}], "headers": [{name,value}], "body": "<text>" } }`):
 
 ```powershell
 $flow = (Get-Content ./mocks/flows.json -Raw | ConvertFrom-Json)[1]

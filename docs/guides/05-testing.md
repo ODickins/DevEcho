@@ -4,11 +4,18 @@ group: Flows
 ---
 # Test and Debug
 
-Both run the flow **as it is in the editor**, unsaved changes included. Neither is recorded in History or counted on the Dashboard.
+Both send a request the way your app would. It goes through the same matching, does everything a real call does (webhooks, emails, callbacks, stores, captured files, expectation counts, delays), is recorded in **History** and counts on the Dashboard.
+
+The one difference is that your flow runs **as it is in the editor**, so you can try changes before you save them. Real requests keep getting the saved version.
+
+- **Another flow can answer.** If a real request would go to a different flow first (a higher priority, or a more exact path), so does the test, and we tell you which flow it was.
+- **A flow that is switched off** still runs in Test and Debug, though real requests don't reach it.
 
 ## Test
 
-**Test** opens a request editor: query, headers and a body (JSON, text or form). The method is fixed by the flow. Press **Send** to see the status, headers, body and a **Trace** of every step.
+**Test** opens a request editor: query, headers and a body (JSON, text or form). The method is fixed by the flow. Press **Send** to see the status, headers and body the caller receives, and a **Trace** of every step. **View in History** opens the recorded request.
+
+Two things end early so you aren't left waiting: a **Fault injection** hang with no time limit, and an event stream that is held open after its last event.
 
 From a request on History, **Replay** opens the same dialog filled in with that request.
 
@@ -22,12 +29,12 @@ Any value in the example can be a template, so `{{ fake.email }}` or `{{ fake.uu
 
 ## Debug
 
-**Debug** runs one processor at a time so you can watch the state that passes between them.
+**Debug** runs one processor at a time so you can watch the state that passes between them. The request is recorded in History when the last step has run; if you close the dialog before that, nothing is recorded, as when a caller hangs up.
 
 1. Build the request and press **Start debugging**.
-2. Press **Step** to run the next processor. The right side shows the state the next step will see, in tabs: `vars`, `response`, `request`, `steps` and `store`. Lines that changed in the last step are highlighted.
+2. Press **Step** to run the next processor. Beside the steps you see how the next one is configured, and the state it will see, in tabs: `vars`, `response`, `request`, `steps` and `store`. Lines that changed in the last step are highlighted.
 3. Click the dot beside a step to **pause before it**, then press **Run to next pause**.
-4. Click a finished step to see the state it left behind.
+4. Click a finished step to see its settings and the state it left behind.
 5. Press **Edit state** to change `vars` or the response before the next step runs, for example to try what happens when a webhook returns an error.
 
-**Fake outside calls** (on by default) stops webhooks, emails, proxies and callbacks from really going out while you debug; each returns a stand-in reply instead.
+Webhooks, emails, proxies and callbacks really go out while you debug. Switch on **Fake outside calls** to stop them; each returns a stand-in reply instead.

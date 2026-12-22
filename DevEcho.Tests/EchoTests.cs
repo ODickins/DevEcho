@@ -416,7 +416,7 @@ public sealed class EchoTests : IDisposable
     }
 
     [Fact]
-    public async Task Test_endpoint_runs_an_unsaved_flow_without_recording_history()
+    public async Task Test_endpoint_runs_an_unsaved_flow_and_records_it()
     {
         var flow = Flow("Draft", "POST", "/api/users/{id}",
             Branch("Admin", [Condition("header", "X-Role", "equals", "admin")], Status("200"),
@@ -460,9 +460,8 @@ public sealed class EchoTests : IDisposable
         Assert.False((bool)wrongResult["pathMatched"]!);
         Assert.Equal(404, (int)wrongResult["statusCode"]!);
 
-        await Task.Delay(300, TestContext.Current.CancellationToken);
-        var history = await _client.GetFromJsonAsync<HistoryPageDto>("/admin/api/history", cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Empty(history!.Items);
+        var history = await _client.WaitForHistoryAsync(3);
+        Assert.Equal([200, 403, 404], history.Items.Select(i => i.StatusCode).Order()); // Ids made in the same millisecond sort either way.
         Assert.Empty((await _client.GetFromJsonAsync<FlowDto[]>("/admin/api/flows", cancellationToken: TestContext.Current.CancellationToken))!);
     }
 

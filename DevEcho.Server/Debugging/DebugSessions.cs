@@ -6,14 +6,18 @@ using DevEcho.Server.Processing;
 namespace DevEcho.Server.Debugging;
 
 /// <summary>A branch being stepped through in the debugger.</summary>
-public sealed class DebugSession(string id, BranchRun run, bool methodMatched, bool pathMatched)
+public sealed class DebugSession(string id, BranchRun run, EchoExchange exchange, EchoCandidate candidate, bool methodMatched, bool pathMatched)
 {
     public string Id => id;
     public BranchRun Run => run;
+    public EchoExchange Exchange => exchange;
+    public EchoCandidate Candidate => candidate;
     public bool MethodMatched => methodMatched;
     public bool PathMatched => pathMatched;
     public SemaphoreSlim Gate { get; } = new(1, 1);
     public TimeSpan Elapsed { get; set; }
+    /// <summary>True when a different flow than the one in the editor answers.</summary>
+    public bool OtherFlow { get; set; }
     public bool Edited { get; set; }
     public DateTime LastUsed { get; set; } = DateTime.UtcNow;
 }
@@ -25,10 +29,10 @@ public sealed class DebugSessions
     private const int MaxSessions = 100;
     private readonly ConcurrentDictionary<string, DebugSession> _sessions = new();
 
-    public DebugSession Add(BranchRun run, bool methodMatched, bool pathMatched)
+    public DebugSession Add(BranchRun run, EchoExchange exchange, EchoCandidate candidate, bool methodMatched, bool pathMatched)
     {
         Prune();
-        var session = new DebugSession(Guid.CreateVersion7().ToString("N"), run, methodMatched, pathMatched);
+        var session = new DebugSession(Guid.CreateVersion7().ToString("N"), run, exchange, candidate, methodMatched, pathMatched);
         _sessions[session.Id] = session;
         return session;
     }
