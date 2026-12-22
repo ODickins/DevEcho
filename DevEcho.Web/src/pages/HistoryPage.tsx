@@ -5,8 +5,9 @@ import { useLiveHead } from '../liveList'
 import {
   Dialog, Badge, Box, Button, Card, Code, Flex, IconButton, Select, Switch, Table, Text, TextField, Tooltip,
 } from '@radix-ui/themes'
-import { Cross2Icon, CounterClockwiseClockIcon, MagnifyingGlassIcon, ReloadIcon, TrashIcon } from '@radix-ui/react-icons'
+import { Cross2Icon, CounterClockwiseClockIcon, MagnifyingGlassIcon, PlusIcon, ReloadIcon, TrashIcon } from '@radix-ui/react-icons'
 import { EmptyState, ErrorCallout, LoadingState, PageBody, PageHeader } from '../components/Page'
+import { HistoryFlowDialog } from '../components/HistoryFlowDialog'
 import { api, type HistoryFilter } from '../api'
 import { formatTime, formatTimeSpan, methodColor, statusColor } from '../format'
 
@@ -20,6 +21,8 @@ export function HistoryPage() {
   const [statusClass, setStatusClass] = useState(ALL)
   const [errorsOnly, setErrorsOnly] = useState(false)
   const [autoRefresh, setAutoRefresh] = useState(true)
+  // The unmatched request a flow is being made from.
+  const [creatingFrom, setCreatingFrom] = useState<string | null>(null)
 
   const flowParam = params.get('flowId') ?? ALL
   const tagParam = params.get('tag')?.trim() || undefined
@@ -175,7 +178,7 @@ export function HistoryPage() {
               <Table.ColumnHeaderCell className="hide-md">Flow and branch</Table.ColumnHeaderCell>
               <Table.ColumnHeaderCell>Status</Table.ColumnHeaderCell>
               <Table.ColumnHeaderCell justify="end" className="hide-sm">Duration</Table.ColumnHeaderCell>
-              <Table.ColumnHeaderCell width="88px" />
+              <Table.ColumnHeaderCell width="128px" />
             </Table.Row>
           </Table.Header>
           <Table.Body>
@@ -222,14 +225,27 @@ export function HistoryPage() {
                 </Table.Cell>
                 <Table.Cell justify="end" className="hide-sm"><Text size="2" color="gray" style={{ whiteSpace: 'nowrap' }}>{row.durationMs.toFixed(1)} ms</Text></Table.Cell>
                 <Table.Cell justify="end">
-                  <Button size="2" variant="soft" asChild>
-                    <Link to={`/history/${row.id}${detailScope}`}>View</Link>
-                  </Button>
+                  <Flex gap="2" justify="end">
+                    {!row.flowId && row.kind !== 'callback' && (
+                      <Tooltip content="Create a flow from this request">
+                        <IconButton size="2" variant="soft" color="green" className="hide-sm" onClick={() => setCreatingFrom(row.id)}
+                          aria-label={`Create a flow from ${row.method} ${row.path}`}>
+                          <PlusIcon />
+                        </IconButton>
+                      </Tooltip>
+                    )}
+                    <Button size="2" variant="soft" asChild>
+                      <Link to={`/history/${row.id}${detailScope}`}>View</Link>
+                    </Button>
+                  </Flex>
                 </Table.Cell>
               </Table.Row>
             ))}
           </Table.Body>
         </Table.Root>
+      )}
+      {creatingFrom && (
+        <HistoryFlowDialog id={creatingFrom} matched={false} open onOpenChange={(open) => { if (!open) setCreatingFrom(null) }} />
       )}
       {history.hasNextPage && (
         <Flex justify="center" mt="4">

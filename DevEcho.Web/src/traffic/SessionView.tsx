@@ -2,15 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Badge, Box, Button, Callout, Code, DataList, Dialog, DropdownMenu, Flex, Heading, IconButton, Spinner, Table, Tabs, Text, TextField, Tooltip,
+  Badge, Box, Button, Callout, Code, DataList, Dialog, DropdownMenu, Flex, Heading, IconButton, Spinner, Table, Tabs, Text, Tooltip,
 } from '@radix-ui/themes'
 import {
   ArrowDownIcon, ArrowLeftIcon, ArrowUpIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CopyIcon,
-  ExclamationTriangleIcon, InfoCircledIcon, LockClosedIcon, LockOpen1Icon, PlusIcon, ReloadIcon,
+  ExclamationTriangleIcon, LockClosedIcon, LockOpen1Icon, PlusIcon, ReloadIcon,
 } from '@radix-ui/react-icons'
-import { ApiError, api } from '../api'
 import { base64ToBytes, decodeLossy, tryDecodeUtf8 } from '../body'
 import { BodyViewer } from '../components/BodyViewer'
+import { CreateFlowForm, FlowNote } from '../components/CreateFlowDialog'
 import { ErrorCallout } from '../components/Page'
 import { methodColor, statusColor } from '../format'
 import { asCurl, asPowerShell } from './copyAs'
@@ -151,28 +151,12 @@ function Actions({ data }: { data: TrafficDetail }) {
 
 /** Turns the exchange into a mock: same method and path, answering with what the real server said. */
 function CreateFlowDialog({ data }: { data: TrafficDetail }) {
-  const navigate = useNavigate()
-  const queryClient = useQueryClient()
   const problem = flowProblem(data)
   const built = useMemo(() => (problem ? null : flowFromSession(data)), [data, problem])
-  // The recorded path is only a starting point: "/" or the admin path can't be mocked, so it can be changed here.
   const [path, setPath] = useState('')
-  const create = useMutation({
-    mutationFn: () => api.createFlow({ ...built!.flow, pathTemplate: path.trim() }),
-    onSuccess: (flow) => {
-      queryClient.invalidateQueries({ queryKey: ['flows'] })
-      navigate(`/flows/${flow.id}`)
-    },
-  })
-  const fieldErrors = create.error instanceof ApiError ? create.error.errors : {}
-  const pathError = fieldErrors.pathTemplate?.join(' ')
-  const otherErrors = Object.entries(fieldErrors).filter(([key]) => key !== 'pathTemplate').flatMap(([, messages]) => messages)
-  const otherError = create.error && (create.error instanceof ApiError && Object.keys(fieldErrors).length > 0
-    ? (otherErrors.length > 0 ? otherErrors.join(' ') : null)
-    : create.error.message)
 
   return (
-    <Dialog.Root onOpenChange={(open) => { create.reset(); if (open && built) setPath(built.flow.pathTemplate) }}>
+    <Dialog.Root onOpenChange={(open) => { if (open && built) setPath(built.flow.pathTemplate) }}>
       <Tooltip content={problem ?? 'Make a mock flow that answers like this'}>
         <Dialog.Trigger disabled={!!problem}>
           <Button variant="soft" color="green" disabled={!!problem}><PlusIcon /> Create flow from this</Button>
@@ -184,46 +168,20 @@ function CreateFlowDialog({ data }: { data: TrafficDetail }) {
           <Dialog.Description size="2" color="gray" mb="4">
             We'll add a flow that answers like the real server did, then open it so you can change it.
           </Dialog.Description>
-          <DataList.Root size="2">
-            <DataList.Item>
-              <DataList.Label minWidth="110px">Matches</DataList.Label>
-              <DataList.Value>
-                <Flex direction="column" gap="1" width="100%">
-                  <TextField.Root
-                    value={path}
-                    onChange={(e) => { setPath(e.target.value); if (create.error) create.reset() }}
-                    color={pathError ? 'red' : undefined}
-                    aria-label="Path"
-                    aria-invalid={!!pathError}
-                  >
-                    <TextField.Slot><Code variant="ghost">{built.flow.method}</Code></TextField.Slot>
-                  </TextField.Root>
-                  {pathError && <Text size="1" color="red">{pathError}</Text>}
-                </Flex>
-              </DataList.Value>
-            </DataList.Item>
-            <DataList.Item>
-              <DataList.Label minWidth="110px">Answers with</DataList.Label>
-              <DataList.Value>
-                <Text size="2">
-                  {String((built.flow.branches[0].processors[0].settings as { statusCode: number }).statusCode)}
-                  {data.responseBody.contentType ? `, ${data.responseBody.contentType}` : ''}
-                  {built.flow.branches[0].processors.length > 1 ? ', and the same body' : ''}
-                </Text>
-              </DataList.Value>
-            </DataList.Item>
-          </DataList.Root>
-          {built.note && (
-            <Callout.Root color="gray" size="1" mt="4">
-              <Callout.Icon><InfoCircledIcon /></Callout.Icon>
-              <Callout.Text>{built.note}</Callout.Text>
-            </Callout.Root>
-          )}
-          {otherError && <Box mt="4"><ErrorCallout>{otherError}</ErrorCallout></Box>}
-          <Flex gap="3" mt="5" justify="end">
-            <Dialog.Close><Button variant="soft" color="gray">Cancel</Button></Dialog.Close>
-            <Button color="green" loading={create.isPending} disabled={!path.trim()} onClick={() => create.mutate()}><PlusIcon /> Create flow</Button>
-          </Flex>
+          <CreateFlowForm
+            flow={built.flow}
+            path={path}
+            onPathChange={setPath}
+            answer={
+              <Text size="2">
+                {String((built.flow.branches[0].processors[0].settings as { statusCode: number }).statusCode)}
+                {data.responseBody.contentType ? `, ${data.responseBody.contentType}` : ''}
+                {built.flow.branches[0].processors.length > 1 ? ', and the same body' : ''}
+              </Text>
+            }
+          >
+            {built.note && <FlowNote>{built.note}</FlowNote>}
+          </CreateFlowForm>
         </Dialog.Content>
       )}
     </Dialog.Root>

@@ -117,7 +117,7 @@ The flow editor's **Test** button opens an API-client dialog that sends a reques
 
 The editor checks a flow as you leave each field and before saving, via `POST {AdminPath}/api/flows/validate` (same body as saving a flow). It always answers `200` with `{ "valid": bool, "errorMessage": string|null, "errors": { "<field path>": ["message"] } }`, e.g. `"branches[0].processors[2].url"`. Save, Test, Debug and import run the same checks and answer `400` with the same `errors` and `errorMessage`. Each processor has its own validator in `DevEcho.Server/Processing/Validation/Validators`; see the *How we check a flow* guide.
 
-Every request is recorded in **history** (request, response, which flow and branch, each processor step). A background worker deletes entries older than the retention period.
+Every request is recorded in **history** (request, response, which flow and branch, each processor step). A background worker deletes entries older than the retention period. **Create flow from this** turns a recorded request into a flow, above all one that nothing matched yet; secrets in the request are left out of it.
 
 ### Templates
 
