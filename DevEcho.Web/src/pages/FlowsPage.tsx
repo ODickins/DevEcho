@@ -3,8 +3,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Badge, Box, Button, Card, Checkbox, Code, Flex, Switch, Table, Text, TextField, Tooltip } from '@radix-ui/themes'
 import { ChevronLeftIcon, ChevronRightIcon, MagnifyingGlassIcon, PlusIcon, Share1Icon } from '@radix-ui/react-icons'
 import { useEffect, useMemo, useState } from 'react'
-import { api, flowToInput, TODO, type Flow } from '../api'
+import { api, flowToInput, TODO, type Flow, type FlowGroup } from '../api'
 import { DeleteFlowsDialog, ExportedCallout, saveFile, SelectionBar } from '../components/FlowTransfer'
+import {
+  DeleteGroupDialog, GroupHeadingRow, GroupNameDialog, MoveFlowsDialog, pageRows, sectionKey, toSections, useCollapsed, type FlowRow,
+} from '../components/FlowGroups'
 import { ImportFlowsDialog } from '../components/ImportDialog'
 import { methodColor } from '../format'
 import { FlowEditor } from '../components/FlowEditor'
@@ -14,6 +17,9 @@ import { EmptyState, ErrorCallout, LoadingState, PageBody, PageHeader } from '..
 
 const ALL = 'All'
 const PAGE_SIZE = 15
+
+/** A flow answers only while its group is on too. */
+const isOn = (flow: Flow) => flow.enabled && flow.groupEnabled !== false
 
 export function FlowsPage() {
   const { flowId } = useParams()
@@ -48,11 +54,23 @@ function FlowList() {
   const [filter, setFilter] = useState('')
   const [method, setMethod] = useState(ALL)
   const flows = useQuery({ queryKey: ['flows'], queryFn: api.flows })
+  // Under the 'flows' key, so whatever refreshes the flows refreshes their groups too.
+  const groups = useQuery({ queryKey: ['flows', 'groups'], queryFn: api.flowGroups })
 
   const toggle = useMutation({
-    mutationFn: (flow: Flow) => api.updateFlow(flow.id, { ...flowToInput(flow), enabled: !flow.enabled }),
+    // No group: this page may not know yet that it was renamed or deleted elsewhere.
+    mutationFn: (flow: Flow) => api.updateFlow(flow.id, { ...flowToInput(flow), group: undefined, enabled: !flow.enabled }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['flows'] }),
   })
+
+  const switchGroup = useMutation({
+    mutationFn: ({ group, enabled }: { group: FlowGroup; enabled: boolean }) => api.updateFlowGroup(group.id, { enabled }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['flows'] }),
+  })
+  const [naming, setNaming] = useState<{ group: FlowGroup | null } | null>(null)
+  const [deletingGroup, setDeletingGroup] = useState<FlowGroup | null>(null)
+  const [moving, setMoving] = useState(false)
+  const { collapsed, toggle: toggleCollapsed } = useCollapsed()
 
   const methods = useMemo(
     () => [ALL, ...new Set((flows.data ?? []).map((f) => f.method))],
@@ -63,15 +81,27 @@ function FlowList() {
     const term = filter.trim().toLowerCase()
     return (flows.data ?? []).filter((f) =>
       (method === ALL || f.method === method)
-      && (!term || f.name.toLowerCase().includes(term) || f.pathTemplate.toLowerCase().includes(term)))
+      && (!term || f.name.toLowerCase().includes(term) || f.pathTemplate.toLowerCase().includes(term)
+        || (f.group ?? '').toLowerCase().includes(term)))
   }, [flows.data, filter, method])
 
   const [page, setPage] = useState(0)
-  const pageCount = Math.max(1, Math.ceil(visible.length / PAGE_SIZE))
+  const filtering = filter.trim() !== '' || method !== ALL
+  const grouped = (groups.data?.length ?? 0) > 0
+  // While filtering, folded groups open up and empty ones go, so every match is in view.
+  const isOpen = (key: string) => filtering || !collapsed.has(key)
+  const rows: FlowRow[] = grouped
+    ? toSections(visible, groups.data ?? [], !filtering).flatMap((section) => [
+      { section, flow: null },
+      ...(isOpen(sectionKey(section)) ? section.flows.map((flow) => ({ section, flow })) : []),
+    ])
+    : visible.map((flow) => ({ section: { group: null, flows: visible }, flow }))
+  const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
   // A new search or method filter starts again from the first page.
   useEffect(() => setPage(0), [filter, method])
   const current = Math.min(page, pageCount - 1)
-  const shown = visible.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE)
+  const shownRows = grouped ? pageRows(rows, current, PAGE_SIZE) : rows.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE)
+  const shown = shownRows.flatMap((r) => (r.flow ? [r.flow] : []))
 
   const hasFlows = (flows.data?.length ?? 0) > 0
   const newFlow = <Button size="3" onClick={() => navigate('/flows/new')}><PlusIcon /> New flow</Button>
@@ -103,15 +133,23 @@ function FlowList() {
     }
     return next
   })
+  const checkedOf = (ids: string[]) => (ids.length > 0 && ids.every((id) => selected.has(id))
+    ? true : ids.some((id) => selected.has(id)) ? 'indeterminate' as const : false)
   const pageIds = shown.map((f) => f.id)
-  const pageChecked = pageIds.length > 0 && pageIds.every((id) => selected.has(id))
-    ? true : pageIds.some((id) => selected.has(id)) ? 'indeterminate' as const : false
+  const pageChecked = checkedOf(pageIds)
 
   const exportSelected = useMutation({
-    mutationFn: () => api.exportFlows([...selected]),
+    mutationFn: () => api.exportFlows({ ids: [...selected] }),
     onSuccess: (file) => {
       saveFile(file.text, file.fileName)
       setExported({ count: selected.size, fileName: file.fileName, envNames: file.envNames })
+    },
+  })
+  const exportGroup = useMutation({
+    mutationFn: (group: FlowGroup) => api.exportFlows({ groupId: group.id }),
+    onSuccess: (file, group) => {
+      saveFile(file.text, file.fileName)
+      setExported({ count: group.flows, fileName: file.fileName, envNames: file.envNames })
     },
   })
   const deleteSelected = useMutation({
@@ -140,13 +178,13 @@ function FlowList() {
     <PageBody>
       <PageHeader
         title="Flows"
-        description="Flows are checked top to bottom on method and path. Inside a flow, the first branch whose conditions pass runs its processors. If none pass, we try the next flow, then the fallback."
+        description="A request goes to the flows that match its method and path, highest priority first. Inside a flow, the first branch whose conditions pass runs its processors. If none pass, we try the next flow, then the fallback."
         actions={headerActions}
       />
 
       {flows.isError && <ErrorCallout mb="4">{flows.error.message}</ErrorCallout>}
 
-      {flows.isPending ? (
+      {flows.isPending || groups.isPending ? (
         <LoadingState label="Loading flows…" />
       ) : !hasFlows ? (
         <Card size="3">
@@ -158,7 +196,7 @@ function FlowList() {
         <Flex direction="column" gap="4">
           <Flex gap="3" align="center" wrap="wrap">
             <Box flexGrow="1" maxWidth="360px" minWidth="240px">
-              <TextField.Root size="2" placeholder="Search by name or path" value={filter}
+              <TextField.Root size="2" placeholder="Search by name, path or group" value={filter}
                 onChange={(e) => setFilter(e.target.value)} aria-label="Search flows">
                 <TextField.Slot><MagnifyingGlassIcon /></TextField.Slot>
               </TextField.Root>
@@ -174,6 +212,9 @@ function FlowList() {
                 ))}
               </Flex>
             )}
+            {!selecting && (
+              <Button variant="soft" color="gray" ml="auto" onClick={() => setNaming({ group: null })}><PlusIcon /> New group</Button>
+            )}
           </Flex>
 
           {selecting && (
@@ -183,6 +224,7 @@ function FlowList() {
               allMatchingSelected={visible.length > 0 && visible.every((f) => selected.has(f.id))}
               onSelectAll={() => setMany(visible.map((f) => f.id), true)}
               onClear={() => setSelected(new Set())}
+              onMove={() => setMoving(true)}
               onExport={() => exportSelected.mutate()}
               exporting={exportSelected.isPending}
               onDelete={() => setDeleting(true)}
@@ -190,11 +232,23 @@ function FlowList() {
             />
           )}
           {exportSelected.isError && <ErrorCallout>{exportSelected.error.message}</ErrorCallout>}
+          {exportGroup.isError && <ErrorCallout>{exportGroup.error.message}</ErrorCallout>}
+          {groups.isError && <ErrorCallout>{groups.error.message}</ErrorCallout>}
+          {switchGroup.isError && <ErrorCallout>{switchGroup.error.message}</ErrorCallout>}
           {exported && <ExportedCallout {...exported} onClose={() => setExported(null)} />}
           <DeleteFlowsDialog open={deleting} onOpenChange={setDeleting}
             flows={(flows.data ?? []).filter((f) => selected.has(f.id))}
             pending={deleteSelected.isPending} error={deleteSelected.error?.message}
             onConfirm={() => deleteSelected.mutate()} />
+          {naming && <GroupNameDialog group={naming.group} onClose={() => setNaming(null)} />}
+          {deletingGroup && (
+            <DeleteGroupDialog group={deletingGroup} flows={(flows.data ?? []).filter((f) => f.group === deletingGroup.name)}
+              onClose={() => setDeletingGroup(null)} />
+          )}
+          {moving && (
+            <MoveFlowsDialog ids={[...selected]} onClose={() => setMoving(false)}
+              onMoved={() => { setMoving(false); setSelected(new Set()) }} />
+          )}
 
           <Table.Root variant="surface" size="2" className="wide-table">
             <Table.Header>
@@ -212,7 +266,8 @@ function FlowList() {
               </Table.Row>
             </Table.Header>
             <Table.Body>
-              {shown.map((flow) => (
+              {shownRows.map(({ section, flow }) => (flow
+                ? (
                 <Table.Row key={flow.id} align="center"
                   className={`clickable-row${selecting && selected.has(flow.id) ? ' selected-row' : ''}`}
                   aria-selected={selecting ? selected.has(flow.id) : undefined}
@@ -231,7 +286,7 @@ function FlowList() {
                     <Flex gap="2" align="center" wrap="wrap">
                       <Link to={`/flows/${flow.id}`} style={{ textDecoration: 'none', color: 'inherit' }}
                         onClick={(e) => { e.stopPropagation(); if (selecting) { e.preventDefault(); toggleOne(flow.id) } }}>
-                        <Text weight="medium" color={flow.enabled ? undefined : 'gray'} highContrast={flow.enabled}>
+                        <Text weight="medium" color={isOn(flow) ? undefined : 'gray'} highContrast={isOn(flow)}>
                           {flow.name || 'Unnamed flow'}
                         </Text>
                       </Link>
@@ -252,19 +307,35 @@ function FlowList() {
                     </Badge>
                   </Table.Cell>
                   <Table.Cell className="hide-sm">
-                    <Code variant="ghost" size="2" color={flow.enabled ? undefined : 'gray'}>{flow.pathTemplate}</Code>
+                    <Code variant="ghost" size="2" color={isOn(flow) ? undefined : 'gray'}>{flow.pathTemplate}</Code>
                   </Table.Cell>
                   <Table.Cell className="hide-md">
                     <BranchChips branches={flow.branches} />
                   </Table.Cell>
                 </Table.Row>
-              ))}
+                )
+                : (
+                  <GroupHeadingRow key={`group-${sectionKey(section)}`} section={section}
+                    open={isOpen(sectionKey(section))} onToggleOpen={() => toggleCollapsed(sectionKey(section))}
+                    selecting={selecting} checked={checkedOf(section.flows.map((f) => f.id))}
+                    onCheck={() => {
+                      const ids = section.flows.map((f) => f.id)
+                      setMany(ids, checkedOf(ids) !== true)
+                    }}
+                    busy={switchGroup.isPending && switchGroup.variables?.group.id === section.group?.id}
+                    onSwitch={(enabled) => { if (section.group) switchGroup.mutate({ group: section.group, enabled }) }}
+                    onRename={() => setNaming({ group: section.group })}
+                    onExport={() => { if (section.group) exportGroup.mutate(section.group) }}
+                    onDelete={() => setDeletingGroup(section.group)} />
+                )))}
             </Table.Body>
           </Table.Root>
-          {visible.length > PAGE_SIZE && (
+          {pageCount > 1 && (
             <Flex justify="between" align="center" gap="3">
               <Text size="2" color="gray">
-                {current * PAGE_SIZE + 1}–{Math.min(visible.length, (current + 1) * PAGE_SIZE)} of {visible.length} flows
+                {grouped
+                  ? `${visible.length} flows`
+                  : `${current * PAGE_SIZE + 1}–${Math.min(visible.length, (current + 1) * PAGE_SIZE)} of ${visible.length} flows`}
               </Text>
               <Flex gap="2" align="center">
                 <Button variant="soft" color="gray" disabled={current === 0} onClick={() => setPage(current - 1)}>
@@ -280,7 +351,7 @@ function FlowList() {
           {visible.length === 0 && (
             <EmptyState compact icon={<MagnifyingGlassIcon />} title="No flows match"
               action={<Button variant="soft" color="gray" onClick={() => { setFilter(''); setMethod(ALL) }}>Clear filters</Button>}>
-              Try a different name, path or method.
+              Try a different name, path, group or method.
             </EmptyState>
           )}
           {toggle.isError && <ErrorCallout>{toggle.error.message}</ErrorCallout>}

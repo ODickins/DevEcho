@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { fromTestRequest, isEmptyExample, toCurl } from '../example'
 import { Link } from 'react-router'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Badge, Box, Button, Callout, Dialog, Flex, Grid, ScrollArea, SegmentedControl, Select, Tabs, Text,
   TextField, Tooltip,
@@ -10,7 +10,7 @@ import {
   BookmarkIcon, CheckCircledIcon, CheckIcon, CopyIcon, CounterClockwiseClockIcon, CrossCircledIcon, ExclamationTriangleIcon, LockClosedIcon, MagicWandIcon,
   PaperPlaneIcon, PlayIcon,
 } from '@radix-ui/react-icons'
-import { api, ApiError, HTTP_METHODS, type FlowInput, type FlowTestResult, type HistoryDetail, type TestRequest } from '../api'
+import { api, ApiError, HTTP_METHODS, sameGroupName, type FlowInput, type FlowTestResult, type HistoryDetail, type TestRequest } from '../api'
 import { CodeEditor } from './code/CodeEditor'
 import { methodColor, statusColor } from '../format'
 import { base64ToBytes, decodeLossy, tryDecodeUtf8 } from '../body'
@@ -124,6 +124,7 @@ export function TestDialog({ flow, flowId, initial, trigger, onSaveExample }: {
   const [draft, setDraft] = useState<Draft>(() => blankDraft(flow))
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }))
   const queryClient = useQueryClient()
+  const off = useSwitchedOff(flow, flowId ?? initial?.flowId ?? undefined)
   const send = useMutation({
     mutationFn: () => api.testFlow(flow, toRequest(draft), flowId ?? initial?.flowId ?? undefined),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['history'] }),
@@ -227,7 +228,7 @@ export function TestDialog({ flow, flowId, initial, trigger, onSaveExample }: {
                 </Callout.Root>
               </Box>
             ) : send.data ? (
-              <ResultPane result={send.data} enabled={flow.enabled} />
+              <ResultPane result={send.data} off={off} />
             ) : (
               <Flex align="center" justify="center" flexGrow="1">
                 <EmptyState compact icon={<PaperPlaneIcon />} title="No response yet">
@@ -315,18 +316,32 @@ export function RequestEditor({ draft, onChange: set, startTab = 'query', templa
 }
 
 /** Says so when the flow being tested isn't the one a real request would get, or gets no real requests at all. */
-export function RoutingNote({ otherFlow, flowName, enabled }: { otherFlow: boolean; flowName: string | null; enabled: boolean }) {
-  if (!otherFlow && enabled) return null
+export function RoutingNote({ otherFlow, flowName, off }: { otherFlow: boolean; flowName: string | null; off: SwitchedOff }) {
+  if (!otherFlow && !off) return null
   return (
     <Callout.Root color="orange" size="1">
       <Callout.Icon><ExclamationTriangleIcon /></Callout.Icon>
       <Callout.Text>
         {otherFlow
           ? `“${flowName}” answered this request, not the flow you're editing. Real requests like this one go there too. Check both flows' paths, priorities and conditions.`
-          : 'This flow is switched off, so real requests don’t reach it. We ran it anyway.'}
+          : off === 'group'
+            ? 'This flow’s group is switched off, so real requests don’t reach it. We ran it anyway.'
+            : 'This flow is switched off, so real requests don’t reach it. We ran it anyway.'}
       </Callout.Text>
     </Callout.Root>
   )
+}
+
+export type SwitchedOff = 'flow' | 'group' | null
+
+/** Why real requests don't reach a flow: its own switch, or its group's. */
+export function useSwitchedOff(flow: FlowInput, flowId?: string): SwitchedOff {
+  const flows = useQuery({ queryKey: ['flows'], queryFn: api.flows })
+  const groups = useQuery({ queryKey: ['flows', 'groups'], queryFn: api.flowGroups })
+  if (!flow.enabled) return 'flow'
+  // Not mentioned means the saved one, as on the server.
+  const group = flow.group ?? flows.data?.find((f) => f.id === flowId)?.group
+  return group && groups.data?.some((g) => !g.enabled && sameGroupName(g.name, group)) ? 'group' : null
 }
 
 /** Opens the request's History entry in a new tab, so the dialog and unsaved edits stay as they are. */
@@ -339,7 +354,7 @@ export function HistoryLink({ id }: { id: string | null }) {
   )
 }
 
-function ResultPane({ result, enabled }: { result: FlowTestResult; enabled: boolean }) {
+function ResultPane({ result, off }: { result: FlowTestResult; off: SwitchedOff }) {
   const bodyBytes = useMemo(
     () => (result.bodyData ? base64ToBytes(result.bodyData) : new TextEncoder().encode(result.body ?? '')),
     [result.body, result.bodyData])
@@ -356,8 +371,8 @@ function ResultPane({ result, enabled }: { result: FlowTestResult; enabled: bool
         )}
         <Box ml="auto"><HistoryLink id={result.historyId} /></Box>
       </Flex>
-      {(result.otherFlow || (!enabled && matched)) && (
-        <Box px="4" pt="3"><RoutingNote otherFlow={result.otherFlow} flowName={result.flowName} enabled={enabled} /></Box>
+      {(result.otherFlow || (off && matched)) && (
+        <Box px="4" pt="3"><RoutingNote otherFlow={result.otherFlow} flowName={result.flowName} off={off} /></Box>
       )}
       {result.connectionClosed && (
         <Box px="4" pt="3">
