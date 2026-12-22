@@ -422,6 +422,20 @@ DevEcho records everything, so integration tests can check the calls the service
 - **Mail:** `GET /admin/api/mail?search=buyer@example.test&field=recipient` (`field` is `all`, `recipient`, `sender`, `subject` or `body`) lists what arrived; `GET /admin/api/mail/{id}` has the full message.
 - **History:** `GET /admin/api/history` lists requests with the flow and branch that answered.
 
+- **Reset:** `DELETE` on `/admin/api/expectations`, `/admin/api/stores`, `/admin/api/mail`, `/admin/api/messages`, `/admin/api/uploads` and `/admin/api/history` empties each one. `POST /admin/api/steps/reset` starts sequences, rate limits, idempotency keys, async jobs, "every Nth" faults and cold starts again.
+
+In .NET tests, use the `DevEcho.Testing` package ([readme](../DevEcho.Testing/README.md)) instead of calling these by hand:
+
+```csharp
+using var devEcho = new DevEchoClient("http://localhost:5080");
+await devEcho.ResetAsync();
+// ... run the service under test ...
+await devEcho.VerifyCalledAsync("payment-created", times: 1, value: "order-42");
+var receipt = await devEcho.WaitForEmailAsync(recipient: "buyer@example.test", subject: "Receipt");
+```
+
+With plain HTTP:
+
 ```csharp
 // After the service under test has run:
 var verify = await devEcho.GetAsync("/admin/api/expectations/payment-created/verify?times=1&value=order-42");

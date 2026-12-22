@@ -58,6 +58,8 @@ public sealed class AsyncJobStore(TimeProvider time)
 
     public AsyncJob? Find(Guid id) => _jobs.TryGetValue(id, out var job) && time.GetUtcNow() - job.CreatedAt < Lifetime ? job : null;
 
+    public void Clear() => _jobs.Clear();
+
     private void RemoveExpired()
     {
         var now = time.GetUtcNow();
@@ -75,7 +77,7 @@ public sealed class AsyncJobStore(TimeProvider time)
 /// Mocks a long-running API: the start call answers 202 with a status URL; polling that URL says pending a few times,
 /// then returns the result.
 /// </summary>
-public sealed class AsyncJobProcessor(ScribanRenderer renderer, AsyncJobStore jobs, TimeProvider time) : Processor<AsyncJobSettings>
+public sealed class AsyncJobProcessor(ScribanRenderer renderer, AsyncJobStore jobs, TimeProvider time) : Processor<AsyncJobSettings>, IResettableStep
 {
     public const string TypeName = "async-job";
 
@@ -105,6 +107,9 @@ public sealed class AsyncJobProcessor(ScribanRenderer renderer, AsyncJobStore jo
         Field.Template("pendingBody", "Pending body", "{\n  \"id\": \"{{ job.id }}\",\n  \"status\": \"pending\",\n  \"progress\": {{ job.progress }}\n}",
             "Scriban; job.id, job.polls, job.progress (0-100) and job.created_at.", "mode=status"),
     ];
+
+    /// <summary>Forgets every job; its status URL then answers as an unknown job.</summary>
+    public void Reset() => jobs.Clear();
 
     protected override Task ExecuteAsync(ProcessorContext context, AsyncJobSettings settings, CancellationToken cancellationToken)
     {

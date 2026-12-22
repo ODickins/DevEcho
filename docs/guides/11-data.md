@@ -77,6 +77,8 @@ Ask from a test with a GET:
 | `GET /admin/api/expectations/sms-sent` | The count and the latest calls |
 | `DELETE /admin/api/expectations/sms-sent` | Starts the count again; do this at the start of each test |
 
+For .NET tests, the `DevEcho.Testing` package does this for you: `await devEcho.VerifyCalledAsync("sms-sent", times: 3)`. See [Automated tests](/guides/automated-tests).
+
 Both answers carry `{ ok, count, expected, message, calls }`, so a failed test can print what happened. Counts are kept in memory: a restart starts them from zero. Requests sent from Test and Debug count too.
 
 ## Stateful store
