@@ -10,7 +10,7 @@ import {
 } from '../components/FlowGroups'
 import { ImportFlowsDialog } from '../components/ImportDialog'
 import { methodColor } from '../format'
-import { callersOf, nameList } from '../flowCalls'
+import { flowCallers, nameList } from '../flowCalls'
 import { FlowEditor } from '../components/FlowEditor'
 import { TemplatePicker } from '../components/TemplatePicker'
 import { BranchChips } from '../components/BranchChips'
@@ -73,6 +73,7 @@ function FlowList() {
   const [moving, setMoving] = useState(false)
   const { collapsed, toggle: toggleCollapsed } = useCollapsed()
 
+  const callers = useMemo(() => flowCallers(flows.data), [flows.data])
   const methods = useMemo(
     () => [ALL, ...new Set((flows.data ?? []).map((f) => f.method))],
     [flows.data],
@@ -292,7 +293,7 @@ function FlowList() {
                         </Text>
                       </Link>
                       <TodoBadge flow={flow} />
-                      <CalledBadge callers={callersOf(flow.id, flows.data)} />
+                      <CalledBadge callers={callers.get(flow.id) ?? []} />
                     </Flex>
                     {flow.description && (
                       <Text as="div" size="1" color="gray" truncate style={{ maxWidth: 280 }}>{flow.description}</Text>

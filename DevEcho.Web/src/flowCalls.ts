@@ -1,10 +1,16 @@
 import { CALL_FLOW, type Flow } from './api'
 
-/** The flows whose steps call this one. */
-export function callersOf(flowId: string, flows: Flow[] | undefined): Flow[] {
-  const id = flowId.toLowerCase()
-  return (flows ?? []).filter((f) => f.id !== flowId && f.branches.some((b) => b.processors.some((p) =>
-    p.type === CALL_FLOW && String(p.settings?.flowId ?? '').toLowerCase() === id)))
+/** For each called flow's id, the other flows whose steps call it. */
+export function flowCallers(flows: Flow[] | undefined): Map<string, Flow[]> {
+  const callers = new Map<string, Flow[]>()
+  for (const flow of flows ?? []) {
+    const called = new Set(flow.branches.flatMap((b) => b.processors)
+      .filter((p) => p.type === CALL_FLOW).map((p) => String(p.settings?.flowId ?? '').toLowerCase()))
+    for (const id of called) {
+      if (id !== flow.id) callers.set(id, [...(callers.get(id) ?? []), flow])
+    }
+  }
+  return callers
 }
 
 /** "Orders, Refunds and 2 more". */

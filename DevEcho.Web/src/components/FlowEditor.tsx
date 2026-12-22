@@ -24,7 +24,7 @@ import { FlowScope } from './helper/HelperScope'
 import { ScribanHelp } from './ScribanHelp'
 import { FlowVersionsDialog } from './FlowVersions'
 import { GroupField } from './GroupField'
-import { callersOf, nameList } from '../flowCalls'
+import { flowCallers, nameList } from '../flowCalls'
 import { FieldError } from './FieldError'
 import { ErrorCallout, PageBody, PageHeader } from './Page'
 
@@ -277,7 +277,8 @@ export function FlowEditor({ flow }: { flow?: Flow }) {
 
 
   const flows = useQuery({ queryKey: ['flows'], queryFn: api.flows, enabled: !!flow })
-  const callers = flow ? callersOf(flow.id, flows.data) : []
+  const callersById = useMemo(() => flowCallers(flows.data), [flows.data])
+  const callers = (flow && callersById.get(flow.id)) ?? []
 
   const title = flow ? (flow.name || 'Unnamed flow') : (draft.name || 'New flow')
   const statusBadge = dirty
