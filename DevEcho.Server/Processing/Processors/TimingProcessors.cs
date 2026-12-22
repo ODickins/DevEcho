@@ -89,7 +89,7 @@ public sealed class ColdStartSettings
 }
 
 /// <summary>The first call after a quiet spell is slow, then calls are fast: mimics serverless or sleeping upstreams.</summary>
-public sealed class ColdStartProcessor(TimeProvider time) : Processor<ColdStartSettings>
+public sealed class ColdStartProcessor(TimeProvider time) : Processor<ColdStartSettings>, IResettableStep
 {
     public const string TypeName = "cold-start";
     private readonly ConcurrentDictionary<string, DateTimeOffset> _lastCall = new();
@@ -105,6 +105,9 @@ public sealed class ColdStartProcessor(TimeProvider time) : Processor<ColdStartS
         Field.Number("coldMs", "Cold call wait (ms)", 3000, 0, 300_000),
         Field.Number("warmMs", "Warm call wait (ms)", 0, 0, 300_000),
     ];
+
+    /// <summary>Every step is cold again.</summary>
+    public void Reset() => _lastCall.Clear();
 
     protected override async Task ExecuteAsync(ProcessorContext context, ColdStartSettings settings, CancellationToken cancellationToken)
     {

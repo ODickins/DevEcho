@@ -12,7 +12,7 @@ public sealed class RateLimitSettings
 }
 
 /// <summary>Answers 429 once a caller has made more than N requests in a time window.</summary>
-public sealed class RateLimitProcessor(ScribanRenderer renderer, TimeProvider time) : Processor<RateLimitSettings>
+public sealed class RateLimitProcessor(ScribanRenderer renderer, TimeProvider time) : Processor<RateLimitSettings>, IResettableStep
 {
     public const string TypeName = "rate-limit";
     private readonly ConcurrentDictionary<string, (DateTime WindowStart, int Count, TimeSpan Window)> _windows = new();
@@ -34,6 +34,9 @@ public sealed class RateLimitProcessor(ScribanRenderer renderer, TimeProvider ti
         Field.Template("body", "Body when limited", "{ \"error\": \"Too many requests\", \"retryAfter\": {{ vars.rate_limit.retry_after }} }"),
         Field.Switch("addHeaders", "Add X-RateLimit-* and Retry-After headers", true),
     ];
+
+    /// <summary>Forgets every caller's count.</summary>
+    public void Reset() => _windows.Clear();
 
     protected override Task ExecuteAsync(ProcessorContext context, RateLimitSettings settings, CancellationToken cancellationToken)
     {

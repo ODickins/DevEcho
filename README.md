@@ -62,6 +62,7 @@ Images are built for `linux/amd64` and `linux/arm64` and published to `ghcr.io/o
 No flow can use a path under the admin path. With `RedirectRootToAdmin` on, `/` redirects to the admin UI and no flow can use `/` either.
 - `DevEcho.Tests`: xUnit integration tests against the real server in memory.
 - `DevEcho.Aspire.Hosting`: the .NET Aspire integration (NuGet package), with its build-time template generator and tests. `samples/` has an example AppHost.
+- `DevEcho.Testing`: the client for automated .NET tests (NuGet package) and its tests. `samples/DevEcho.Sample.Tests` shows it in use.
 
 ## Run it from source
 
@@ -166,6 +167,24 @@ builder.Build().Run();
 ```
 
 `DevEchoTemplates` is generated from `seeds/` when the package builds, so every flow template is a typed property. The mock, SMTP and proxy endpoints are on `devEcho.Resource`. See the [package readme](DevEcho.Aspire.Hosting/README.md) and the "Seed flows and use with Aspire" guide (docs/guides/02-seed-and-aspire.md).
+
+## In automated tests
+
+The `DevEcho.Testing` package checks what your app did, from any .NET test framework:
+
+```csharp
+using DevEcho.Testing;
+
+using var devEcho = new DevEchoClient("http://localhost:5080");
+await devEcho.ResetAsync();                                         // a clean slate; flows stay
+
+// ... run your app ...
+
+await devEcho.VerifyCalledAsync("send-sms", times: 1);              // an Expectations step
+var email = await devEcho.WaitForEmailAsync(recipient: "sam@example.com", subject: "Receipt");
+```
+
+It also reads messages, stores and history, and loads flows. See the [package readme](DevEcho.Testing/README.md) and the "Automated tests" guide (docs/guides/06-automated-tests.md).
 
 ## Mock sign-in (Identity page)
 

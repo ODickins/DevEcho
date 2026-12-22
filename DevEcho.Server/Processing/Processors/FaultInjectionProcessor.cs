@@ -17,7 +17,7 @@ public sealed class FaultInjectionSettings
 }
 
 /// <summary>Breaks some requests on purpose, so callers can test retries and timeouts.</summary>
-public sealed class FaultInjectionProcessor(ScribanRenderer renderer) : Processor<FaultInjectionSettings>
+public sealed class FaultInjectionProcessor(ScribanRenderer renderer) : Processor<FaultInjectionSettings>, IResettableStep
 {
     public const string TypeName = "fault-injection";
     private readonly ConcurrentDictionary<string, long> _counters = new();
@@ -47,6 +47,9 @@ public sealed class FaultInjectionProcessor(ScribanRenderer renderer) : Processo
         Field.Template("body", "Body", "{ \"error\": \"Injected fault\" }", visibleWhen: "fault=error"),
         Field.Text("retryAfter", "Retry-After header", "", "Seconds. Empty sends no header.", visibleWhen: "fault=error"),
     ];
+
+    /// <summary>"Every Nth request" counts from one again.</summary>
+    public void Reset() => _counters.Clear();
 
     protected override Task ExecuteAsync(ProcessorContext context, FaultInjectionSettings settings, CancellationToken cancellationToken)
     {
