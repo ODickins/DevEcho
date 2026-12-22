@@ -1,7 +1,7 @@
 [
   {
     "name": "Bird: send an SMS",
-    "description": "Mocks Bird's SMS API (https://bird.com/docs/guides/sms/sending-sms) on its regional host (us1/eu1.platform.bird.com). Needs \"Authorization: Bearer bk_<region>_<anything>\". Takes JSON from, to and text, answering 422 with Bird's { error: { type, code, name, message, details } } body. A good request gets 202 with the accepted message.",
+    "description": "Mocks Bird's SMS API (https://bird.com/docs/guides/sms/sending-sms) on its regional host (us1/eu1.platform.bird.com). Needs \"Authorization: Bearer bk_<region>_<anything>\". Takes JSON from, to and text, answering 422 with Bird's { error: { type, code, name, message, details } } body. A good request gets 202 with the accepted message, and the SMS lands in our Inbox.",
     "method": "POST",
     "pathTemplate": "/v1/sms/messages",
     "priority": 0,
@@ -50,6 +50,24 @@
             "settings": {
               "template": "{{~ text = request.json.text ~}}\n{\n  \"id\": \"sms_{{ guid | string.replace '-' '' | string.slice 0 26 }}\",\n  \"direction\": \"outbound\",\n  \"status\": \"accepted\",\n  \"to\": {{ request.json.to | to_json }},\n  \"from\": {{ request.json.from | to_json }},\n  \"text\": {{ text | to_json }},\n  \"category\": {{ request.json.category ?? \"transactional\" | to_json }},\n  \"segments\": { \"count\": {{ (text.size / 160 | math.floor) + 1 }}, \"encoding\": \"GSM_7BIT\", \"characters\": {{ text.size }} },\n  \"cost\": null,\n  \"created_at\": \"{{ date.now | date.to_string '%FT%T' }}Z\"\n}",
               "contentType": "application/json"
+            }
+          },
+          {
+            "type": "post-to-inbox",
+            "enabled": true,
+            "settings": {
+              "channel": "SMS",
+              "title": "",
+              "from": "{{ request.json.from }}",
+              "to": "{{ request.json.to }}",
+              "body": "{{ request.json.text }}",
+              "details": [
+                {
+                  "name": "Message ID",
+                  "value": "{{ response.json.id }}"
+                }
+              ],
+              "saveAs": "posted"
             }
           }
         ]

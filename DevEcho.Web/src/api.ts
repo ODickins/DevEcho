@@ -98,6 +98,8 @@ export interface ProcessorType {
   category: ProcessorCategory
   isBodyWriter: boolean
   fields: ProcessorField[]
+  /** What the step uses for settings a saved flow leaves out. */
+  defaults?: JsonObject | null
 }
 
 /** A file in the fixtures folder. */

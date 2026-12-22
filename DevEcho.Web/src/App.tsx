@@ -11,6 +11,7 @@ import { HistoryPage } from './pages/HistoryPage'
 import { HistoryDetailPage } from './pages/HistoryDetailPage'
 import { GuidesPage } from './pages/GuidesPage'
 import { InboxPage } from './mail/InboxPage'
+import { MessagesPage } from './mail/MessagesPage'
 import { InboxNavBadge } from './mail/InboxNavBadge'
 import { TrafficPage } from './traffic/TrafficPage'
 import { IdentityPage } from './identity/IdentityPage'
@@ -128,6 +129,8 @@ export function App() {
           <Route path="/history" element={<HistoryPage />} />
           <Route path="/history/:id" element={<HistoryDetailPage />} />
           <Route path="/inbox" element={<InboxPage />} />
+          <Route path="/inbox/messages" element={<MessagesPage />} />
+          <Route path="/inbox/messages/:id" element={<MessagesPage />} />
           <Route path="/inbox/:id" element={<InboxPage />} />
           <Route path="/traffic" element={<TrafficPage />} />
           <Route path="/traffic/:id" element={<TrafficPage />} />

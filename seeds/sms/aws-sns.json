@@ -1,7 +1,7 @@
 [
   {
     "name": "AWS SNS: publish an SMS",
-    "description": "Mocks Amazon SNS Publish (https://docs.aws.amazon.com/sns/latest/api/API_Publish.html), the query (form) protocol the AWS SDKs use. SNS normally answers on \"/\", which we keep for the admin redirect, so set the SDK's ServiceURL to http://<devecho>/aws/sns. Needs an AWS Signature V4 Authorization header (not checked). Takes Action=Publish with PhoneNumber, TopicArn or TargetArn and Message, answering 400 with SNS's XML ErrorResponse. A good request gets the XML PublishResponse with a MessageId.",
+    "description": "Mocks Amazon SNS Publish (https://docs.aws.amazon.com/sns/latest/api/API_Publish.html), the query (form) protocol the AWS SDKs use. SNS normally answers on \"/\", which we keep for the admin redirect, so set the SDK's ServiceURL to http://<devecho>/aws/sns. Needs an AWS Signature V4 Authorization header (not checked). Takes Action=Publish with PhoneNumber, TopicArn or TargetArn and Message, answering 400 with SNS's XML ErrorResponse. A good request gets the XML PublishResponse with a MessageId, and the message lands in our Inbox.",
     "method": "POST",
     "pathTemplate": "/aws/sns",
     "priority": 0,
@@ -57,6 +57,24 @@
             "settings": {
               "template": "<?xml version=\"1.0\"?>\n<PublishResponse xmlns=\"http://sns.amazonaws.com/doc/2010-03-31/\">\n  <PublishResult>\n    <MessageId>{{ guid }}</MessageId>\n  </PublishResult>\n  <ResponseMetadata>\n    <RequestId>{{ guid }}</RequestId>\n  </ResponseMetadata>\n</PublishResponse>",
               "contentType": "text/xml"
+            }
+          },
+          {
+            "type": "post-to-inbox",
+            "enabled": true,
+            "settings": {
+              "channel": "SMS",
+              "title": "{{ request.form.Subject }}",
+              "from": "",
+              "to": "{{ request.form.PhoneNumber ?? request.form.TopicArn ?? request.form.TargetArn }}",
+              "body": "{{ request.form.Message }}",
+              "details": [
+                {
+                  "name": "Message ID",
+                  "value": "{{ response.xml.PublishResponse.PublishResult.MessageId }}"
+                }
+              ],
+              "saveAs": "posted"
             }
           }
         ]

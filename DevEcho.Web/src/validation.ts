@@ -1,5 +1,5 @@
 import type { FlowInput, ProcessorField, ProcessorType } from './api'
-import { isFieldVisible } from './components/ProcessorFieldEditor'
+import { effectiveSettings, isFieldVisible } from './components/ProcessorFieldEditor'
 
 /**
  * Inline validation rules for the flow editor. The server decides what is wrong (POST /flows/validate);
@@ -42,8 +42,10 @@ export function renderedStepKeys(flow: FlowInput, types: ProcessorType[]): Set<s
   flow.branches.forEach((branch, b) => branch.processors.forEach((step, s) => {
     const prefix = `branches[${b}].processors[${s}]`
     keys.add(`${prefix}.name`)
-    for (const field of byName.get(step.type)?.fields ?? []) {
-      if (isFieldVisible(field, step.settings ?? {})) keys.add(`${prefix}.${field.key}`)
+    const type = byName.get(step.type)
+    const settings = effectiveSettings(type, step.settings)
+    for (const field of type?.fields ?? []) {
+      if (isFieldVisible(field, settings)) keys.add(`${prefix}.${field.key}`)
     }
   }))
   return keys

@@ -47,12 +47,12 @@ public sealed class MailOptions
     /// <summary>Largest message we accept, in bytes. Bigger messages are refused with 552.</summary>
     public int MaxMessageSize { get; set; } = 25 * 1024 * 1024;
 
-    /// <summary>How long received mail is kept. Zero or negative keeps it forever. Cleanup runs with history cleanup's interval.</summary>
+    /// <summary>How long received mail, and messages flows post to the Inbox, are kept. Zero or negative keeps it forever. Cleanup runs with history cleanup's interval.</summary>
     public TimeSpan Retention { get; set; } = TimeSpan.FromDays(7);
 
-    /// <summary>Most messages we keep. Past it, the oldest are deleted as new mail arrives. Zero or negative: no limit.</summary>
+    /// <summary>Most messages we keep. Past it, the oldest are deleted as new mail arrives. Zero or negative: no limit. Messages flows post have a limit of their own, the same size.</summary>
     public int MaxStoredMessages { get; set; } = 10_000;
 
-    /// <summary>Most bytes of mail we keep. Past it, the oldest are deleted as new mail arrives. Zero or negative: no limit.</summary>
+    /// <summary>Most bytes of mail we keep. Past it, the oldest are deleted as new mail arrives. Zero or negative: no limit. Messages flows post have a limit of their own, the same size.</summary>
     public long MaxStoredBytes { get; set; } = 1024L * 1024 * 1024;
 }

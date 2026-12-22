@@ -1,7 +1,7 @@
 namespace DevEcho.Server.Mail;
 
 /// <summary>One email received by the SMTP listener (or delivered by a Send email step). Ids are UUIDv7, so newest sorts last.</summary>
-public sealed class InboxMessage
+public sealed class InboxMessage : IInboxItem
 {
     public Guid Id { get; set; }
 

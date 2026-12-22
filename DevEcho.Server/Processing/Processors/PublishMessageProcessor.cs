@@ -1,5 +1,6 @@
 using System.Text;
 using DevEcho.Server.Calls;
+using DevEcho.Server.Messages;
 using DevEcho.Server.Queues;
 using Scriban.Runtime;
 
@@ -7,6 +8,9 @@ namespace DevEcho.Server.Processing.Processors;
 
 public sealed class PublishMessageSettings
 {
+    /// <summary>"inbox" posts the message to our own Inbox; "broker" publishes it. Steps saved before the choice existed
+    /// have no value here and keep publishing to their broker.</summary>
+    public string DeliverTo { get; set; } = "broker";
     public string Broker { get; set; } = QueueBrokers.RabbitMq;
 
     // RabbitMQ
@@ -49,7 +53,7 @@ public sealed class PublishMessageSettings
     public bool WaitUntilSent { get; set; } = true;
 }
 
-/// <summary>Publishes a message to RabbitMQ, Kafka, Azure Service Bus or Amazon SQS while the request is handled.</summary>
+/// <summary>Publishes a message to RabbitMQ, Kafka, Azure Service Bus or Amazon SQS, or posts it to our Inbox, while the request is handled.</summary>
 public sealed class PublishMessageProcessor(
     ScribanRenderer renderer,
     SecretProtector secrets,
@@ -57,6 +61,7 @@ public sealed class PublishMessageProcessor(
     KafkaPublisher kafka,
     ServiceBusPublisher serviceBus,
     SqsPublisher sqs,
+    MessageInbox inbox,
     ILogger<PublishMessageProcessor> logger)
     : Processor<PublishMessageSettings>
 {
@@ -67,10 +72,19 @@ public sealed class PublishMessageProcessor(
     public override string Type => TypeName;
     public override string Name => "Publish message";
     public override string Category => ProcessorCategories.Calls;
-    public override string Description => "Publishes a message to a queue or topic: RabbitMQ, Kafka, Azure Service Bus or Amazon SQS.";
+    public override string Description => "Publishes a message to a queue or topic (RabbitMQ, Kafka, Azure Service Bus, Amazon SQS) or to our Inbox.";
 
-    public override IReadOnlyList<ProcessorField> Fields { get; } =
+    /// <summary>Settings that only matter when a real broker takes the message; the form hides them for our Inbox.</summary>
+    private static readonly HashSet<string> BrokerOnly =
     [
+        "amqpUri", "persistent", "bootstrapServers", "kafkaSecurity", "saslUsername", "saslPassword", "connectionString",
+        "region", "serviceUrl", "accessKeyId", "secretAccessKey", "timeoutMs", "onFailure", "waitUntilSent",
+    ];
+
+    public override IReadOnlyList<ProcessorField> Fields { get; } = HideForInbox(
+    [
+        Field.Select("deliverTo", "Deliver to", ["inbox=Our Inbox (built in)", "broker=The broker"], value: "inbox",
+            help: "Our Inbox: the message shows on the Inbox page straight away and no broker is needed. The broker: the real one, or an emulator."),
         Field.Select("broker", "Broker",
             [$"{QueueBrokers.RabbitMq}=RabbitMQ", $"{QueueBrokers.Kafka}=Kafka", $"{QueueBrokers.ServiceBus}=Azure Service Bus", $"{QueueBrokers.Sqs}=Amazon SQS"],
             "Kafka also covers Redpanda, Confluent Cloud and Event Hubs' Kafka endpoint. Service Bus works with the local emulator; SQS with LocalStack and ElasticMQ."),
@@ -116,7 +130,13 @@ public sealed class PublishMessageProcessor(
         Field.Number("timeoutMs", "Timeout (ms)", 10_000, 1, 600000),
         Field.OnFailure(),
         Field.Switch("waitUntilSent", "Wait until sent", true, "Turn off to publish in the background without holding up the response."),
-    ];
+    ]);
+
+    private static List<ProcessorField> HideForInbox(IEnumerable<ProcessorField> fields) =>
+        fields.Select(f => !BrokerOnly.Contains(f.Key) ? f
+            : f with { VisibleWhen = f.VisibleWhen is null ? "deliverTo=broker" : $"deliverTo=broker&{f.VisibleWhen}" }).ToList();
+
+    public static bool ToInbox(PublishMessageSettings settings) => string.Equals(settings.DeliverTo, "inbox", StringComparison.OrdinalIgnoreCase);
 
     protected override async Task ExecuteAsync(ProcessorContext context, PublishMessageSettings settings, CancellationToken cancellationToken)
     {
@@ -137,6 +157,12 @@ public sealed class PublishMessageProcessor(
                     .Where(p => !string.IsNullOrWhiteSpace(p.Name))
                     .Select(p => new KeyValuePair<string, string>(p.Name.Trim(), renderer.Render(p.Value, context)))
                     .ToList());
+            if (ToInbox(settings))
+            {
+                await PostToInboxAsync(context, settings, message, cancellationToken);
+                return;
+            }
+
             (destination, publish) = Prepare(settings, message, timeout, context);
         }
         catch (ProcessorException ex)
@@ -197,6 +223,84 @@ public sealed class PublishMessageProcessor(
         }
     }
 
+    /// <summary>Posts the message to our Inbox under its queue or topic, with what the broker would have been told as details.</summary>
+    private async Task PostToInboxAsync(ProcessorContext context, PublishMessageSettings s, OutgoingMessage message, CancellationToken cancellationToken)
+    {
+        var details = new List<MessageDetail> { new("Broker", QueueBrokers.Label(s.Broker)) };
+        void Add(string name, string? value)
+        {
+            if (!string.IsNullOrEmpty(value))
+            {
+                details.Add(new MessageDetail(name, value));
+            }
+        }
+
+        string channel;
+        var messageId = message.MessageId ?? Guid.CreateVersion7().ToString();
+        switch (s.Broker)
+        {
+            case QueueBrokers.RabbitMq:
+                var exchange = Render(s.Exchange, context);
+                channel = Required(Render(s.RoutingKey, context) ?? exchange, "Routing key");
+                Add("Exchange", exchange ?? "(default)");
+                Add("Routing key", Render(s.RoutingKey, context));
+                break;
+
+            case QueueBrokers.Kafka:
+                channel = Required(Render(s.Topic, context), "Topic");
+                Add("Topic", channel);
+                Add("Key", Render(s.Key, context));
+                break;
+
+            case QueueBrokers.ServiceBus:
+                channel = Required(Render(s.Entity, context), "Queue or topic");
+                Add("Queue or topic", channel);
+                Add("Subject", Render(s.Subject, context));
+                Add("Session ID", Render(s.SessionId, context));
+                break;
+
+            case QueueBrokers.Sqs:
+                var queueUrl = Required(Render(s.QueueUrl, context), "Queue URL");
+                channel = queueUrl.TrimEnd('/').Split('/')[^1];
+                channel = channel.Length == 0 ? queueUrl : channel;
+                Add("Queue URL", queueUrl);
+                Add("Message group ID", Render(s.MessageGroupId, context));
+                Add("Deduplication ID", Render(s.DeduplicationId, context));
+                break;
+
+            default:
+                throw UnknownBroker(s.Broker);
+        }
+
+        if (s.Broker is QueueBrokers.RabbitMq or QueueBrokers.ServiceBus)
+        {
+            Add("Content type", message.ContentType);
+        }
+
+        // Kafka has no message id of its own; for the others this is what a consumer would see.
+        if (s.Broker != QueueBrokers.Kafka)
+        {
+            Add("Message ID", messageId);
+        }
+
+        details.AddRange(message.Properties.Select(p => new MessageDetail(p.Key, p.Value)));
+
+        // The template helper runs the steps before the one being edited, again and again: it must not fill the Inbox.
+        var faked = context.Mode == RunMode.Preview;
+        if (!faked)
+        {
+            await inbox.PostAsync(
+                new NewMessage(channel, Encoding.UTF8.GetString(message.Body), TypeName) { To = channel, Broker = s.Broker, Details = details },
+                context, cancellationToken);
+        }
+
+        ProcessorResults.Save(context, s.SaveAs, Result(true, s.Broker, channel, s.Broker == QueueBrokers.Kafka ? null : messageId, null, faked));
+        context.StepNote = faked ? $"Faked posting to our Inbox, {channel}" : $"Posted to our Inbox, {channel}";
+    }
+
+    private static ProcessorException UnknownBroker(string broker) =>
+        new($"Unknown broker '{broker}'. Pick RabbitMQ, Kafka, Azure Service Bus or Amazon SQS.");
+
     /// <summary>Renders the broker's own settings and returns where the message goes and how to send it.</summary>
     private (string Destination, Func<CancellationToken, Task<PublishOutcome>> Publish) Prepare(
         PublishMessageSettings s, OutgoingMessage message, TimeSpan timeout, ProcessorContext context)
@@ -252,7 +356,7 @@ public sealed class PublishMessageProcessor(
             }
 
             default:
-                throw new ProcessorException($"Unknown broker '{s.Broker}'. Pick RabbitMQ, Kafka, Azure Service Bus or Amazon SQS.");
+                throw UnknownBroker(s.Broker);
         }
     }
 

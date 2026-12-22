@@ -35,6 +35,7 @@ Every template:
 Some go further:
 
 - **Email senders** (SendGrid, Mailgun, Postmark, SES, Resend, Brevo) deliver the email to our **Inbox** with a Send email step.
+- **SMS senders** (Twilio, Vonage, Plivo, Bird, SNS) post the message to the **Messages** tab of our Inbox with a Post to inbox step, with the message ID we answered with, so you can match it to your logs.
 - **Stateful ones** remember what you made for a day with the Stateful store: a Stripe PaymentIntent you create can be retrieved and confirmed, a PayPal order can be captured once, and GitHub, Jira and Zendesk ids count up.
 - **Token endpoints** (Auth0, Entra ID, Okta, PayPal) issue real signed JWTs, which the matching userinfo templates read.
 - **AI APIs** (OpenAI chat, Anthropic messages) stream with server-sent events when you send `"stream": true`.

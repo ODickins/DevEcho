@@ -42,6 +42,7 @@ Useful admin endpoints (all under the admin path):
 | `GET /admin/health/startup` | Reports `Degraded` with the rejected flows when the seed file had problems. |
 | `GET /admin/api/expectations/{name}/verify?times=N` | Call-count assertions (`200` or `417`). |
 | `GET /admin/api/mail?search=...&field=recipient` | Mail the SMTP inbox caught. |
+| `GET /admin/api/messages?channel=...&search=...` | Messages flows posted to the Inbox (`post-to-inbox`, or `publish-message` with `deliverTo` `inbox`). `GET /admin/api/messages/{id}` has the full `body` and `details`. |
 | `GET /admin/api/history` | Recorded requests and responses. |
 | `GET /admin/api/identity/providers` | Mock identity providers; each answers at `/admin/idp/<slug>`. |
 
@@ -241,7 +242,8 @@ The ones you will use most when mocking an upstream:
 | `fault-injection` | Random or every-Nth failures, hangs, dropped connections. | `when` `random`/`nth`/`always`, `chance`, `everyN`, `fault` `error`/`hang`/`drop`/`truncate`, `status`, `body` |
 | `rate-limit` | 429 after N calls per window. | `key`, `limit`, `windowSeconds` |
 | `webhook` | Calls out (now). | `method`, `url`, `headers`, `body`, `saveAs`, `waitForResponse` |
-| `publish-message` | Publishes to a queue or topic. | `broker` `rabbitmq`/`kafka`/`serviceBus`/`sqs`; RabbitMQ `amqpUri`, `exchange`, `routingKey`; Kafka `bootstrapServers`, `topic`, `key`; Service Bus `connectionString`, `entity`, `subject`; SQS `queueUrl`, `region`, `serviceUrl`, `accessKeyId`, `secretAccessKey`, `messageGroupId`; all: `body`, `properties`, `saveAs` (default `message`) |
+| `post-to-inbox` | Posts a message to the Messages tab of the DevEcho Inbox: fake SMS, push, any event. Nothing is sent on. | `channel` (required, such as `SMS`), `title`, `from`, `to`, `body`, `details` (name/value rows), `saveAs` (default `posted`, has `id`) |
+| `publish-message` | Publishes to a queue or topic, or posts it to the DevEcho Inbox. | `deliverTo` `inbox` (no broker or connection settings needed)/`broker` (the default when left out); `broker` `rabbitmq`/`kafka`/`serviceBus`/`sqs`; RabbitMQ `amqpUri`, `exchange`, `routingKey`; Kafka `bootstrapServers`, `topic`, `key`; Service Bus `connectionString`, `entity`, `subject`; SQS `queueUrl`, `region`, `serviceUrl`, `accessKeyId`, `secretAccessKey`, `messageGroupId`; all: `body`, `properties`, `saveAs` (default `message`) |
 | `callback-later` | Calls out after a delay (async callbacks). | `url`, `body`, `delayMs`, `retries` |
 | `send-email` | Sends mail to the DevEcho Inbox or a real SMTP server. | `deliverTo` `inbox`/`smtp`, `from`, `to`, `cc`, `subject`, `bodyFormat` `text`/`html`, `body` |
 | `proxy` | Forwards to the real upstream. | `baseUrl`, `recordReplies` (turns real replies into draft branches) |
@@ -710,7 +712,7 @@ What makes a prompt work well:
 - **List the scenarios** the consuming service must handle, and how a test should trigger each one.
 - **Say how the service finds the upstream** (service discovery name or config key), so the agent wires the AppHost without changing service code.
 - **Ask for validation** against a running DevEcho, and for the scenarios to be exercised.
-- For mail, say whether the service uses **SMTP** (point it at the SMTP endpoint, no flow needed) or an **HTTP email API** (write a flow with a `send-email` step delivering to the Inbox).
+- For mail, say whether the service uses **SMTP** (point it at the SMTP endpoint, no flow needed) or an **HTTP email API** (write a flow with a `send-email` step delivering to the Inbox). For SMS, push and other messages, use a `post-to-inbox` step.
 
 ## Common mistakes
 

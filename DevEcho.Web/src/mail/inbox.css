@@ -52,6 +52,14 @@
   overflow: auto;
 }
 
+/* Email and Messages. */
+.inbox-tabs { flex-shrink: 0; }
+
+/* Messages: a text reads like a text; channels can be long queue names. */
+.inbox-pre.inbox-message-text { font-family: inherit; font-size: 15px; }
+.inbox-channel { max-width: 60%; min-width: 0; overflow: hidden; text-overflow: ellipsis; display: inline-block !important; }
+.inbox-channel-select { width: 170px; flex-shrink: 0; }
+
 /* Message list rows. */
 .inbox-row {
   display: flex;
@@ -174,6 +182,10 @@
   .inbox-reader-head { padding: 16px 16px 0; }
   .inbox-reader-tabs { padding: 0 16px 16px; }
   .inbox-client { min-height: 480px; }
+  .inbox-channel-select { width: 140px; }
+  /* The count gets a line of its own, so the icons never run off the edge however big it grows. */
+  .inbox-tools { width: 100%; }
+  .inbox-count { flex: 1 0 100%; }
 }
 
 /* Five sections in the top bar: on iPad portrait, drop the product name next to the logo to make room. */
