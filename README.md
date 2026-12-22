@@ -103,7 +103,7 @@ While working on the UI, `npm run dev` in `DevEcho.Web` gives hot reload on http
    | Data | Set variables, Fake data, Stateful store (`store.<name>[key].<field>`, persisted in SQLite), Store transaction |
    | Timing | Delay (with random margin %) |
 
-   A **Store transaction** step with *Begin* locks the stores and reads them fresh; changes are held until a *Commit* or *Rollback* step, or the default chosen at *Begin* when the request ends. No other request can change a store while a transaction holds it, so read-then-increment is safe.
+   A **Store transaction** step with *Begin* locks the stores and reads them fresh; changes are held until a *Commit* or *Rollback* step, or the default chosen at *Begin* when the request ends. No other request can change a store while a transaction holds it, so read-then-increment is safe. The **Stores** page (`{AdminPath}/api/stores`) shows what every store holds and lets you add, change and delete entries; those changes wait for an open transaction too.
 5. If nothing matches, DevEcho returns 404 with the request echoed back as JSON.
 
 Secrets (SMTP passwords, JWT secrets) are encrypted with ASP.NET Data Protection when saved; the keys live in a `keys` folder next to the database.

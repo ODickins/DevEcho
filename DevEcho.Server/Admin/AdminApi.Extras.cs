@@ -100,16 +100,6 @@ public static partial class AdminApi
 
     private static StoredFileDto ToFileDto(StoredFile f) => new(f.Id, f.FileName, f.ContentType, f.Size, f.CreatedAt);
 
-    private static void MapStores(RouteGroupBuilder stores)
-    {
-        // Current values, optionally for one store.
-        stores.MapGet("/", (string? name, StateStore store) => store.List(string.IsNullOrWhiteSpace(name) ? null : name.Trim()));
-
-        // Resets a store (all scopes), or every store when no name is given.
-        stores.MapDelete("/", (string? name, StateStore store) =>
-            Results.Ok(new { deleted = store.Clear(null, string.IsNullOrWhiteSpace(name) ? null : name.Trim()) }));
-    }
-
     private static void MapDebug(RouteGroupBuilder debug, ReservedPaths paths)
     {
         // Steps a request through the flow in the editor. Everything else is what a real request gets: other flows can
