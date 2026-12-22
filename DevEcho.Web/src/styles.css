@@ -472,6 +472,12 @@ html, body, #root {
   .show-sm { display: flex !important; }
   span.show-sm { display: inline !important; }
 }
+/* The steps of a flow that a Call flow step ran sit under it, a little further in for each flow. */
+.nested-step { margin-left: calc(var(--depth, 0) * 24px); }
+@media (max-width: 600px) { .nested-step { margin-left: calc(var(--depth, 0) * 12px); } }
+
+.flow-select { flex: 0 1 440px; min-width: 0; max-width: 100%; justify-content: space-between; }
+
 .trace-label { width: 120px; flex-shrink: 0; }
 @media (max-width: 600px) { .trace-label { width: auto; } }
 

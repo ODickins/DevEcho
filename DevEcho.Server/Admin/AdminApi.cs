@@ -81,9 +81,9 @@ public static partial class AdminApi
             return flow is null ? Results.NotFound() : Results.Ok(ToDto(flow));
         });
 
-        flows.MapPost("/", async (FlowInput input, DevEchoDbContext db, ProcessorRegistry registry, FlowValidator validator, FlowCache cache, TimeProvider time, SecretProtector secrets, CancellationToken ct) =>
+        flows.MapPost("/", async (FlowInput input, DevEchoDbContext db, ProcessorRegistry registry, FlowValidator validator, FlowCalls calls, FlowCache cache, TimeProvider time, SecretProtector secrets, CancellationToken ct) =>
         {
-            if (Validate(input, validator, paths) is { } problem)
+            if (Validate(input, validator, paths, await calls.ForAsync(null, ct)) is { } problem)
             {
                 return problem;
             }
@@ -98,9 +98,9 @@ public static partial class AdminApi
             return Results.Created($"{adminPath}/api/flows/{flow.Id}", ToDto(flow));
         });
 
-        flows.MapPut("/{id:guid}", async (Guid id, FlowInput input, DevEchoDbContext db, ProcessorRegistry registry, FlowValidator validator, FlowCache cache, TimeProvider time, SecretProtector secrets, FlowVersions versions, CancellationToken ct) =>
+        flows.MapPut("/{id:guid}", async (Guid id, FlowInput input, DevEchoDbContext db, ProcessorRegistry registry, FlowValidator validator, FlowCalls calls, FlowCache cache, TimeProvider time, SecretProtector secrets, FlowVersions versions, CancellationToken ct) =>
         {
-            if (Validate(input, validator, paths) is { } problem)
+            if (Validate(input, validator, paths, await calls.ForAsync(id, ct)) is { } problem)
             {
                 return problem;
             }
@@ -135,15 +135,16 @@ public static partial class AdminApi
             }
         });
 
-        flows.MapPost("/validate", (FlowInput input, FlowValidator validator) =>
+        // flowId is the saved flow being edited, so we can tell when a flow it calls leads back to it.
+        flows.MapPost("/validate", async (FlowInput input, Guid? flowId, FlowValidator validator, FlowCalls calls, CancellationToken ct) =>
         {
-            var errors = CheckFlow(input, validator, paths);
+            var errors = CheckFlow(input, validator, paths, await calls.ForAsync(flowId, ct));
             return Results.Ok(new FlowValidationDto(errors.IsEmpty, errors.Summary(), errors.ToDictionary()));
         });
 
         // Sends a request built in the UI through the same path as a real one, with the flow in the editor (saved or not)
         // in place of its saved version. It is recorded in history like any other request.
-        flows.MapPost("/test", async (FlowTestInput input, HttpContext http, DevEchoDbContext db, FlowValidator validator, EchoHandler echo,
+        flows.MapPost("/test", async (FlowTestInput input, HttpContext http, DevEchoDbContext db, FlowValidator validator, FlowCalls calls, EchoHandler echo,
             TimeProvider time, CancellationToken ct) =>
         {
             if (input.Flow is null || input.Request is null)
@@ -151,7 +152,7 @@ public static partial class AdminApi
                 return ValidationProblem(new Dictionary<string, string[]> { ["flow"] = ["Send both a flow and a request."] });
             }
 
-            if (Validate(input.Flow, validator, paths) is { } problem)
+            if (Validate(input.Flow, validator, paths, await calls.ForAsync(input.FlowId, ct)) is { } problem)
             {
                 return problem;
             }
@@ -229,12 +230,51 @@ public static partial class AdminApi
         flows.MapDelete("/{id:guid}", async (Guid id, DevEchoDbContext db, FlowCache cache, StateStore store, CancellationToken ct) =>
         {
             // Branches, processors and earlier versions go with it (database cascade). History keeps its rows: they carry the flow's name.
-            var deleted = await db.Flows.Where(f => f.Id == id).ExecuteDeleteAsync(ct);
+            var (deleted, problem) = await DeleteFlowsAsync([id], db, ct);
+            if (problem is not null)
+            {
+                return problem;
+            }
+
             cache.Invalidate();
             // Stores scoped to this flow would otherwise stay in memory and in StoreEntries with nothing able to reach them.
             store.Clear(id.ToString(), null);
             return deleted == 0 ? Results.NotFound() : Results.NoContent();
         });
+    }
+
+    /// <summary>Deletes flows, unless one that stays calls one of them. Then nothing is deleted, and the answer says which.</summary>
+    private static async Task<(int Deleted, IResult? Problem)> DeleteFlowsAsync(IReadOnlyList<Guid> ids, DevEchoDbContext db, CancellationToken ct)
+    {
+        // One transaction, so no flow can start calling them in between.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var calls = await db.FlowProcessors.AsNoTracking()
+            .Where(p => p.Type.ToLower() == CallFlowProcessor.TypeName)
+            .Join(db.FlowBranches.Where(b => !ids.Contains(b.FlowId)), p => p.BranchId, b => b.Id, (p, b) => new { b.FlowId, Step = p })
+            .ToListAsync(ct);
+        var wanted = ids.ToHashSet();
+        var links = calls.Select(c => (c.FlowId, Target: FlowCalls.TargetOf(c.Step))).Where(c => c.Target is { } target && wanted.Contains(target)).ToList();
+        if (links.Count > 0)
+        {
+            var involved = links.SelectMany(l => new[] { l.FlowId, l.Target!.Value }).Distinct().ToList();
+            var names = await db.Flows.Where(f => involved.Contains(f.Id)).ToDictionaryAsync(f => f.Id, f => f.Name, ct);
+            var called = links[0].Target!.Value;
+            var callers = links.Where(l => l.Target == called).Select(l => l.FlowId).Distinct().ToList();
+            if (names.TryGetValue(called, out var name))
+            {
+                var by = string.Join(", ", callers.Take(3).Select(c => $"“{names[c]}”")) + (callers.Count > 3 ? $" and {callers.Count - 3} more" : string.Empty);
+                return (0, Results.Conflict(new
+                {
+                    errorMessage = $"We didn't delete anything: “{name}” is called by {by}. Take out the Call flow step there first, or delete those flows with it.",
+                    flowId = called,
+                    calledBy = callers,
+                }));
+            }
+        }
+
+        var deleted = await db.Flows.Where(f => ids.Contains(f.Id)).ExecuteDeleteAsync(ct);
+        await transaction.CommitAsync(ct);
+        return (deleted, null);
     }
 
     private static void MapHistory(RouteGroupBuilder history)
@@ -544,8 +584,8 @@ public static partial class AdminApi
         return branches;
     }
 
-    private static IResult? Validate(FlowInput input, FlowValidator validator, ReservedPaths paths) =>
-        FlowErrors(input, validator, paths) is { } errors ? ValidationProblem(errors) : null;
+    private static IResult? Validate(FlowInput input, FlowValidator validator, ReservedPaths paths, FlowCallCheck calls) =>
+        FlowErrors(input, validator, paths, calls) is { } errors ? ValidationProblem(errors) : null;
 
     /// <summary>400 with the errors by field, and errorMessage summing them up, e.g. "3 fields need fixing."</summary>
     private static IResult ValidationProblem(ValidationErrors errors) =>
@@ -559,17 +599,19 @@ public static partial class AdminApi
         });
 
     /// <summary>Everything wrong with a flow, keyed by field path; null when it can be saved.</summary>
-    private static ValidationErrors? FlowErrors(FlowInput input, FlowValidator validator, ReservedPaths paths)
+    private static ValidationErrors? FlowErrors(FlowInput input, FlowValidator validator, ReservedPaths paths, FlowCallCheck? calls)
     {
-        var errors = CheckFlow(input, validator, paths);
+        var errors = CheckFlow(input, validator, paths, calls);
         return errors.IsEmpty ? null : errors;
     }
 
     /// <summary>Checks a whole flow: name, method, path, branches and every processor step. The same checks save uses.</summary>
-    private static ValidationErrors CheckFlow(FlowInput input, FlowValidator validator, ReservedPaths paths)
+    /// <param name="calls">Checks its Call flow steps, and turns the names of flows in them into ids. Null leaves that to the caller (import).</param>
+    private static ValidationErrors CheckFlow(FlowInput input, FlowValidator validator, ReservedPaths paths, FlowCallCheck? calls)
     {
         var adminPath = paths.AdminPath;
         var errors = new ValidationErrors();
+        calls?.Link(input, errors);
 
         if (string.IsNullOrWhiteSpace(input.Name))
         {
@@ -658,6 +700,8 @@ public static partial class AdminApi
 
             validator.ValidateBranch(branch.Processors, prefix, errors);
         }
+
+        calls?.Check(input, errors);
 
         return errors;
     }

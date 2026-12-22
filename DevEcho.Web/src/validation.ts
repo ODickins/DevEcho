@@ -169,7 +169,7 @@ export function countErrors(errors: Errors): number {
 }
 
 /** Values the user picks in one go (choices, switches, uploads), so they're checked right away instead of on blur. */
-const PICKED = new Set(['select', 'groupedSelect', 'switch', 'file'])
+const PICKED = new Set(['select', 'groupedSelect', 'switch', 'file', 'flow'])
 
 /**
  * True when a settings change should be checked straight away: a picked value, a row added or removed,

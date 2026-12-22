@@ -50,11 +50,18 @@ public static partial class AdminApi
             var files = fileIds.Count == 0 ? [] : await db.Files.AsNoTracking().Where(f => fileIds.Contains(f.Id))
                 .Select(f => new { f.Id, f.FileName, f.Size, f.CreatedAt }).ToListAsync(ct);
             var names = files.ToDictionary(f => f.Id.ToString(), f => $"{f.FileName} ({f.Size:N0} bytes, uploaded {f.CreatedAt:yyyy-MM-dd HH:mm:ss} UTC)", StringComparer.OrdinalIgnoreCase);
+            var flowIds = comparer.FlowIds(before).Concat(comparer.FlowIds(after)).Distinct().ToList();
+            var flows = flowIds.Count == 0 ? [] : await db.Flows.AsNoTracking().Where(f => flowIds.Contains(f.Id)).ToDictionaryAsync(f => f.Id, f => f.Name, ct);
+            foreach (var flowId in flowIds)
+            {
+                names[flowId.ToString()] = flows.GetValueOrDefault(flowId) ?? $"A flow we no longer have ({flowId})";
+            }
+
             return Results.Ok(comparer.Compare(before, after, names));
         });
 
         // Saves the flow as it was. What it replaces becomes a version too, so this can be undone.
-        versions.MapPost("/{versionId:guid}/restore", async (Guid id, Guid versionId, DevEchoDbContext db, ProcessorRegistry registry, FlowValidator validator,
+        versions.MapPost("/{versionId:guid}/restore", async (Guid id, Guid versionId, DevEchoDbContext db, ProcessorRegistry registry, FlowValidator validator, FlowCalls calls,
             SecretProtector secrets, FlowVersions kept, IOptionsMonitor<DevEchoOptions> options, FlowCache cache, TimeProvider time, CancellationToken ct) =>
         {
             if (options.CurrentValue.MaxFlowVersions <= 0)
@@ -69,7 +76,7 @@ public static partial class AdminApi
 
             // The same checks as any save: the rules, the admin path or the processors may have changed since.
             var input = content.ToInput(enabled: true);
-            if (Validate(input, validator, paths) is { } problem)
+            if (Validate(input, validator, paths, await calls.ForAsync(id, ct)) is { } problem)
             {
                 return problem;
             }

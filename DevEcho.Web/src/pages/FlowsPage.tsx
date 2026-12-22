@@ -10,6 +10,7 @@ import {
 } from '../components/FlowGroups'
 import { ImportFlowsDialog } from '../components/ImportDialog'
 import { methodColor } from '../format'
+import { callersOf, nameList } from '../flowCalls'
 import { FlowEditor } from '../components/FlowEditor'
 import { TemplatePicker } from '../components/TemplatePicker'
 import { BranchChips } from '../components/BranchChips'
@@ -110,7 +111,7 @@ function FlowList() {
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [deleting, setDeleting] = useState(false)
-  const [exported, setExported] = useState<{ count: number; fileName: string; envNames: string[] } | null>(null)
+  const [exported, setExported] = useState<{ count: number; called: number; fileName: string; envNames: string[] } | null>(null)
   // Flows deleted elsewhere drop out of the selection.
   useEffect(() => {
     if (!flows.data) return
@@ -142,14 +143,14 @@ function FlowList() {
     mutationFn: () => api.exportFlows({ ids: [...selected] }),
     onSuccess: (file) => {
       saveFile(file.text, file.fileName)
-      setExported({ count: selected.size, fileName: file.fileName, envNames: file.envNames })
+      setExported({ count: selected.size, called: file.count - selected.size, fileName: file.fileName, envNames: file.envNames })
     },
   })
   const exportGroup = useMutation({
     mutationFn: (group: FlowGroup) => api.exportFlows({ groupId: group.id }),
     onSuccess: (file, group) => {
       saveFile(file.text, file.fileName)
-      setExported({ count: group.flows, fileName: file.fileName, envNames: file.envNames })
+      setExported({ count: group.flows, called: file.count - group.flows, fileName: file.fileName, envNames: file.envNames })
     },
   })
   const deleteSelected = useMutation({
@@ -291,6 +292,7 @@ function FlowList() {
                         </Text>
                       </Link>
                       <TodoBadge flow={flow} />
+                      <CalledBadge callers={callersOf(flow.id, flows.data)} />
                     </Flex>
                     {flow.description && (
                       <Text as="div" size="1" color="gray" truncate style={{ maxWidth: 280 }}>{flow.description}</Text>
@@ -374,6 +376,16 @@ function TodoBadge({ flow }: { flow: Flow }) {
       </span>
     }>
       <Badge size="1" color="amber" variant="soft">{todos.length} to do</Badge>
+    </Tooltip>
+  )
+}
+
+/** How many flows call this one, so it's clear that a flow that is off can still be in use. */
+function CalledBadge({ callers }: { callers: Flow[] }) {
+  if (callers.length === 0) return null
+  return (
+    <Tooltip content={`Called by ${nameList(callers, 5)}, also while it's off`}>
+      <Badge size="1" color="gray" variant="soft">Called by {callers.length}</Badge>
     </Tooltip>
   )
 }

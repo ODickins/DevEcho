@@ -104,6 +104,9 @@ public static class ProcessorFieldKinds
     /// <summary>An uploaded file, stored by id.</summary>
     public const string File = "file";
 
+    /// <summary>Another flow, stored by id.</summary>
+    public const string Flow = "flow";
+
     /// <summary>A list of rows, each with the fields in Columns.</summary>
     public const string Rows = "rows";
 }

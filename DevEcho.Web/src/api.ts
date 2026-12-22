@@ -113,7 +113,7 @@ const foldCase = (name: string) => name.trim().replace(/[A-Z]/g, (c) => c.toLowe
 export type FlowInput = Omit<Flow, 'id' | 'createdAt' | 'updatedAt' | 'groupEnabled'>
 
 export type FieldKind =
-  | 'text' | 'template' | 'code' | 'longText' | 'number' | 'expression' | 'headers' | 'select' | 'groupedSelect' | 'switch' | 'password' | 'file' | 'rows'
+  | 'text' | 'template' | 'code' | 'longText' | 'number' | 'expression' | 'headers' | 'select' | 'groupedSelect' | 'switch' | 'password' | 'file' | 'flow' | 'rows'
 
 export interface ProcessorField {
   key: string
@@ -140,6 +140,7 @@ export type ProcessorCategory = 'setup' | 'body' | 'calls' | 'checks' | 'data' |
 
 /** Steps in the Other group that the editor treats specially. */
 export const SECTION = 'section'
+export const CALL_FLOW = 'call-flow'
 export const TODO = 'todo'
 export const BREAKPOINT = 'breakpoint'
 export const LINK = 'link'
@@ -207,6 +208,11 @@ export interface StepLog {
   problems?: string[] | null
   /** It didn't run: an earlier step had answered, but a later step that always runs did. */
   skipped?: boolean
+  /** 0 for the flow that answered, 1 for the steps of a flow it called, and so on. Left out in history from before Call flow. */
+  depth?: number
+  /** For a Call flow step: the flow it ran. Its steps come right after. */
+  calledFlowId?: string | null
+  calledFlow?: string | null
 }
 
 /** A body kept in history. `data` is base64 and holds at most MaxCapturedBodyLength bytes; `size` is the full size. */
@@ -357,6 +363,11 @@ export interface DebugProcessor {
   type: string
   name: string
   settings: JsonObject | null
+  /** Says which step it is in every run. Its place in the list changes when a flow is called, as that flow's steps join in. */
+  key: string
+  depth: number
+  /** The flow the step belongs to. */
+  flowName: string
 }
 
 export interface DebugSession {
@@ -555,6 +566,8 @@ export interface FlowExport {
   fileName: string
   /** Secrets travel as {{ env.NAME }}; these variables must be set where the file is used. */
   envNames: string[]
+  /** Flows in the file: the picked ones and the ones they call. */
+  count: number
 }
 
 /** What to do when an imported flow has the same method and path as one that exists. */
@@ -766,8 +779,9 @@ export const api = {
   updateFlow: (id: string, input: FlowInput) =>
     request<Flow>(`/flows/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
   /** Checks a draft with the same rules as a save, without saving it. */
-  validateFlow: (input: FlowInput, signal?: AbortSignal) =>
-    request<FlowValidation>('/flows/validate', { method: 'POST', body: JSON.stringify(input), signal }),
+  /** flowId is the saved flow being edited, so a call that leads back to it is caught. */
+  validateFlow: (input: FlowInput, flowId?: string, signal?: AbortSignal) =>
+    request<FlowValidation>(`/flows/validate${queryString({ flowId })}`, { method: 'POST', body: JSON.stringify(input), signal }),
   /** Sends a request through the server like a real one, with this flow (unsaved edits included) in place of its saved version. */
   testFlow: (flow: FlowInput, testRequest: TestRequest, flowId?: string) =>
     request<FlowTestResult>('/flows/test', { method: 'POST', body: JSON.stringify({ flow, request: testRequest, flowId }) }),
@@ -867,7 +881,7 @@ export const api = {
     const text = await response.text()
     const fileName = /filename="?([^";]+)"?/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? 'devecho-flows.json'
     const envNames = [...new Set([...text.matchAll(/\{\{\s*env\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g)].map((m) => m[1]))]
-    return { text, fileName, envNames }
+    return { text, fileName, envNames, count: (JSON.parse(text) as unknown[]).length }
   },
   importFlows: (flows: unknown, onConflict: ImportConflict) =>
     request<FlowImportResult>(`/flows/import?onConflict=${onConflict}`, { method: 'POST', body: JSON.stringify(flows) }),
@@ -917,7 +931,7 @@ export const PROCESSOR_GROUPS: { category: ProcessorCategory; label: string; hin
   { category: 'body', label: 'Body writers', hint: 'One per branch: these write the response body.' },
   { category: 'protocols', label: 'Protocols', hint: 'GraphQL, SOAP, WebSocket, gRPC and sign-in. Steps that answer count as the body writer.' },
   { category: 'response', label: 'Response tweaks', hint: 'Change the response another step wrote: cookies and compression.' },
-  { category: 'calls', label: 'Calls', hint: 'Call other systems, now or later.' },
+  { category: 'calls', label: 'Calls', hint: 'Call other flows and systems, now or later.' },
   { category: 'checks', label: 'Checks', hint: 'Check the request, or fail on purpose.' },
   { category: 'data', label: 'Data', hint: 'Variables, stores, tokens, fake data and logging.' },
   { category: 'timing', label: 'Timing', hint: 'Delays.' },

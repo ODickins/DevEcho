@@ -104,7 +104,7 @@ public static partial class AdminApi
     {
         // Steps a request through the flow in the editor. Everything else is what a real request gets: other flows can
         // answer first, outside calls go out (unless faked), and once it finishes it is recorded in history.
-        debug.MapPost("/", async (DebugStartInput input, HttpContext http, DevEchoDbContext db, ProcessorRegistry registry, FlowValidator validator, EchoHandler echo,
+        debug.MapPost("/", async (DebugStartInput input, HttpContext http, DevEchoDbContext db, ProcessorRegistry registry, FlowValidator validator, FlowCalls calls, EchoHandler echo,
             DebugSessions sessions, TimeProvider time, CancellationToken ct) =>
         {
             if (input.Flow is null || input.Request is null)
@@ -112,7 +112,7 @@ public static partial class AdminApi
                 return ValidationProblem(new Dictionary<string, string[]> { ["flow"] = ["Send both a flow and a request."] });
             }
 
-            if (Validate(input.Flow, validator, paths) is { } problem)
+            if (Validate(input.Flow, validator, paths, await calls.ForAsync(input.FlowId, ct)) is { } problem)
             {
                 return problem;
             }
@@ -284,11 +284,14 @@ public static partial class AdminApi
             context.Request.Route,
             run.Branch?.Branch.Name,
             run.BranchIndex,
-            run.Processors.Select(p => new DebugProcessorDto(
-                p.Type,
-                !string.IsNullOrWhiteSpace(p.Name) ? p.Name : registry.TryGet(p.Type, out var processor) ? processor.Name : p.Type,
-                ParseOrNull(p.Settings) as JsonObject)).ToList(),
-            run.Position,
+            run.AllSteps().Select(s => new DebugProcessorDto(
+                s.Processor.Type,
+                !string.IsNullOrWhiteSpace(s.Processor.Name) ? s.Processor.Name : registry.TryGet(s.Processor.Type, out var processor) ? processor.Name : s.Processor.Type,
+                ParseOrNull(s.Processor.Settings) as JsonObject,
+                s.Key,
+                s.Depth,
+                s.FlowName)).ToList(),
+            run.Steps.Count,
             run.Finished,
             run.Error,
             context.StopReason,
@@ -299,7 +302,7 @@ public static partial class AdminApi
             Math.Round(session.Elapsed.TotalMilliseconds, 2),
             run.Paused,
             session.Exchange.Entry?.Id,
-            context.Flow.Name,
+            run.Flow.Name,
             session.OtherFlow);
     }
 

@@ -122,7 +122,8 @@ public sealed class IdempotencyKeyProcessor(IdempotencyCache cache, TimeProvider
         }
 
         var hash = Convert.ToHexString(SHA256.HashData(context.Request.BodyBytes));
-        var cacheKey = $"{context.Flow.Id:N}|{key}";
+        // The kept response is the answering flow's, so flows that share this step through Call flow never get each other's.
+        var cacheKey = $"{context.AnsweringFlow.Id:N}|{key}";
         context.Variables["idempotency"] = new ScriptObject { ["key"] = key, ["replayed"] = false };
 
         if (context.Mode == RunMode.Preview)

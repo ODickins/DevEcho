@@ -11,6 +11,7 @@ import { SchemaBuilder } from './SchemaBuilder'
 import { GroupedPicker } from './GroupedPicker'
 import { formatSize } from '../body'
 import { TemplateHelperButton } from './helper/TemplateHelperButton'
+import { FlowSelect } from './FlowSelect'
 import { ScribanField } from './helper/ScribanField'
 import { languageForContentType, templateLanguage } from './code/languages'
 
@@ -146,6 +147,8 @@ function Control({ field, value, onChange, settings }: Omit<Props, 'errors' | 's
       return <PasswordControl value={value} onChange={onChange} />
     case 'file':
       return <FileControl value={typeof value === 'string' ? value : null} onChange={onChange} />
+    case 'flow':
+      return <FlowSelect value={value} onChange={onChange} />
     case 'rows':
       return <RowsEditor field={field} value={Array.isArray(value) ? (value as JsonObject[]) : []} onChange={onChange} />
     default:

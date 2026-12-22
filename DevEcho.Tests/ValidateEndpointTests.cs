@@ -96,7 +96,7 @@ public sealed class ValidateEndpointTests(ValidationFixture fixture)
         // And no validator is left over for a processor that doesn't exist.
         var types = fixture.Registry.All.Select(p => p.Type).ToHashSet(StringComparer.OrdinalIgnoreCase);
         Assert.All(fixture.Validators, v => Assert.Contains(v.Type, types));
-        Assert.Equal(60, fixture.Registry.All.Count);
+        Assert.Equal(61, fixture.Registry.All.Count);
     }
 
     /// <summary>A step added with the form's defaults saves as is, unless the form needs something typed in first.</summary>

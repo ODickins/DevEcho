@@ -245,6 +245,7 @@ The ones you will use most when mocking an upstream:
 | `store-transaction` | Atomic read-then-change of stores. | `action` `begin`/`commit`/`rollback`, `atEnd` `commit`/`rollback`/`commitUnlessFailed` |
 | `paginate` | Pages a list from `vars` or `store`. | `source` (expression), `style` `page`/`offset`/`cursor`, `saveAs` (default `page`) |
 | `issue-token` | Signs a JWT for login mocks. | `secret`, `subject`, `claims`, `expiresInSeconds`, `saveAs` (default `token`) |
+| `call-flow` | Runs another flow's first matching branch here, so auth checks and error bodies live in one place. Its answer ends the request when it writes a body, stops or sets a status of 400 or above; otherwise the steps after this one run. | `flow` (method and path, such as `"POST /shared/check-key"`; a flow in the same file or already on the server), `flowName` (optional, tells two flows on one route apart), `values` rows `{ name, value }` set in `vars` first (`value` is an expression without braces), `keepStatus` (switch: ignore the called flow's status) |
 | `delay` | Waits. | `milliseconds`, `randomMarginPercent` |
 | `latency-profile` | Realistic latency percentiles. | `minMs`, `p50Ms`, `p95Ms`, `p99Ms`, `maxMs` |
 | `fault-injection` | Random or every-Nth failures, hangs, dropped connections. | `when` `random`/`nth`/`always`, `chance`, `everyN`, `fault` `error`/`hang`/`drop`/`truncate`, `status`, `body` |
@@ -266,6 +267,15 @@ The ones you will use most when mocking an upstream:
 | `snapshot` | Saves `vars`, the response so far and (optionally) the store with this step in History. Changes nothing. | `includeStore` (switch, default on) |
 
 Other types: `async-job`, `capture-upload`, `cold-start`, `compress`, `conditional-response`, `cors`, `file-download`, `freeze-clock`, `graphql`, `grpc`, `idempotency-key`, `load-latency`, `log`, `multipart-response`, `oauth-server`, `redirect`, `server-sent-events`, `set-cookie`, `slow-stream`, `soap-xml`, `static-file`, `time-window`, `transform-json`, `verify-signature`, `webhook-signature`, `websocket`, `weighted-random`. The human guides in [`docs/guides`](guides) explain each one.
+
+### Share steps between flows
+
+When three or more flows start with the same check or end in the same error body, put it in its own flow and call it with `call-flow`:
+
+- Give the shared flow an unused path such as `POST /shared/check-key` and `"enabled": false`. It can still be called, and doesn't answer requests itself.
+- Put `call-flow` before the branch's own body step. If the called flow can write a body, calling it after one is an error.
+- `flow`, `branch` and `steps` in the called flow's templates are its own; `vars`, `request` and `response` are shared.
+- No loops, at most 5 flows deep. Validating a single flow with `POST /admin/api/flows/validate` needs the called flow to be on the server already, so import the shared ones first.
 
 ## Validate before you hand it over
 

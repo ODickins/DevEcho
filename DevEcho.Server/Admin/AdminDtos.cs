@@ -188,7 +188,10 @@ public sealed record DebugStateInput(JsonObject? Vars, DebugResponseInput? Respo
 
 public sealed record DebugResponseInput(int? StatusCode, Dictionary<string, string>? Headers, string? ContentType, string? Body);
 
-public sealed record DebugProcessorDto(string Type, string Name, JsonObject? Settings);
+/// <param name="Key">Says which step it is in every run, unlike its place in the list: a flow's steps join the list once it is called.</param>
+/// <param name="Depth">0 for the flow that answers, 1 for a flow it calls, and so on.</param>
+/// <param name="FlowName">The flow the step belongs to.</param>
+public sealed record DebugProcessorDto(string Type, string Name, JsonObject? Settings, string Key, int Depth, string FlowName);
 
 public sealed record DebugSessionDto(
     string? SessionId,

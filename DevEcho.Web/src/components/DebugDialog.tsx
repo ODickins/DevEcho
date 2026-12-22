@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import {
   Badge, Box, Button, Callout, Dialog, Flex, Grid, IconButton, Kbd, ScrollArea, Switch, Tabs, Text,
   TextField, Tooltip,
@@ -12,6 +12,7 @@ import { StepIcon } from './StepOutcome'
 import { CodeEditor } from './code/CodeEditor'
 import { StepSettings } from './StepSettings'
 import { statusColor } from '../format'
+import { stepNumbers } from '../flowCalls'
 import { blankDraft, RequestEditor, toRequest, useExample, HistoryLink, RoutingNote, useSwitchedOff, type Draft } from './TestDialog'
 
 type StateTab = 'vars' | 'response' | 'request' | 'steps' | 'store'
@@ -29,7 +30,7 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
   /** snapshots[i] is the state before processor i ran (so the last one is the live state). */
   const [snapshots, setSnapshots] = useState<JsonObject[]>([])
   const [viewing, setViewing] = useState<number | null>(null)
-  const [breakpoints, setBreakpoints] = useState<Set<number>>(new Set())
+  const [breakpoints, setBreakpoints] = useState<Set<string>>(new Set())
   const [fake, setFake] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -94,7 +95,7 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
       current = await api.debugStep(current.sessionId!)
       added.push(current.state)
       // A red dot pauses before its step; a Breakpoint step that asked to pause stops straight after it.
-    } while (untilPause && !current.finished && !current.paused && !breakpoints.has(current.position))
+    } while (untilPause && !current.finished && !current.paused && !breakpoints.has(current.processors[current.position]?.key))
     setSession(current)
     setSnapshots((s) => [...s, ...added])
     setViewing(null)
@@ -131,10 +132,10 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
     }
   }
 
-  const toggleBreakpoint = (index: number) => setBreakpoints((b) => {
+  const toggleBreakpoint = (key: string) => setBreakpoints((b) => {
     const next = new Set(b)
-    if (next.has(index)) next.delete(index)
-    else next.add(index)
+    if (next.has(key)) next.delete(key)
+    else next.add(key)
     return next
   })
 
@@ -176,6 +177,7 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
   // The step whose settings we show: the one picked from the list, else the one about to run, else the last that ran.
   const settingsIndex = !session ? -1 : viewing !== null ? viewing - 1 : session.finished ? session.steps.length - 1 : session.position
   const settingsStep = session?.processors[settingsIndex]
+  const numbers = stepNumbers(session?.processors ?? [])
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -266,9 +268,9 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
                       </Text>
                     )}
                     {session.processors.map((p, i) => (
-                      <StepRow key={i} index={i} name={p.name} isBreakpointStep={p.type === BREAKPOINT} session={session}
-                        breakpoint={breakpoints.has(i)} selected={viewing !== null && shown === i + 1}
-                        onToggleBreakpoint={() => toggleBreakpoint(i)}
+                      <StepRow key={p.key} index={i} number={numbers[i]} depth={p.depth} name={p.name} isBreakpointStep={p.type === BREAKPOINT} session={session}
+                        breakpoint={breakpoints.has(p.key)} selected={viewing !== null && shown === i + 1}
+                        onToggleBreakpoint={() => toggleBreakpoint(p.key)}
                         onView={() => setViewing(Math.min(i + 1, snapshots.length - 1))} />
                     ))}
                   </Flex>
@@ -283,8 +285,9 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
             <Flex direction="column" className="debug-settings" style={{ minHeight: 0, border: '1px solid var(--gray-a4)', borderRadius: 'var(--radius-3)' }}>
               <Flex align="center" gap="2" px="4" py="3" style={{ borderBottom: '1px solid var(--gray-a4)' }}>
                 <Text size="2" weight="medium" truncate>
-                  {settingsStep ? `Step ${settingsIndex + 1}: ${settingsStep.name}` : 'Step settings'}
+                  {settingsStep ? `Step ${numbers[settingsIndex]}: ${settingsStep.name}` : 'Step settings'}
                 </Text>
+                {settingsStep && settingsStep.depth > 0 && <Text size="1" color="gray" truncate>in {settingsStep.flowName}</Text>}
                 {settingsStep && (
                   <Badge size="1" color={viewing === null && !session.finished ? undefined : 'gray'} variant="soft" style={{ flexShrink: 0 }}>
                     {viewing === null && !session.finished ? 'Runs next' : 'Ran'}
@@ -302,10 +305,10 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
               <Flex justify="between" align="center" px="4" pt="3" gap="3">
                 <Text size="2" weight="medium">
                   {viewing !== null
-                    ? `State after step ${shown}: ${session.processors[shown - 1]?.name}`
+                    ? `State after step ${numbers[shown - 1]}: ${session.processors[shown - 1]?.name}`
                     : session.finished
                       ? 'Final state'
-                      : `State before step ${session.position + 1}: ${nextProcessor?.name}`}
+                      : `State before step ${numbers[session.position]}: ${nextProcessor?.name}`}
                 </Text>
                 <Flex gap="2" align="center">
                   {viewing !== null && (
@@ -371,8 +374,11 @@ function editableResponse(state: JsonObject | undefined) {
   return { status_code: r.status_code, headers: r.headers, content_type: r.content_type, body: r.body }
 }
 
-function StepRow({ index, name, isBreakpointStep, session, breakpoint, selected, onToggleBreakpoint, onView }: {
+function StepRow({ index, number, depth, name, isBreakpointStep, session, breakpoint, selected, onToggleBreakpoint, onView }: {
   index: number
+  number: string
+  /** 1 and up for the steps of a called flow. */
+  depth: number
   name: string
   /** A Breakpoint step: Run to next pause stops after it. */
   isBreakpointStep: boolean
@@ -387,12 +393,13 @@ function StepRow({ index, name, isBreakpointStep, session, breakpoint, selected,
   const isNext = !session.finished && index === session.position
   const skipped = log ? !!log.skipped : session.finished
   return (
-    <Flex align="center" gap="2" px="2" py="1"
+    <Flex align="center" gap="2" px="2" py="1" className="nested-step"
       style={{
+        '--depth': depth,
         borderRadius: 'var(--radius-2)',
         background: isNext ? 'var(--accent-a3)' : selected ? 'var(--gray-a3)' : undefined,
         opacity: skipped ? 0.5 : 1,
-      }}>
+      } as CSSProperties}>
       <Tooltip content={breakpoint ? 'Remove pause' : 'Pause before this step'}>
         <IconButton size="1" variant="ghost" color={breakpoint ? 'red' : 'gray'} aria-label="Toggle breakpoint"
           onClick={onToggleBreakpoint}>
@@ -411,7 +418,7 @@ function StepRow({ index, name, isBreakpointStep, session, breakpoint, selected,
           ) : isNext ? <PlayIcon color="var(--accent-9)" /> : <span style={{ width: 15 }} />}
           <Box flexGrow="1" style={{ textAlign: 'left', minWidth: 0 }}>
             <Flex gap="2" align="center" style={{ minWidth: 0 }}>
-              <Text as="div" size="2" truncate>{index + 1}. {name}</Text>
+              <Text as="div" size="2" truncate>{number}. {name}</Text>
               {isBreakpointStep && <Badge size="1" color="red" variant="soft" style={{ flexShrink: 0 }}>Pauses</Badge>}
             </Flex>
             {log?.note && !skipped && <Text as="div" size="1" color="gray" truncate>{log.note}</Text>}

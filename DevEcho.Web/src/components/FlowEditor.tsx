@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Dialog, Badge, Box, Button, Card, Code, DropdownMenu, Flex, Heading, IconButton, Select, Switch, Text, TextArea,
+  Dialog, Badge, Box, Button, Callout, Card, Code, DropdownMenu, Flex, Heading, IconButton, Link as TextLink, Select, Switch, Text, TextArea,
   TextField,
 } from '@radix-ui/themes'
-import { CopyIcon, CounterClockwiseClockIcon, LayersIcon, DotsHorizontalIcon, TrashIcon } from '@radix-ui/react-icons'
+import { CopyIcon, CounterClockwiseClockIcon, LayersIcon, DotsHorizontalIcon, Link2Icon, TrashIcon } from '@radix-ui/react-icons'
 import {
   ApiError, api, flowToInput, HTTP_METHODS, RESPONSE_SETUP, type Branch, type Flow, type FlowInput, type FlowValidation,
   type ProcessorType,
@@ -24,6 +24,7 @@ import { FlowScope } from './helper/HelperScope'
 import { ScribanHelp } from './ScribanHelp'
 import { FlowVersionsDialog } from './FlowVersions'
 import { GroupField } from './GroupField'
+import { callersOf, nameList } from '../flowCalls'
 import { FieldError } from './FieldError'
 import { ErrorCallout, PageBody, PageHeader } from './Page'
 
@@ -94,7 +95,7 @@ export function FlowEditor({ flow }: { flow?: Flow }) {
     const mine = ++checkSeq.current
     lastChecked.current = body
     try {
-      const result = await api.validateFlow(input, controller.signal)
+      const result = await api.validateFlow(input, flow?.id, controller.signal)
       if (mine !== checkSeq.current) return 'stale'
       setErrors(result.errors ?? {})
       return result
@@ -275,6 +276,9 @@ export function FlowEditor({ flow }: { flow?: Flow }) {
   })
 
 
+  const flows = useQuery({ queryKey: ['flows'], queryFn: api.flows, enabled: !!flow })
+  const callers = flow ? callersOf(flow.id, flows.data) : []
+
   const title = flow ? (flow.name || 'Unnamed flow') : (draft.name || 'New flow')
   const statusBadge = dirty
     ? <Badge color="amber" variant="soft" radius="full">Unsaved changes</Badge>
@@ -332,11 +336,13 @@ export function FlowEditor({ flow }: { flow?: Flow }) {
           <Dialog.Content maxWidth="440px">
             <Dialog.Title>Delete “{flow.name}”?</Dialog.Title>
             <Dialog.Description size="2">
-              Requests to {flow.pathTemplate} will stop matching this flow. Its earlier versions go too. We keep its history until retention removes it.
+              {callers.length > 0
+                ? `${nameList(callers)} ${callers.length === 1 ? 'calls' : 'call'} this flow. Take out the Call flow step there first.`
+                : `Requests to ${flow.pathTemplate} will stop matching this flow. Its earlier versions go too. We keep its history until retention removes it.`}
             </Dialog.Description>
             <Flex gap="3" mt="5" justify="end">
               <Dialog.Close><Button variant="soft" color="gray">Cancel</Button></Dialog.Close>
-              <Dialog.Close><Button color="red" onClick={() => remove.mutate()}>Delete flow</Button></Dialog.Close>
+              <Dialog.Close><Button color="red" disabled={callers.length > 0} onClick={() => remove.mutate()}>Delete flow</Button></Dialog.Close>
             </Flex>
           </Dialog.Content>
         </Dialog.Root>
@@ -345,6 +351,18 @@ export function FlowEditor({ flow }: { flow?: Flow }) {
       {saveError && <ErrorCallout mb="4">{saveError}</ErrorCallout>}
       {duplicate.isError && <ErrorCallout mb="4">{duplicate.error.message}</ErrorCallout>}
       {remove.isError && <ErrorCallout mb="4">{remove.error.message}</ErrorCallout>}
+
+      {callers.length > 0 && (
+        <Callout.Root size="1" color="gray" mb="4">
+          <Callout.Icon><Link2Icon /></Callout.Icon>
+          <Callout.Text>
+            Called by {callers.slice(0, 5).map((f, i) => (
+              <span key={f.id}>{i > 0 && ', '}<TextLink asChild><Link to={`/flows/${f.id}`}>{f.name}</Link></TextLink></span>
+            ))}{callers.length > 5 && ` and ${callers.length - 5} more`}. Changes here change what {callers.length === 1 ? 'it answers' : 'they answer'},
+            and the calls work even while this flow is off.
+          </Callout.Text>
+        </Callout.Root>
+      )}
 
       <Flex direction="column" gap="5">
         <Card size={{ initial: '2', sm: '3' }}>
