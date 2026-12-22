@@ -52,3 +52,7 @@ Each branch runs a list of **processors** in order. The first is always **Respon
 ## Draft branches
 
 A Proxy step with **Record replies** on adds real replies as **draft** branches, switched off. Open one, check it, and press **Keep** to switch it on.
+
+## Earlier versions
+
+We keep what a flow looked like before each change. See [Earlier versions of a flow](/guides/flow-versions).

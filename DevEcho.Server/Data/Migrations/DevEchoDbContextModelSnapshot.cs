@@ -15,7 +15,7 @@ partial class DevEchoDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222214336_FlowGroups";
+    public override string LastMigrationId => "20261222222206_FlowVersions";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -234,6 +234,48 @@ partial class DevEchoDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("BranchId", "Order");
 
                 b.ToTable("FlowProcessors");
+            });
+
+        modelBuilder.Entity("DevEcho.Server.Data.FlowVersion", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("TEXT")
+                    .HasColumnOrder(0);
+
+                b.Property<byte[]>("Content")
+                    .IsRequired()
+                    .HasColumnType("BLOB")
+                    .HasColumnOrder(6);
+
+                b.Property<Guid>("FlowId")
+                    .HasColumnType("TEXT")
+                    .HasColumnOrder(1);
+
+                b.Property<DateTime>("ReplacedAt")
+                    .HasColumnType("TEXT")
+                    .HasColumnOrder(2);
+
+                b.Property<string>("ReplacedBy")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("TEXT")
+                    .HasColumnOrder(3);
+
+                b.Property<long>("Size")
+                    .HasColumnType("INTEGER")
+                    .HasColumnOrder(5);
+
+                b.Property<string>("Summary")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT")
+                    .HasColumnOrder(4);
+
+                b.HasKey("Id");
+
+                b.HasIndex("FlowId", "Id");
+
+                b.ToTable("FlowVersions");
             });
 
         modelBuilder.Entity("DevEcho.Server.Data.HistoryEntry", b =>
@@ -489,6 +531,15 @@ partial class DevEchoDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("DevEcho.Server.Data.FlowBranch", null)
                     .WithMany("Processors")
                     .HasForeignKey("BranchId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("DevEcho.Server.Data.FlowVersion", b =>
+            {
+                b.HasOne("DevEcho.Server.Data.Flow", null)
+                    .WithMany()
+                    .HasForeignKey("FlowId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });

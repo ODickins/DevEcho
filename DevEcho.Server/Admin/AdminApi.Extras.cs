@@ -343,18 +343,18 @@ public static partial class AdminApi
         f.Columns?.Select(ToFieldDto).ToList(), f.Min, f.Max, f.Required, f.Scriban);
 
     /// <summary>Encrypts password fields before a flow is saved.</summary>
-    private static FlowInput ProtectSecrets(FlowInput input, ProcessorRegistry registry, SecretProtector secrets)
+    internal static FlowInput ProtectSecrets(FlowInput input, ProcessorRegistry registry, SecretProtector secrets)
     {
         foreach (var step in (input.Branches ?? []).SelectMany(b => b.Processors ?? []))
         {
-            if (step.Settings is null || !registry.TryGet(step.Type ?? string.Empty, out var processor))
+            if (step.Settings is null || !registry.TryGet((step.Type ?? string.Empty).Trim(), out var processor))
             {
                 continue;
             }
 
             foreach (var (owner, key, _) in SecretFields.Find(processor, step.Settings).ToList())
             {
-                if (owner[key] is JsonValue value && value.TryGetValue<string>(out var secret))
+                if (SecretText(owner[key]) is { } secret)
                 {
                     owner[key] = secrets.Protect(secret);
                 }
@@ -363,4 +363,12 @@ public static partial class AdminApi
 
         return input;
     }
+
+    /// <summary>A password as text; one sent as a number counts too.</summary>
+    private static string? SecretText(JsonNode? value) => value?.GetValueKind() switch
+    {
+        System.Text.Json.JsonValueKind.String => value.GetValue<string>(),
+        System.Text.Json.JsonValueKind.Number => value.ToJsonString(),
+        _ => null,
+    };
 }

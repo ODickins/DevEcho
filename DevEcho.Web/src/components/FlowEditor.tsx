@@ -5,7 +5,7 @@ import {
   Dialog, Badge, Box, Button, Card, Code, DropdownMenu, Flex, Heading, IconButton, Select, Switch, Text, TextArea,
   TextField,
 } from '@radix-ui/themes'
-import { CopyIcon, CounterClockwiseClockIcon, DotsHorizontalIcon, TrashIcon } from '@radix-ui/react-icons'
+import { CopyIcon, CounterClockwiseClockIcon, LayersIcon, DotsHorizontalIcon, TrashIcon } from '@radix-ui/react-icons'
 import {
   ApiError, api, flowToInput, HTTP_METHODS, RESPONSE_SETUP, type Branch, type Flow, type FlowInput, type FlowValidation,
   type ProcessorType,
@@ -22,6 +22,7 @@ import { DebugDialog } from './DebugDialog'
 import { ExampleRequestCard } from './ExampleRequestCard'
 import { FlowScope } from './helper/HelperScope'
 import { ScribanHelp } from './ScribanHelp'
+import { FlowVersionsDialog } from './FlowVersions'
 import { GroupField } from './GroupField'
 import { FieldError } from './FieldError'
 import { ErrorCallout, PageBody, PageHeader } from './Page'
@@ -66,6 +67,7 @@ export function FlowEditor({ flow }: { flow?: Flow }) {
   const [saveError, setSaveError] = useState<string | null>(null)
   const [checkingSave, setCheckingSave] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [showVersions, setShowVersions] = useState(false)
   // The step to open after a failed save: BranchCard selects it when seq changes.
   const [jump, setJump] = useState<{ branch: number; step: number | null; seq: number } | null>(null)
   // An unchanged group isn't sent: it may have been renamed or deleted elsewhere since the editor opened.
@@ -301,6 +303,7 @@ export function FlowEditor({ flow }: { flow?: Flow }) {
                   <DropdownMenu.Item asChild>
                     <Link to={`/history?flowId=${flow.id}`}><CounterClockwiseClockIcon /> View history</Link>
                   </DropdownMenu.Item>
+                  <DropdownMenu.Item onSelect={() => setShowVersions(true)}><LayersIcon /> Earlier versions</DropdownMenu.Item>
                   <DropdownMenu.Item onSelect={() => duplicate.mutate()}><CopyIcon /> Duplicate</DropdownMenu.Item>
                   <DropdownMenu.Separator />
                   <DropdownMenu.Item color="red" onSelect={() => setConfirmDelete(true)}><TrashIcon /> Delete flow</DropdownMenu.Item>
@@ -322,12 +325,14 @@ export function FlowEditor({ flow }: { flow?: Flow }) {
         }
       />
 
+      {flow && <FlowVersionsDialog flow={flow} dirty={dirty} open={showVersions} onOpenChange={setShowVersions} />}
+
       {flow && (
         <Dialog.Root open={confirmDelete} onOpenChange={setConfirmDelete}>
           <Dialog.Content maxWidth="440px">
             <Dialog.Title>Delete “{flow.name}”?</Dialog.Title>
             <Dialog.Description size="2">
-              Requests to {flow.pathTemplate} will stop matching this flow. We keep its history until retention removes it.
+              Requests to {flow.pathTemplate} will stop matching this flow. Its earlier versions go too. We keep its history until retention removes it.
             </Dialog.Description>
             <Flex gap="3" mt="5" justify="end">
               <Dialog.Close><Button variant="soft" color="gray">Cancel</Button></Dialog.Close>

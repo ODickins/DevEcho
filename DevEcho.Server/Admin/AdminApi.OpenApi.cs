@@ -38,7 +38,7 @@ public static partial class AdminApi
 
         // Creates a flow per endpoint, through the same checks and conflict choices as Import.
         openApi.MapPost("/import", async (OpenApiImportInput input, DevEchoDbContext db, ProcessorRegistry registry, FlowValidator validator,
-            SecretProtector secrets, FileStore files, FlowCache cache, TimeProvider time, CancellationToken ct) =>
+            SecretProtector secrets, FileStore files, FlowVersions versions, FlowCache cache, TimeProvider time, CancellationToken ct) =>
         {
             try
             {
@@ -74,7 +74,7 @@ public static partial class AdminApi
                     repeated.Add(new FlowImportProblem(-1, endpoint.Id, new Dictionary<string, string[]> { ["pathTemplate"] = [message] }, message));
                 }
 
-                var result = await ImportAsync(flows, input.OnConflict ?? "skip", db, registry, validator, secrets, files, paths, time.GetUtcNow().UtcDateTime, ct, keepGroups: true);
+                var result = await ImportAsync(flows, input.OnConflict ?? "skip", db, registry, validator, secrets, files, versions, paths, time.GetUtcNow().UtcDateTime, ct, keepGroups: true);
                 cache.Invalidate();
                 return Results.Ok(result with
                 {

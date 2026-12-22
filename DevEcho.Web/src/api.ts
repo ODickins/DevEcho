@@ -68,6 +68,44 @@ export interface FlowGroup {
   flows: number
 }
 
+/** What a flow looked like before a change. */
+export interface FlowVersion {
+  id: string
+  /** When a newer version took its place. */
+  replacedAt: string
+  replacedBy: 'edit' | 'import' | 'seed' | 'restore'
+  /** What that change touched, e.g. "Catch-all: Scriban body". */
+  summary: string
+}
+
+export interface FlowVersions {
+  /** Newest first. */
+  items: FlowVersion[]
+  /** How many we keep; 0 when versions are switched off. */
+  limit: number
+}
+
+/** One thing that differs between two versions of a flow. */
+export interface FlowChange {
+  kind: 'added' | 'removed' | 'changed'
+  /** null for the flow itself. */
+  branch: string | null
+  /** null when it's about the branch or the flow. */
+  stepNumber: number | null
+  step: string | null
+  fields: FlowFieldChange[]
+}
+
+export interface FlowFieldChange {
+  label: string
+  /** null when it wasn't there (a step uses its default then), empty when it was blank. */
+  before: string | null
+  after: string | null
+  format: 'text' | 'template' | 'code' | 'json'
+  /** A password in it changed. Passwords never leave the server, so before and after can look the same. */
+  hiddenChanged: boolean
+}
+
 /** The server's rule for group names: only the case of A to Z is ignored. */
 export const sameGroupName = (a: string, b: string) => foldCase(a) === foldCase(b)
 const foldCase = (name: string) => name.trim().replace(/[A-Z]/g, (c) => c.toLowerCase())
@@ -526,6 +564,8 @@ export interface FlowImportResult {
   created: string[]
   replaced: string[]
   skipped: string[]
+  /** Not used, because a later flow in the file has the same method and path. */
+  repeated?: string[]
   problems: { index: number; name: string | null; errors: Record<string, string[]> }[]
 }
 
@@ -800,6 +840,14 @@ export const api = {
   duplicateFlow: (id: string) => request<Flow>(`/flows/${id}/duplicate`, { method: 'POST' }),
   deleteFlow: (id: string) => request<void>(`/flows/${id}`, { method: 'DELETE' }),
   deleteFlows: (ids: string[]) => request<{ deleted: number }>('/flows/delete', { method: 'POST', body: JSON.stringify({ ids }) }),
+  flowVersions: (id: string) => request<FlowVersions>(`/flows/${id}/versions`),
+  /** What changed from a version to another one, or to the flow as it is now. */
+  flowVersionChanges: (id: string, versionId: string, to?: string) =>
+    request<FlowChange[]>(`/flows/${id}/versions/${versionId}/changes${to ? `?to=${to}` : ''}`),
+  /** Saves the flow as it was. What it replaces is kept as a version too. */
+  restoreFlowVersion: (id: string, versionId: string) => request<Flow>(`/flows/${id}/versions/${versionId}/restore`, { method: 'POST' }),
+  deleteFlowVersion: (id: string, versionId: string) => request<void>(`/flows/${id}/versions/${versionId}`, { method: 'DELETE' }),
+  deleteFlowVersions: (id: string) => request<{ deleted: number }>(`/flows/${id}/versions`, { method: 'DELETE' }),
   flowGroups: () => request<FlowGroup[]>('/flow-groups'),
   createFlowGroup: (name: string) => request<FlowGroup>('/flow-groups', { method: 'POST', body: JSON.stringify({ name }) }),
   /** Changes only what is sent. */
