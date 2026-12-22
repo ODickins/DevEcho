@@ -37,6 +37,14 @@
             }
           },
           {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
+            }
+          },
+          {
             "type": "fake-data",
             "enabled": true,
             "settings": {
@@ -111,6 +119,14 @@
             }
           },
           {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
+            }
+          },
+          {
             "type": "static-body",
             "enabled": true,
             "settings": {
@@ -137,6 +153,14 @@
                   "value": "Basic realm=\"CHS API\""
                 }
               ]
+            }
+          },
+          {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
             }
           },
           {

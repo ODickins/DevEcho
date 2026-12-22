@@ -37,6 +37,14 @@
             }
           },
           {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
+            }
+          },
+          {
             "type": "scriban-body",
             "enabled": true,
             "settings": {
@@ -94,6 +102,14 @@
             }
           },
           {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
+            }
+          },
+          {
             "type": "scriban-body",
             "enabled": true,
             "settings": {
@@ -120,6 +136,14 @@
                   "value": "req_{{ guid | string.replace '-' '' | string.slice 0 26 }}"
                 }
               ]
+            }
+          },
+          {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
             }
           },
           {

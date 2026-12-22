@@ -66,6 +66,14 @@
               "template": "{{~ t = request.json.ticket\n    id = 35435 + store.zendesk_ids.tickets.next\n    now = date.now | date.to_string \"%FT%TZ\"\n    text = t.comment.body ?? (t.comment.html_body | string.replace \"<p>\" \"\" | string.replace \"</p>\" \"\")\n    requester = 20978392 + (t.requester.email ?? \"user\" | string.size) ~}}\n{\n  \"ticket\": {\n    \"url\": \"https://example.zendesk.com/api/v2/tickets/{{ id }}.json\",\n    \"id\": {{ id }},\n    \"external_id\": {{ t.external_id | to_json }},\n    \"via\": { \"channel\": \"api\", \"source\": { \"from\": {}, \"to\": {}, \"rel\": null } },\n    \"created_at\": \"{{ now }}\",\n    \"updated_at\": \"{{ now }}\",\n    \"type\": {{ t.type | to_json }},\n    \"subject\": {{ t.subject ?? (text | string.truncate 60) | to_json }},\n    \"raw_subject\": {{ t.subject ?? (text | string.truncate 60) | to_json }},\n    \"description\": {{ text | to_json }},\n    \"priority\": {{ t.priority | to_json }},\n    \"status\": \"{{ t.status ?? 'new' }}\",\n    \"requester_id\": {{ requester }},\n    \"submitter_id\": {{ requester }},\n    \"assignee_id\": null,\n    \"group_id\": null,\n    \"tags\": {{ t.tags ?? [] | to_json }},\n    \"custom_fields\": {{ t.custom_fields ?? [] | to_json }},\n    \"is_public\": {{ t.comment.public ?? true }},\n    \"brand_id\": 360000000001\n  },\n  \"audit\": {\n    \"id\": {{ 1000000000 + id }},\n    \"ticket_id\": {{ id }},\n    \"created_at\": \"{{ now }}\",\n    \"author_id\": {{ requester }},\n    \"events\": [{ \"id\": {{ 2000000000 + id }}, \"type\": \"Comment\", \"body\": {{ text | to_json }}, \"public\": {{ t.comment.public ?? true }} }]\n  }\n}",
               "contentType": "application/json"
             }
+          },
+          {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
+            }
           }
         ]
       },
@@ -99,6 +107,14 @@
             }
           },
           {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
+            }
+          },
+          {
             "type": "scriban-body",
             "enabled": true,
             "settings": {
@@ -125,6 +141,14 @@
                   "value": "Basic realm=\"Web Password\""
                 }
               ]
+            }
+          },
+          {
+            "type": "delay",
+            "enabled": true,
+            "settings": {
+              "milliseconds": 80,
+              "randomMarginPercent": 25
             }
           },
           {

@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using DevEcho.Server.Admin;
 using DevEcho.Server.Messages;
+using DevEcho.Server.Processing.Processors;
 
 namespace DevEcho.Tests;
 
@@ -42,6 +43,29 @@ public sealed partial class FlowTemplateTests(FlowTemplateTests.Host host) : ICl
         var response = await host.Client.PostAsJsonAsync("/admin/api/flows/validate", flow, TestContext.Current.CancellationToken);
         var result = await response.Content.ReadFromJsonAsync<FlowValidationDto>(TestContext.Current.CancellationToken);
         Assert.True(result!.Valid, $"{id}: {result.ErrorMessage} {JsonSerializer.Serialize(result.Errors)}");
+    }
+
+    [Theory]
+    [MemberData(nameof(TemplateIds))]
+    public async Task Every_branch_waits_like_a_real_service(string id)
+    {
+        var text = await File.ReadAllTextAsync(Path.Combine(TemplatesFolder, id + ".json"), TestContext.Current.CancellationToken);
+        var flow = Assert.Single(JsonSerializer.Deserialize<List<FlowInput>>(text, Web)!);
+        Assert.All(flow.Branches!, branch =>
+        {
+            var processors = branch.Processors!.ToList();
+            var delay = Assert.Single(processors, p => p.Type == DelayProcessor.TypeName);
+            Assert.True(delay.Enabled);
+            var settings = delay.Settings.Deserialize<DelaySettings>(Web)!;
+            Assert.Equal(80, settings.Milliseconds);
+            Assert.Equal(25, settings.RandomMarginPercent);
+
+            // A validation failure ends the branch, so the wait comes first. Stores are saved before the wait,
+            // so a second call made meanwhile already sees them.
+            var position = processors.IndexOf(delay);
+            Assert.DoesNotContain(processors.Take(position), p => p.Type == "validate-request");
+            Assert.DoesNotContain(processors.Skip(position), p => p.Type == "store");
+        });
     }
 
     [Theory]
@@ -209,24 +233,24 @@ public sealed partial class FlowTemplateTests(FlowTemplateTests.Host host) : ICl
             () => null,
             () => new StringContent("hello", Encoding.UTF8, "text/plain"),
         ];
-        foreach (var withHeaders in new[] { true, false })
-        {
-            foreach (var makeBody in bodies)
-            {
-                var content = makeBody();
-                using var request = new HttpRequestMessage(new HttpMethod(happy.Method), path) { Content = content };
-                foreach (var (header, value) in withHeaders ? happy.Headers ?? [] : [])
-                {
-                    request.Headers.TryAddWithoutValidation(header, ExpandHeader(value));
-                }
 
-                using var response = await host.Client.SendAsync(request, TestContext.Current.CancellationToken);
-                var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-                // SOAP answers faults with 500 on purpose; that's the service's error, not a failure.
-                var soapFault = body.Contains("Fault>", StringComparison.Ordinal) && id.StartsWith("soap/", StringComparison.Ordinal);
-                Assert.True((int)response.StatusCode < 500 || soapFault,
-                    $"{id} answered {(int)response.StatusCode} to {content?.Headers.ContentType?.MediaType ?? "no body"} ({(withHeaders ? "with" : "without")} headers): {body}");
+        // Sent side by side: every template has a Delay step, and one at a time the waits would add up to a minute.
+        await Task.WhenAll(new[] { true, false }.SelectMany(withHeaders => bodies.Select(makeBody => SendAsync(withHeaders, makeBody()))));
+
+        async Task SendAsync(bool withHeaders, HttpContent? content)
+        {
+            using var request = new HttpRequestMessage(new HttpMethod(happy.Method), path) { Content = content };
+            foreach (var (header, value) in withHeaders ? happy.Headers ?? [] : [])
+            {
+                request.Headers.TryAddWithoutValidation(header, ExpandHeader(value));
             }
+
+            using var response = await host.Client.SendAsync(request, TestContext.Current.CancellationToken);
+            var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+            // SOAP answers faults with 500 on purpose; that's the service's error, not a failure.
+            var soapFault = body.Contains("Fault>", StringComparison.Ordinal) && id.StartsWith("soap/", StringComparison.Ordinal);
+            Assert.True((int)response.StatusCode < 500 || soapFault,
+                $"{id} answered {(int)response.StatusCode} to {content?.Headers.ContentType?.MediaType ?? "no body"} ({(withHeaders ? "with" : "without")} headers): {body}");
         }
     }
 
