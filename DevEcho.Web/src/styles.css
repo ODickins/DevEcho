@@ -729,3 +729,14 @@ html, body, #root {
 .rt-BaseMenuContent.rt-variant-solid .rt-BaseMenuItem[data-highlighted] .rt-Text {
   color: inherit;
 }
+
+/* What doesn't match the spec, under the callout's title. */
+.spec-problems {
+  max-height: 200px;
+  overflow-y: auto;
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-4);
+  overflow-wrap: anywhere;
+}
+/* In the Test dialog the answer itself needs the room. */
+.spec-problems-short .spec-problems { max-height: 84px; }

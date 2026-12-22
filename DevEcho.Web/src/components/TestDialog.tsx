@@ -7,10 +7,11 @@ import {
   TextField, Tooltip,
 } from '@radix-ui/themes'
 import {
-  BookmarkIcon, CheckCircledIcon, CheckIcon, CopyIcon, CounterClockwiseClockIcon, CrossCircledIcon, ExclamationTriangleIcon, LockClosedIcon, MagicWandIcon,
+  BookmarkIcon, CheckIcon, CopyIcon, CounterClockwiseClockIcon, ExclamationTriangleIcon, LockClosedIcon, MagicWandIcon,
   PaperPlaneIcon, PlayIcon,
 } from '@radix-ui/react-icons'
 import { api, ApiError, HTTP_METHODS, type FlowInput, type FlowTestResult, type HistoryDetail, type TestRequest } from '../api'
+import { SpecMismatch, StepIcon } from './StepOutcome'
 import { CodeEditor } from './code/CodeEditor'
 import { methodColor, statusColor } from '../format'
 import { base64ToBytes, decodeLossy, tryDecodeUtf8 } from '../body'
@@ -386,7 +387,8 @@ function ResultPane({ result, enabled }: { result: FlowTestResult; enabled: bool
           </Callout.Root>
         </Box>
       )}
-      <Tabs.List mt="3" size="2">
+      {result.steps.some((s) => s.success && s.problems?.length) && <Box px="4" pt="3" flexShrink="0" className="spec-problems-short"><SpecMismatch steps={result.steps} size="1" /></Box>}
+      <Tabs.List mt="3" size="2" style={{ flexShrink: 0 }}>
         <Tabs.Trigger value="body">Body</Tabs.Trigger>
         <Tabs.Trigger value="headers">Headers ({Object.keys(result.headers).length})</Tabs.Trigger>
         <Tabs.Trigger value="trace">Trace ({result.steps.length})</Tabs.Trigger>
@@ -412,9 +414,9 @@ function ResultPane({ result, enabled }: { result: FlowTestResult; enabled: bool
               {result.steps.map((step, i) => (
                 <Box key={i} px="3" py="2" style={{ border: '1px solid var(--gray-a4)', borderRadius: 'var(--radius-3)' }}>
                   <Flex gap="2" align="center">
-                    {step.success ? <CheckCircledIcon color="var(--green-9)" /> : <CrossCircledIcon color="var(--red-9)" />}
+                    <StepIcon step={step} />
                     <Text size="2" weight="medium" style={{ flexGrow: 1 }}>{i + 1}. {step.name}</Text>
-                    {step.statusCode !== null && <Badge color={statusColor(step.statusCode)}>{step.statusCode}</Badge>}
+                    {!step.skipped && step.statusCode !== null && <Badge color={statusColor(step.statusCode)}>{step.statusCode}</Badge>}
                     <Text size="1" color="gray">{step.durationMs.toFixed(1)} ms</Text>
                   </Flex>
                   {step.note && <Text as="p" size="1" color="gray" mt="1">{step.note}</Text>}

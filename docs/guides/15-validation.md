@@ -33,6 +33,7 @@ The server is the one place the rules live, so the editor, the API and imports a
 | Post to inbox | Channel and body are filled in; a channel is at most 200 characters. |
 | Send email | From, To and Cc are email addresses; the SMTP host is a host name; a sign-in has a username and password. |
 | Validate request | The JSON schema or OpenAPI description can be read, and the step checks something. |
+| Check response | The OpenAPI description can be read, and the step is the last one in its branch. |
 | Auth check | The secret or public key for the chosen signature; users for Basic; a header name and keys for API key. |
 | Stateful store | At least one action, each naming a field; **Add to** needs a number. |
 | CORS | Origins look like `http://localhost:3000`, with no path. |

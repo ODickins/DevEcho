@@ -50,7 +50,7 @@ public static partial class AdminApi
                     return SpecProblem("Pick at least one endpoint to import.");
                 }
 
-                var builder = new OpenApiFlowBuilder(spec, input.PathPrefix ?? spec.BasePath, input.UseExamples);
+                var builder = new OpenApiFlowBuilder(spec, input.PathPrefix ?? spec.BasePath, input.UseExamples, input.CheckAnswers ? OpenApiContract.ParseLarge(input.Text!) : null);
 
                 // Specs can list one route twice (AWS ones tell operations apart after a # or ?). A flow has only
                 // method and path to go by, so the first one is imported and the others are reported.
@@ -187,4 +187,4 @@ public sealed record OpenApiEndpointDto(string Id, string Method, string Path, s
 /// <param name="PathPrefix">In front of every path; null uses the spec's own base path and "" uses none.</param>
 /// <param name="UseExamples">Answer with the spec's examples where it has them, instead of fake data.</param>
 /// <param name="OnConflict">skip | replace | keep, as for Import.</param>
-public sealed record OpenApiImportInput(string? Text, IReadOnlyList<string>? Endpoints = null, string? PathPrefix = null, bool UseExamples = false, string? OnConflict = null);
+public sealed record OpenApiImportInput(string? Text, IReadOnlyList<string>? Endpoints = null, string? PathPrefix = null, bool UseExamples = false, string? OnConflict = null, bool CheckAnswers = false);

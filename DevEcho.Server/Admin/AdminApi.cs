@@ -41,7 +41,7 @@ public static partial class AdminApi
         api.MapGet("/processors", (ProcessorRegistry registry) =>
             registry.All
                 .OrderBy(p => p.Name)
-                .Select(p => new ProcessorTypeDto(p.Type, p.Name, p.Description, p.Category, p.IsBodyWriter, p.Fields.Select(ToFieldDto).ToList(), p.DefaultSettings)));
+                .Select(p => new ProcessorTypeDto(p.Type, p.Name, p.Description, p.Category, p.IsBodyWriter, p.Fields.Select(ToFieldDto).ToList(), p.DefaultSettings, p.RunsLast)));
 
         api.MapPost("/templates/validate", (TemplateValidationInput input) =>
         {

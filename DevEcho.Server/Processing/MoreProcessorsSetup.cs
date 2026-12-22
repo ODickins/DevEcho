@@ -35,6 +35,7 @@ public static class MoreProcessorsSetup
         services.AddSingleton<IProcessor, LoadLatencyProcessor>();
         services.AddSingleton<IProcessor, TimeWindowProcessor>();
         services.AddSingleton<IProcessor, FreezeClockProcessor>();
+        services.AddSingleton<IProcessor, CheckResponseProcessor>();
         services.AddSingleton<IProcessor, NoteProcessor>();
         services.AddSingleton<IProcessor, BreakpointProcessor>();
         services.AddSingleton<IProcessor, TagRequestProcessor>();

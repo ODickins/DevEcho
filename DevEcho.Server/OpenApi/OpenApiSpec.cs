@@ -117,9 +117,11 @@ public sealed partial class OpenApiSpec
             url = url.Replace($"{{{name}}}", variable.Default, StringComparison.Ordinal);
         }
 
-        var path = Origin().Replace(url, string.Empty);
-        return NormalizePrefix(path.Split('?', '#')[0]);
+        return PathOfUrl(url);
     }
+
+    /// <summary>"/api/v3" for https://example.com/api/v3?x=1; empty when there is no path.</summary>
+    internal static string PathOfUrl(string url) => NormalizePrefix(Origin().Replace(url, string.Empty).Split('?', '#')[0]);
 
     /// <summary>"" or "/api/v3": one slash in front, none at the end.</summary>
     public static string NormalizePrefix(string? prefix)
@@ -132,7 +134,7 @@ public sealed partial class OpenApiSpec
     /// OpenAPI paths are nearly route templates. We drop ?query and #fragment (AWS specs use them to tell operations
     /// apart), turn {+name} and {name*} into plain parameters, and replace characters a route parameter can't have.
     /// </summary>
-    private static string ToFlowPath(string rawPath) =>
+    internal static string ToFlowPath(string rawPath) =>
         "/" + PathParameter().Replace(PathOnly(rawPath), m => $"{{{RouteName(m.Groups[1].Value)}}}").TrimStart('/');
 
     private static string PathOnly(string rawPath)

@@ -154,6 +154,7 @@ public sealed class EchoHandler(
         {
             response.Headers.Remove("X-DevEcho-Error");
             response.Headers.Remove("X-DevEcho-Unmatched");
+            response.Headers.Remove(Processing.Processors.CheckResponseProcessor.MismatchHeader);
         }
 
         if (matchedFlow is not null && settings.DiagnosticHeaders)
