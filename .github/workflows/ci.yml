@@ -1,7 +1,7 @@
 name: ci
 
 # Builds and tests on every push and pull request, then publishes the image to GHCR:
-#   ghcr.io/odickins/devecho:<branch>        every push to a branch (initial-development, main, ...)
+#   ghcr.io/odickins/devecho:<branch>        every push to a branch (main, ...)
 #   ghcr.io/odickins/devecho:sha-<short sha> every push
 #   ghcr.io/odickins/devecho:latest          pushes to main
 #   ghcr.io/odickins/devecho:1.2.3, 1.2, 1   tags v1.2.3

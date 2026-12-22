@@ -39,7 +39,7 @@ Images are built for `linux/amd64` and `linux/arm64` and published to `ghcr.io/o
 | --- | --- |
 | `latest` | The newest build of `main` |
 | `1.2.3`, `1.2`, `1` | Releases (git tags `v1.2.3`) |
-| `<branch>`, e.g. `initial-development` | The newest build of a branch |
+| `<branch>`, e.g. `main` | The newest build of a branch |
 | `sha-<commit>` | One exact commit |
 
 ## Screenshots
@@ -74,7 +74,7 @@ docker compose up --build
 - Mocks: http://localhost:5080/your/path
 - Admin UI: http://localhost:5080/admin/
 
-Locally:
+Locally (needs the .NET 11 SDK and Node 22.22 or later):
 
 ```powershell
 cd DevEcho.Web; npm install; npm run build; cd ..   # builds the UI into DevEcho.Server/wwwroot
