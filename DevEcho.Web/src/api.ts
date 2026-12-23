@@ -134,6 +134,8 @@ export interface ProcessorField {
   required?: boolean
   /** A text field that runs as a Scriban template: one line (a URL, a key) or a block (a body). */
   scriban?: 'line' | 'block' | null
+  /** For 'headers' sent to other systems: a row with secret: true is stored encrypted and never shown again. */
+  canBeSecret?: boolean
 }
 
 export type ProcessorCategory = 'setup' | 'body' | 'calls' | 'checks' | 'data' | 'timing' | 'protocols' | 'response' | 'other'

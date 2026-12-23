@@ -8,8 +8,21 @@ public static class OutboundHttp
 {
     public const string ClientName = "devecho-outbound";
 
+    /// <summary>Like <see cref="ClientName"/>, for URLs that hold a secret: HttpClient itself logs and traces nothing about the call.</summary>
+    public const string QuietClientName = "devecho-outbound-quiet";
+
     /// <summary>Largest answer we read from another system (Proxy, Webhook, Callback later): 32 MB.</summary>
     public const int MaxResponseBytes = 32 * 1024 * 1024;
+
+    public static HttpClient Client(IHttpClientFactory clients, bool secretUrl) => clients.CreateClient(secretUrl ? QuietClientName : ClientName);
+
+    /// <summary>Builds a request with its secrets filled in.</summary>
+    public static HttpRequestMessage Build(string method, string url, IReadOnlyCollection<KeyValuePair<string, string>> headers, string? body, OutgoingSecrets secrets)
+    {
+        var contentType = headers.LastOrDefault(h => h.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase)).Value;
+        return Build(method, secrets.Fill(url, SecretPlace.Url), secrets.Fill(headers),
+            Utf8(body is null ? null : secrets.Fill(body, OutgoingSecrets.PlaceInBody(contentType, body))));
+    }
 
     /// <summary>Builds a request. Content headers (Content-Type etc.) go on the body, the rest on the request.</summary>
     public static HttpRequestMessage Build(string method, string url, IEnumerable<KeyValuePair<string, string>> headers, byte[]? body, string? contentType = null)

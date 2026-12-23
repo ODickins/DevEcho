@@ -38,6 +38,20 @@ internal static class Field
         new(key, label, ProcessorFieldKinds.Headers,
             new JsonArray(rows.Select(r => (JsonNode)new JsonObject { ["name"] = r.Name, ["value"] = r.Value }).ToArray()), help);
 
+    /// <summary>Headers we send to another system: each can be marked secret.</summary>
+    public static ProcessorField SentHeaders(string key, string label, string? help = null, params (string Name, string Value)[] rows) =>
+        Headers(key, label, help, rows) with { CanBeSecret = true };
+
+    /// <summary>Named secrets the step's templates write as {{ secrets.name }}.</summary>
+    public static ProcessorField Secrets(string where) =>
+        new(Calls.OutgoingSecrets.FieldKey, "Secret values", ProcessorFieldKinds.Rows, new JsonArray(),
+            $"Write {{{{ secrets.name }}}} in {where}. Encrypted when you save, filled in as we send, and never shown again.",
+            Columns:
+            [
+                Text("name", "Name") with { Required = true },
+                new ProcessorField("value", "Value", ProcessorFieldKinds.Password),
+            ]);
+
     /// <summary>A select. Options are "value" or "value=Label".</summary>
     public static ProcessorField Select(string key, string label, string[] options, string? help = null, string? visibleWhen = null, string? value = null)
     {

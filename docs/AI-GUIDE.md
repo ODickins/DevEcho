@@ -180,6 +180,8 @@ Numbers can be JSON numbers or strings (`200` or `"200"`). Rows (headers, action
 
 Never put real secrets in a seed file. Any password or secret setting (Send email password, Publish message connection strings, Auth check / Issue token / Verify signature secrets) can be written as `{{ env.NAME }}`, and DevEcho reads that environment variable when the step runs. Set the variable on the DevEcho container, for example from an Aspire secret parameter. Export writes secrets this way as `{{ env.DEVECHO_<FLOW>_<FIELD> }}`.
 
+For what a step sends to another system, mark the header (`webhook`, `callback-later`, `proxy`, `record-replay` `headers`; `publish-message` `properties`): `{ "name": "X-Api-Key", "value": "{{ env.CARRIER_KEY }}", "secret": true }`. A secret header is the whole value, not a template. For part of a URL, header or body, `webhook`, `callback-later` and `publish-message` take `"secrets": [ { "name": "token", "value": "{{ env.CARRIER_TOKEN }}" } ]`, used as `{{ secrets.token }}`. Both show as dots everywhere. A saved one comes back as `enc:...`; send it back unchanged to keep it. It only works for the host it was saved for, so send the value again when the URL's host changes.
+
 ## Rules every flow must follow
 
 The server enforces these on validate, save, import and seed. A seed flow that breaks one is skipped (logged, and `/admin/health/startup` goes `Degraded`).
@@ -251,13 +253,13 @@ The ones you will use most when mocking an upstream:
 | `latency-profile` | Realistic latency percentiles. | `minMs`, `p50Ms`, `p95Ms`, `p99Ms`, `maxMs` |
 | `fault-injection` | Random or every-Nth failures, hangs, dropped connections. | `when` `random`/`nth`/`always`, `chance`, `everyN`, `fault` `error`/`hang`/`drop`/`truncate`, `status`, `body` |
 | `rate-limit` | 429 after N calls per window. | `key`, `limit`, `windowSeconds` |
-| `webhook` | Calls out (now). | `method`, `url`, `headers`, `body`, `saveAs`, `waitForResponse` |
+| `webhook` | Calls out (now). | `method`, `url`, `headers`, `body`, `secrets`, `saveAs`, `waitForResponse` |
 | `post-to-inbox` | Posts a message to the Messages tab of the DevEcho Inbox: fake SMS, push, any event. Nothing is sent on. | `channel` (required, such as `SMS`), `title`, `from`, `to`, `body`, `details` (name/value rows), `saveAs` (default `posted`, has `id`) |
-| `publish-message` | Publishes to a queue or topic, or posts it to the DevEcho Inbox. | `deliverTo` `inbox` (no broker or connection settings needed)/`broker` (the default when left out); `broker` `rabbitmq`/`kafka`/`serviceBus`/`sqs`; RabbitMQ `amqpUri`, `exchange`, `routingKey`; Kafka `bootstrapServers`, `topic`, `key`; Service Bus `connectionString`, `entity`, `subject`; SQS `queueUrl`, `region`, `serviceUrl`, `accessKeyId`, `secretAccessKey`, `messageGroupId`; all: `body`, `properties`, `saveAs` (default `message`) |
-| `callback-later` | Calls out after a delay (async callbacks). | `url`, `body`, `delayMs`, `retries` |
+| `publish-message` | Publishes to a queue or topic, or posts it to the DevEcho Inbox. | `deliverTo` `inbox` (no broker or connection settings needed)/`broker` (the default when left out); `broker` `rabbitmq`/`kafka`/`serviceBus`/`sqs`; RabbitMQ `amqpUri`, `exchange`, `routingKey`; Kafka `bootstrapServers`, `topic`, `key`; Service Bus `connectionString`, `entity`, `subject`; SQS `queueUrl`, `region`, `serviceUrl`, `accessKeyId`, `secretAccessKey`, `messageGroupId`; all: `body`, `properties`, `secrets`, `saveAs` (default `message`) |
+| `callback-later` | Calls out after a delay (async callbacks). | `url`, `headers`, `body`, `secrets`, `delayMs`, `retries` |
 | `send-email` | Sends mail to the DevEcho Inbox or a real SMTP server. | `deliverTo` `inbox`/`smtp`, `from`, `to`, `cc`, `subject`, `bodyFormat` `text`/`html`, `body` |
-| `proxy` | Forwards to the real upstream. | `baseUrl`, `recordReplies` (turns real replies into draft branches) |
-| `record-replay` | Calls the real API once, replays after. | `baseUrl`, `mode`, `matchOn`, `storeName` |
+| `proxy` | Forwards to the real upstream. | `baseUrl`, `headers` (added to the caller's), `recordReplies` (turns real replies into draft branches) |
+| `record-replay` | Calls the real API once, replays after. | `baseUrl`, `headers` (added to the caller's), `mode`, `matchOn`, `storeName` |
 | `expectations` | Counts calls for test assertions. | `name`, `value` (template recorded per call) |
 | `note` | Does nothing; a comment for people reading the branch. Use it to explain why a branch or step exists. | `text` (plain text, up to 4000 characters, never a template) |
 | `todo` | Does nothing; a reminder of unfinished work. The flow gets a "to do" badge on the Flows page. | `text` (plain text, up to 4000 characters) |

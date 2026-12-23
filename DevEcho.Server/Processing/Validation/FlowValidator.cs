@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
 using DevEcho.Server.Admin;
+using DevEcho.Server.Calls;
 
 namespace DevEcho.Server.Processing.Validation;
 
@@ -12,12 +13,14 @@ namespace DevEcho.Server.Processing.Validation;
 public sealed class FlowValidator
 {
     private readonly ProcessorRegistry _registry;
+    private readonly SecretProtector _secrets;
     private readonly Dictionary<string, IProcessorValidator> _validators;
     private readonly ConcurrentDictionary<string, JsonObject?> _defaults = new(StringComparer.OrdinalIgnoreCase);
 
-    public FlowValidator(ProcessorRegistry registry, IEnumerable<IProcessorValidator> validators)
+    public FlowValidator(ProcessorRegistry registry, IEnumerable<IProcessorValidator> validators, SecretProtector secrets)
     {
         _registry = registry;
+        _secrets = secrets;
         _validators = new Dictionary<string, IProcessorValidator>(StringComparer.OrdinalIgnoreCase);
         foreach (var validator in validators)
         {
@@ -62,6 +65,7 @@ public sealed class FlowValidator
         var scope = new SettingsScope(step.Settings, step.Path, processor.Fields, errors, defaults);
         _validators.TryGetValue(processor.Type, out var validator);
         FieldRules.Apply(scope, validator?.LegacyOptions);
+        SecretRules.Apply(scope, processor, _secrets);
         if (validator is not null)
         {
             try

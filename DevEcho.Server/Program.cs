@@ -117,6 +117,16 @@ builder.Services.AddHttpClient(OutboundHttp.ClientName, client => client.MaxResp
         ConnectCallback = services.GetRequiredService<NetworkRules>().ConnectCallback,
     })
     .AddHttpMessageHandler<AdminPathGuardHandler>();
+// The same for URLs that hold a secret. Without a propagator HttpClient makes no trace span, which would carry the URL.
+builder.Services.AddHttpClient(OutboundHttp.QuietClientName, client => client.MaxResponseContentBufferSize = OutboundHttp.MaxResponseBytes)
+    .ConfigurePrimaryHttpMessageHandler(services => new SocketsHttpHandler
+    {
+        AllowAutoRedirect = false,
+        ConnectCallback = services.GetRequiredService<NetworkRules>().ConnectCallback,
+        ActivityHeadersPropagator = null,
+    })
+    .AddHttpMessageHandler<AdminPathGuardHandler>()
+    .RemoveAllLoggers();
 builder.Services.AddSingleton<CallbackService>();
 builder.Services.AddSingleton<ProxyRecorder>();
 builder.Services.AddSingleton<FileStore>();

@@ -386,9 +386,9 @@ public static partial class AdminApi
 
     private static ProcessorFieldDto ToFieldDto(ProcessorField f) => new(
         f.Key, f.Label, f.Kind, f.Default?.DeepClone(), f.Help, f.Options, f.OptionLabels, f.VisibleWhen,
-        f.Columns?.Select(ToFieldDto).ToList(), f.Min, f.Max, f.Required, f.Scriban);
+        f.Columns?.Select(ToFieldDto).ToList(), f.Min, f.Max, f.Required, f.Scriban, f.CanBeSecret);
 
-    /// <summary>Encrypts password fields before a flow is saved.</summary>
+    /// <summary>Encrypts passwords and secrets before a flow is saved.</summary>
     internal static FlowInput ProtectSecrets(FlowInput input, ProcessorRegistry registry, SecretProtector secrets)
     {
         foreach (var step in (input.Branches ?? []).SelectMany(b => b.Processors ?? []))
@@ -398,11 +398,13 @@ public static partial class AdminApi
                 continue;
             }
 
-            foreach (var (owner, key, _) in SecretFields.Find(processor, step.Settings).ToList())
+            // Read first: it can depend on a setting that is about to be encrypted.
+            var destination = processor.SecretDestination(step.Settings) ?? string.Empty;
+            foreach (var (owner, key, _, sent) in SecretFields.Find(processor, step.Settings).ToList())
             {
                 if (SecretText(owner[key]) is { } secret)
                 {
-                    owner[key] = secrets.Protect(secret);
+                    owner[key] = sent ? secrets.ProtectFor(secret, destination) : secrets.Protect(secret);
                 }
             }
         }

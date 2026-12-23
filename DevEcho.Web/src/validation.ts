@@ -181,7 +181,7 @@ export function checksNow(field: ProcessorField, before: unknown, after: unknown
   const a = Array.isArray(before) ? before : []
   const b = Array.isArray(after) ? after : []
   if (a.length !== b.length) return true
-  if (field.kind === 'headers') return false
+  if (field.kind === 'headers') return b.some((row, i) => row?.secret !== a[i]?.secret)
   for (let i = 0; i < b.length; i++) {
     if (a[i] === b[i]) continue
     const oldRow = (a[i] ?? {}) as Record<string, unknown>

@@ -6,6 +6,9 @@ public sealed class HeaderSetting
 {
     public string Name { get; set; } = string.Empty;
     public string Value { get; set; } = string.Empty;
+
+    /// <summary>Stored encrypted, used as written and never shown again. Only for headers we send to other systems.</summary>
+    public bool Secret { get; set; }
 }
 
 public sealed class ResponseSetupSettings

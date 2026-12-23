@@ -35,6 +35,8 @@ export function ProcessorCard({ step, type, index, locked, canMoveUp, canMoveDow
   const fields = type?.fields.filter((field) => isFieldVisible(field, shown)) ?? []
   // Errors no field below shows (an unknown type, a hidden setting, a rule across settings): listed under the header.
   const otherErrors = unclaimedStepErrors(errors, prefix, fields.map((f) => f.key))
+  // A saved secret belongs to where the step sends. Any setting can change that, so its error shows as soon as one is left.
+  const sentSecrets = fields.filter((f) => JSON.stringify(settings[f.key] ?? '').includes('"enc:to:')).map((f) => f.key)
   const setField = (field: ProcessorField, value: unknown) => {
     const before = settings[field.key]
     onChange({ ...step, settings: { ...settings, [field.key]: value } })
@@ -98,7 +100,7 @@ export function ProcessorCard({ step, type, index, locked, canMoveUp, canMoveDow
         <div className="field-grid">
           {fields.map((field) => (
             <div key={field.key} className={`field-cell field-${fieldSize(field)}`}
-              onBlur={onLeave(() => validation.touch(`${prefix}.${field.key}`))}>
+              onBlur={onLeave(() => [field.key, ...sentSecrets].forEach((key) => validation.touch(`${prefix}.${key}`)))}>
               <ProcessorFieldEditor
                 field={field}
                 value={shown[field.key]}

@@ -65,9 +65,13 @@ public sealed class DevEchoFactory : WebApplicationFactory<Program>
         }
 
         // Outbound calls (Webhook, Proxy, Callback later) to http://localhost go to this in-memory server.
-        builder.ConfigureServices(services => services
-            .AddHttpClient(DevEcho.Server.Calls.OutboundHttp.ClientName)
-            .ConfigurePrimaryHttpMessageHandler(() => Server.CreateHandler()));
+        builder.ConfigureServices(services =>
+        {
+            foreach (var name in new[] { DevEcho.Server.Calls.OutboundHttp.ClientName, DevEcho.Server.Calls.OutboundHttp.QuietClientName })
+            {
+                services.AddHttpClient(name).ConfigurePrimaryHttpMessageHandler(() => Server.CreateHandler());
+            }
+        });
     }
 
     protected override void Dispose(bool disposing)

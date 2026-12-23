@@ -37,7 +37,7 @@ public sealed class CallbackService(
         if (Interlocked.Increment(ref _pending) > MaxPending)
         {
             Interlocked.Decrement(ref _pending);
-            logger.LogWarning("Dropped a callback to {Url}: {Max} callbacks are already waiting", callback.Url, MaxPending);
+            logger.LogWarning("Dropped a callback to {Url}: {Max} callbacks are already waiting", callback.Secrets.Mask(callback.Url), MaxPending);
             RecordDropped(callback, parentRequestId, flow);
             return;
         }
@@ -73,7 +73,10 @@ public sealed class CallbackService(
         activity?.SetTag(DevEchoTelemetry.FlowId, flow?.Id.ToString());
         activity?.SetTag(DevEchoTelemetry.FlowName, flow?.Name);
 
-        var bodyBytes = OutboundHttp.Utf8(callback.Body);
+        // What we keep and show has dots for secrets; only the request itself gets the real ones.
+        var secrets = callback.Secrets;
+        var shownUrl = secrets.Mask(callback.Url);
+        var bodyBytes = OutboundHttp.Utf8(callback.Body is null ? null : secrets.Mask(callback.Body));
         var max = options.CurrentValue.MaxCapturedBodyLength;
         var stopwatch = Stopwatch.StartNew();
         var attempts = 0;
@@ -90,15 +93,20 @@ public sealed class CallbackService(
             error = null;
             try
             {
-                using var message = OutboundHttp.Build(callback.Method, callback.Url, callback.Headers, bodyBytes);
+                using var message = OutboundHttp.Build(callback.Method, callback.Url, callback.Headers, callback.Body, secrets);
                 requestHeaders = OutboundHttp.Headers(message);
+                foreach (var (name, value) in callback.Headers.Where(h => secrets.In(h.Value)))
+                {
+                    requestHeaders[name] = secrets.Mask(value);
+                }
+
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stopping);
                 timeout.CancelAfter(TimeSpan.FromSeconds(30));
-                using var response = await clients.CreateClient(OutboundHttp.ClientName).SendAsync(message, timeout.Token);
+                using var response = await OutboundHttp.Client(clients, secretUrl: secrets.In(callback.Url)).SendAsync(message, timeout.Token);
                 status = (int)response.StatusCode;
-                responseHeaders = OutboundHttp.Headers(response);
+                responseHeaders = secrets.CleanReply(OutboundHttp.Headers(response));
                 responseType = response.Content.Headers.ContentType?.ToString();
-                responseBody = await response.Content.ReadAsByteArrayAsync(timeout.Token);
+                responseBody = secrets.CleanReply(await response.Content.ReadAsByteArrayAsync(timeout.Token), responseType);
                 if (status < 500)
                 {
                     break;
@@ -108,7 +116,7 @@ public sealed class CallbackService(
             }
             catch (Exception ex) when (!stopping.IsCancellationRequested)
             {
-                error = ex is ProcessorException or BlockedDestinationException ? ex.Message : $"{ex.GetType().Name}: {ex.Message}";
+                error = secrets.Clean(ex is ProcessorException or BlockedDestinationException ? ex.Message : $"{ex.GetType().Name}: {ex.Message}");
                 if (ex is BlockedDestinationException || ex.InnerException is BlockedDestinationException)
                 {
                     break; // trying again won't change where the URL points
@@ -141,7 +149,7 @@ public sealed class CallbackService(
         if (error is not null)
         {
             activity.Fail(error);
-            logger.LogInformation("Callback {Method} {Url} failed after {Attempts} attempt(s): {Error}", callback.Method, callback.Url, attempts, error);
+            logger.LogInformation("Callback {Method} {Url} failed after {Attempts} attempt(s): {Error}", callback.Method, shownUrl, attempts, error);
         }
 
         var uri = Uri.TryCreate(callback.Url, UriKind.Absolute, out var parsed) ? parsed : null;
@@ -155,8 +163,8 @@ public sealed class CallbackService(
             FlowName = flow?.Name,
             BranchName = attempts > 1 ? $"{attempts} attempts" : null,
             Method = callback.Method.ToUpperInvariant(),
-            Path = uri is null ? callback.Url : uri.GetLeftPart(UriPartial.Path),
-            QueryString = string.IsNullOrEmpty(uri?.Query) ? null : uri.Query,
+            Path = callback.Secrets.Mask(uri is null ? callback.Url : uri.GetLeftPart(UriPartial.Path)),
+            QueryString = string.IsNullOrEmpty(uri?.Query) ? null : callback.Secrets.Mask(uri.Query),
             RemoteIp = null,
             RequestHeaders = JsonSerializer.Serialize(requestHeaders, JsonOptions),
             RequestBodyData = Capture(bodyBytes ?? [], max),
@@ -187,8 +195,8 @@ public sealed class CallbackService(
             FlowId = flow?.Id,
             FlowName = flow?.Name,
             Method = callback.Method.ToUpperInvariant(),
-            Path = uri is null ? callback.Url : uri.GetLeftPart(UriPartial.Path),
-            QueryString = string.IsNullOrEmpty(uri?.Query) ? null : uri.Query,
+            Path = callback.Secrets.Mask(uri is null ? callback.Url : uri.GetLeftPart(UriPartial.Path)),
+            QueryString = string.IsNullOrEmpty(uri?.Query) ? null : callback.Secrets.Mask(uri.Query),
             RequestHeaders = "{}",
             ResponseHeaders = "{}",
             Error = $"Not sent: {MaxPending} callbacks were already waiting.",

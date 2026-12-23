@@ -226,10 +226,12 @@ public sealed class FlowComparer(ProcessorRegistry registry, SecretProtector sec
                 {
                     case JsonValueKind.Object:
                         writer.WriteStartObject();
+                        var secretHeader = field.CanBeSecret && IsSecretHeader(node);
                         foreach (var property in node.EnumerateObject())
                         {
                             writer.WritePropertyName(property.Name);
-                            Write(property.Value, secret || secretColumns.Contains(property.Name));
+                            Write(property.Value, secret || secretColumns.Contains(property.Name)
+                                || (secretHeader && property.Name.Equals("value", StringComparison.OrdinalIgnoreCase)));
                         }
 
                         writer.WriteEndObject();
@@ -267,7 +269,7 @@ public sealed class FlowComparer(ProcessorRegistry registry, SecretProtector sec
     {
         try
         {
-            return secrets.Unprotect(secret) ?? string.Empty;
+            return secrets.Reveal(secret) ?? string.Empty;
         }
         catch (ProcessorException)
         {
@@ -313,10 +315,13 @@ public sealed class FlowComparer(ProcessorRegistry registry, SecretProtector sec
         }
     }
 
-    /// <summary>True when every row is just a name and a value, so "Name: value" lines say it all.</summary>
+    private static bool IsSecretHeader(JsonElement row) =>
+        row.EnumerateObject().Any(p => p.Name.Equals("secret", StringComparison.OrdinalIgnoreCase) && p.Value.ValueKind == JsonValueKind.True);
+
+    /// <summary>True when every row is just a name and a value (which may be secret), so "Name: value" lines say it all.</summary>
     private static bool IsHeaders(ProcessorField field, JsonElement json) =>
         field.Kind == ProcessorFieldKinds.Headers && json.ValueKind == JsonValueKind.Array && json.EnumerateArray().All(row =>
-            row.ValueKind == JsonValueKind.Object && row.EnumerateObject().Count() == 2
+            row.ValueKind == JsonValueKind.Object && row.EnumerateObject().All(p => p.Name is "name" or "value" or "secret")
             && row.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String
             && row.TryGetProperty("value", out var value) && value.ValueKind == JsonValueKind.String);
 
