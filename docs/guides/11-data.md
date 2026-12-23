@@ -87,10 +87,10 @@ Keeps values **between requests**, so a mock can remember what happened before. 
 - **Key** (required) picks the record: a fixed name such as `counter` for one shared record, or a template such as `{{ request.json.to }}` for one record per value. If the template comes out empty for a request, the step fails and says so.
 - **Set**, **Add to** (counts), **Push to list** and **Remove** change a field.
 - Read it anywhere as `store.<name>[key].<field>`, including in Scriban conditions.
-- **Shared with** decides whether other flows see it. **Forget after** expires a key.
+- **Shared with** decides whether other flows see it. **Forget after** forgets a key once it has been quiet for that long. Each time the step changes the key, the time starts again; reading it doesn't count.
 - **Current values** on the card shows what is stored now; **Reset store** clears it. The [Stores page](/guides/stores) shows every store, and lets you change values by hand.
 
-Example: count all requests in a store named `counts` with Key `all` and **Add to** `count` `1`, then reply `{{ store.counts.all.count }}`. To count messages per phone number, set Key to `{{ request.json.to }}`, then reply `{{ store.sms[request.json.to].count }}`.
+Example: count all requests in a store named `counts` with Key `all` and **Add to** `count` `1`, then reply `{{ store.counts.all.count }}`. To count messages per phone number, set Key to `{{ request.json.to }}`, then reply `{{ store.sms[request.json.to].count }}`. For one that starts at 1,000 and runs down, see [Mock a balance that runs down](/guides/example-balance-counter).
 
 ## Store transaction
 Makes read-then-change safe when requests arrive at the same time.

@@ -16,7 +16,7 @@ Each entry has a key and a value, which is a JSON object of fields. Search looks
 
 - **Add entry** adds a key to a store. Type a new store name to make a new store.
 - **Edit** shows the whole value as JSON. Saving replaces it, so a field you take out is gone. The next request that reads the store sees the new value.
-- **Forget it** sets when the entry expires. **Keep as it is** leaves the expiry alone.
+- **Forget it** sets when the entry expires. **Keep as it is** leaves the expiry alone. If a [Stateful store](/guides/data) step changes the entry later, its own **Forget after** starts from then.
 - The bin deletes one entry. **Clear store** deletes all of them.
 
 If a request changed an entry while you had it open, we don't save over it. We tell you, and you choose: load the value that's there now, or save yours anyway.
