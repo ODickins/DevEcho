@@ -27,6 +27,9 @@ public sealed record IdentityProviderInput(string? Name, string? Slug, bool Enab
 /// <param name="Empty">Start without the template's sample people, groups and apps.</param>
 public sealed record CreateIdentityProviderInput(string? Template, string? Name, string? Slug, bool Empty);
 
+/// <param name="Ids">Which providers to export; empty for all of them.</param>
+public sealed record IdentityExportInput(IReadOnlyList<Guid>? Ids);
+
 /// <summary>Export and seed format: one provider, without ids or keys.</summary>
 /// <param name="SampleUsers">Seeds only: add the template's sample people and groups to the ones in Config.</param>
 public sealed record IdentityProviderExport(
@@ -55,6 +58,7 @@ public sealed record TrySamlInput(string? ClientId);
 public static partial class IdentityApi
 {
     private static readonly ConcurrentDictionary<Guid, (SamlTestResult Result, DateTimeOffset At)> SamlTestResults = new();
+    private static readonly JsonSerializerOptions ExportJson = new(IdentityStore.Json) { WriteIndented = true };
 
     [GeneratedRegex("^[a-z0-9](?:[a-z0-9-]{0,62})$")]
     private static partial Regex SlugPattern();
@@ -187,15 +191,23 @@ public static partial class IdentityApi
         });
 
         api.MapGet("/providers/{id:guid}/export", async (Guid id, IdentityDbContext db, IdentityStore store, CancellationToken ct) =>
+            await db.Providers.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct) is { } entity
+                ? ExportFile(store, [entity])
+                : NotFound());
+
+        // The picked providers, or all of them without ids, in one file.
+        api.MapPost("/providers/export", async (IdentityExportInput? input, IdentityDbContext db, IdentityStore store, CancellationToken ct) =>
         {
-            if (await db.Providers.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct) is not { } entity)
+            var query = db.Providers.AsNoTracking();
+            if (input?.Ids is { Count: > 0 } ids)
             {
-                return NotFound();
+                query = query.Where(p => ids.Contains(p.Id));
             }
 
-            var export = new IdentityProviderExport(entity.Name, entity.Slug, entity.Template, entity.Enabled, store.ReadConfig(entity));
-            return Results.File(JsonSerializer.SerializeToUtf8Bytes(new[] { export }, new JsonSerializerOptions(IdentityStore.Json) { WriteIndented = true }),
-                "application/json", $"identity-{entity.Slug}.json");
+            var picked = await query.OrderBy(p => p.Name).ThenBy(p => p.Slug).ToListAsync(ct);
+            return picked.Count == 0 && input?.Ids is { Count: > 0 }
+                ? NotFound("We can't find those identity providers. They may have been deleted.")
+                : ExportFile(store, picked);
         });
 
         api.MapGet("/providers/{id:guid}/certificate", async (Guid id, IdentityDbContext db, IdentityKeys keys, CancellationToken ct) =>
@@ -375,6 +387,13 @@ public static partial class IdentityApi
             SamlTestResults.TryGetValue(resultId, out var found) ? Results.Ok(found.Result) : NotFound("That test result has expired."));
 
         return app;
+    }
+
+    private static IResult ExportFile(IdentityStore store, IReadOnlyList<IdentityProviderEntity> entities)
+    {
+        var exports = entities.Select(e => new IdentityProviderExport(e.Name, e.Slug, e.Template, e.Enabled, store.ReadConfig(e)));
+        return Results.File(JsonSerializer.SerializeToUtf8Bytes(exports, ExportJson), "application/json",
+            entities.Count == 1 ? $"identity-{entities[0].Slug}.json" : "devecho-identity.json");
     }
 
     private static SignInNext Next(ProviderContext p, IdentityRuntime runtime, SignInAnswer answer)
@@ -586,7 +605,8 @@ public static partial class IdentityApi
     public static async Task<string> UniqueSlugAsync(IdentityDbContext db, string wanted, Guid? except, CancellationToken ct)
     {
         var slug = wanted;
-        for (var n = 2; await db.Providers.AnyAsync(p => p.Slug == slug && p.Id != except, ct); n++)
+        // Local holds providers added but not saved yet: the earlier ones in the same import.
+        for (var n = 2; db.Providers.Local.Any(p => p.Slug == slug && p.Id != except) || await db.Providers.AnyAsync(p => p.Slug == slug && p.Id != except, ct); n++)
         {
             slug = $"{wanted}-{n}";
         }
