@@ -102,8 +102,8 @@ public static partial class AdminApi
 
     private static void MapDebug(RouteGroupBuilder debug, ReservedPaths paths)
     {
-        // Steps a request through the flow in the editor. Everything else is what a real request gets: other flows can
-        // answer first, outside calls go out (unless faked), and once it finishes it is recorded in history.
+        // Steps a request through the flow in the editor. Everything else is what a real request that asks for it by id
+        // gets: outside calls go out (unless faked), and once it finishes it is recorded in history.
         debug.MapPost("/", async (DebugStartInput input, HttpContext http, DevEchoDbContext db, ProcessorRegistry registry, FlowValidator validator, FlowCalls calls, EchoHandler echo,
             DebugSessions sessions, TimeProvider time, CancellationToken ct) =>
         {
@@ -126,7 +126,7 @@ public static partial class AdminApi
             }
 
             // The session outlives this call, so the simulated request isn't tied to it.
-            var (exchange, candidate, run) = await echo.StartDebugAsync(Simulate(request, input.Request, http, CancellationToken.None), compiled, ct);
+            var (exchange, candidate, run) = await echo.StartDebugAsync(Simulate(request, input.Request, input.FlowId, http, CancellationToken.None), compiled, ct);
             if (run is null || candidate is null)
             {
                 await echo.FinishAsync(exchange);
@@ -137,7 +137,6 @@ public static partial class AdminApi
 
             run.Context.FakeOutsideCalls = input.FakeOutsideCalls;
             var session = sessions.Add(run, exchange, candidate, methodMatched, pathMatched);
-            session.OtherFlow = candidate.Flow != compiled;
             if (run.Finished)
             {
                 await FinishDebugAsync(session, echo);
@@ -303,7 +302,7 @@ public static partial class AdminApi
             run.Paused,
             session.Exchange.Entry?.Id,
             run.Flow.Name,
-            session.OtherFlow);
+            session.Exchange.UsualFlowName);
     }
 
     private const string AdminPathAnswer = "This path belongs to the admin UI, so flows never see it.";
@@ -311,11 +310,23 @@ public static partial class AdminApi
     private static bool IsAdminPath(RequestData request, ReservedPaths paths) =>
         new PathString(request.Path).StartsWithSegments(paths.AdminPath);
 
-    /// <summary>The request built in the UI, as the server would receive it.</summary>
-    private static HttpContext Simulate(RequestData request, TestRequestDto input, HttpContext sentBy, CancellationToken ct) =>
-        SimulatedRequest.Create(request.Method, request.Path, request.QueryString,
-            (input.Headers ?? []).Where(h => !string.IsNullOrWhiteSpace(h.Name)).Select(h => KeyValuePair.Create(h.Name!.Trim(), h.Value ?? string.Empty)),
-            input.Body, sentBy, ct);
+    /// <summary>
+    /// The request built in the UI, as the server would receive it: with the header that asks for the flow being tested.
+    /// A flow that was never saved has no id to ask for.
+    /// </summary>
+    private static HttpContext Simulate(RequestData request, TestRequestDto input, Guid? flowId, HttpContext sentBy, CancellationToken ct)
+    {
+        var headers = (input.Headers ?? [])
+            .Where(h => !string.IsNullOrWhiteSpace(h.Name))
+            .Select(h => KeyValuePair.Create(h.Name!.Trim(), h.Value ?? string.Empty))
+            .Where(h => !FlowPick.IsHeader(h.Key));
+        if (flowId is { } id && id != Guid.Empty)
+        {
+            headers = headers.Append(KeyValuePair.Create(FlowPick.FlowIdHeader, id.ToString()));
+        }
+
+        return SimulatedRequest.Create(request.Method, request.Path, request.QueryString, headers, input.Body, sentBy, ct);
+    }
 
     /// <summary>Builds the flow (unsaved changes included) and the request for Test and Debug.</summary>
     private static (CompiledFlow Flow, RequestData Request, bool MethodMatched, bool PathMatched) PrepareTest(

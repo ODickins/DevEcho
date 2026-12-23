@@ -142,8 +142,8 @@ public static partial class AdminApi
             return Results.Ok(new FlowValidationDto(errors.IsEmpty, errors.Summary(), errors.ToDictionary()));
         });
 
-        // Sends a request built in the UI through the same path as a real one, with the flow in the editor (saved or not)
-        // in place of its saved version. It is recorded in history like any other request.
+        // Sends a request built in the UI through the same path as a real one that asks for this flow by id, with the flow
+        // as it is in the editor (saved or not). It is recorded in history like any other request.
         flows.MapPost("/test", async (FlowTestInput input, HttpContext http, DevEchoDbContext db, FlowValidator validator, FlowCalls calls, EchoHandler echo,
             TimeProvider time, CancellationToken ct) =>
         {
@@ -159,7 +159,7 @@ public static partial class AdminApi
 
             var (compiled, request, methodMatched, pathMatched) = PrepareTest(input.Flow, input.Request, input.FlowId, time);
             await SetTestGroupAsync(compiled.Flow, input.Flow, db, ct);
-            var simulated = Simulate(request, input.Request, http, ct);
+            var simulated = Simulate(request, input.Request, input.FlowId, http, ct);
             if (await echo.RunAsync(simulated, compiled, RunMode.Test) is not { Response: { } response, Entry: { } entry } exchange)
             {
                 return Results.Ok(new FlowTestResultDto(methodMatched, pathMatched, request.Route, null, null,
@@ -175,7 +175,7 @@ public static partial class AdminApi
                 simulated.Response.StatusCode, headers,
                 received.Length == 0 ? null : response.Body is null ? response.TextBody : System.Text.Encoding.UTF8.GetString(received),
                 entry.DurationMs, entry.Error, result?.Steps ?? [], result?.StoreOutcome,
-                entry.Id, exchange.Flow?.Name, exchange.Flow is not null && exchange.Flow != compiled.Flow,
+                entry.Id, exchange.Flow?.Name, exchange.UsualFlowName,
                 SimulatedRequest.ConnectionClosed(simulated),
                 response.Body is null && received.Length > 0 ? received : null));
         });

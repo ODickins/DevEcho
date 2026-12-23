@@ -216,7 +216,7 @@ public static class HistoryFlowBuilder
         var headers = new List<KeyValueDto>();
         foreach (var (name, value) in ReadHeaders(entry.RequestHeaders))
         {
-            if (ConnectionHeaders.Contains(name) || name.StartsWith("sec-", StringComparison.OrdinalIgnoreCase)
+            if (ConnectionHeaders.Contains(name) || FlowPick.IsHeader(name) || name.StartsWith("sec-", StringComparison.OrdinalIgnoreCase)
                 || name.StartsWith("x-forwarded-", StringComparison.OrdinalIgnoreCase)
                 || (body is null && name.StartsWith("content-", StringComparison.OrdinalIgnoreCase)))
             {
@@ -330,7 +330,7 @@ public static class HistoryFlowBuilder
     private static string? ResponseHeader(HistoryEntry entry, string name) =>
         ReadHeaders(entry.ResponseHeaders).Where(h => h.Key.Equals(name, StringComparison.OrdinalIgnoreCase)).Select(h => h.Value).FirstOrDefault();
 
-    private static Dictionary<string, string> ReadHeaders(string json)
+    internal static Dictionary<string, string> ReadHeaders(string json)
     {
         try
         {

@@ -35,7 +35,7 @@ Useful admin endpoints (all under the admin path):
 | --- | --- |
 | `GET /admin/api/processors` | Every processor type with its settings, defaults, options and which are required. The source of truth for `settings`. |
 | `POST /admin/api/flows/validate` | Checks one flow (body = one flow object). Always `200` with `{ valid, errorMessage, errors }`. |
-| `POST /admin/api/flows/test` | Sends a request you describe through the server like a real one, with the flow you pass in place of its saved version (`flowId`). Side effects happen, and it is recorded in history (`historyId`). `otherFlow` is true when a different flow answered. |
+| `POST /admin/api/flows/test` | Sends a request you describe through the server like a real one, to the flow you pass and no other (`flowId` is its saved version, if it has one). Side effects happen, and it is recorded in history (`historyId`). `usualFlowName` names the flow that answers such a request when it doesn't ask for this one, if that is another flow. |
 | `POST /admin/api/flows/import?onConflict=replace` | Loads a JSON array of flows into a running server (`skip` by default). |
 | `POST /admin/api/openapi/import` | Makes flows with fake answers from an OpenAPI spec: `{ "text": "<spec>", "endpoints": ["GET /pets/{petId}"], "pathPrefix": "/api", "group": "Pets", "onConflict": "skip" }`. Leave out `endpoints` for all of them. A quick start when the upstream has a spec. |
 | `POST /admin/api/flows/export` | Exports flows in the seed format: all of them, or `{ "ids": [...] }`, or `{ "groupId": "..." }`. |
@@ -55,6 +55,7 @@ Useful admin endpoints (all under the admin path):
 
 - A **flow** matches on **method + path only**. Methods: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`, `QUERY`, and `ANY` (also written `*`). Paths are ASP.NET-style route templates: `/v1/orders/{id}` puts `42` in `request.route.id`; `/files/{**rest}` catches everything below `/files/`.
 - When two flows match the same request, the higher `priority` number wins.
+- A request can ask for the flows of one group with `X-DevEcho-Group-Name: Payments`, or for one flow with `X-DevEcho-Flow-Id: <id>` (which wins over the group). No other flow answers then: if the one asked for is missing, off or doesn't match, the answer is a 404 whose `message` and `X-DevEcho-Error` header say why. Ids change when flows are imported, so prefer group names in shared setups.
 - A flow has an ordered list of **branches**. The first **enabled** branch whose **conditions all pass** answers the request.
 - Every flow ends with exactly one **Catch-all** branch: no conditions, always last, answers whatever the branches above it didn't. If you leave it out, DevEcho adds one that answers `200` with an empty body. Switch it off (`"enabled": false`) only if unmatched requests should fall through to another flow.
 - A branch runs its **processors** in order. The first is always **Response setup** (status code and headers). Each later step can write the body, check the request, call out, wait, or save values for later steps.

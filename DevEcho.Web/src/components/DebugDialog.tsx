@@ -243,7 +243,7 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
 
         {!session ? (
           <Flex direction="column" style={{ flexGrow: 1, minHeight: 0, border: '1px solid var(--gray-a4)', borderRadius: 'var(--radius-3)' }}>
-            <RequestEditor draft={draft} onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))} />
+            <RequestEditor draft={draft} onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))} flowId={flowId} />
           </Flex>
         ) : (
           <Grid gap="4" className="debug-grid">
@@ -276,8 +276,8 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
                   </Flex>
                 </ScrollArea>
               </Box>
-              {session.sessionId && (session.otherFlow || off) && (
-                <RoutingNote otherFlow={session.otherFlow} flowName={session.flowName} off={off} />
+              {session.sessionId && (session.usualFlowName || off) && (
+                <RoutingNote usualFlow={session.usualFlowName} off={off} />
               )}
               <Summary session={session} />
             </Flex>

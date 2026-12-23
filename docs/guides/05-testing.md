@@ -4,11 +4,11 @@ group: Flows
 ---
 # Test and Debug
 
-Both send a request the way your app would. It goes through the same matching, does everything a real call does (webhooks, emails, callbacks, stores, captured files, expectation counts, delays), is recorded in **History** and counts on the Dashboard.
+Both send a request the way your app would. It does everything a real call does (webhooks, emails, callbacks, stores, captured files, expectation counts, delays), is recorded in **History** and counts on the Dashboard.
 
 The one difference is that your flow runs **as it is in the editor**, so you can try changes before you save them. Real requests keep getting the saved version.
 
-- **Another flow can answer.** If a real request would go to a different flow first (a higher priority, or a more exact path), so does the test, and we tell you which flow it was.
+- **Only your flow can answer**, even when another one matches the same request. We ask for it by id, with the [`X-DevEcho-Flow-Id` header](/guides/flows-and-branches). If real requests go to another flow first (a higher priority, or a more exact path), we tell you which one.
 - **A flow that is switched off** still runs in Test and Debug, though real requests don't reach it.
 
 ## Test
@@ -19,7 +19,7 @@ Two things end early so you aren't left waiting: a **Fault injection** hang with
 
 From a request on History, **Replay** opens the same dialog filled in with that request.
 
-**Copy as cURL** copies the request as a cURL command, to run in a terminal or import into Postman (Import, Raw text).
+**Copy as cURL** copies the request as a cURL command, to run in a terminal or import into Postman (Import, Raw text). For a saved flow it includes the `X-DevEcho-Flow-Id` header, so it reaches the same flow. Take that line out to see where a request without it goes.
 
 ## Example request
 
