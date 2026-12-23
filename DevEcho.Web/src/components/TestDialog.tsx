@@ -418,16 +418,17 @@ function ResultPane({ result, off }: { result: FlowTestResult; off: SwitchedOff 
         <Tabs.Trigger value="headers">Headers ({Object.keys(result.headers).length})</Tabs.Trigger>
         <Tabs.Trigger value="trace">Trace ({result.steps.length})</Tabs.Trigger>
       </Tabs.List>
-      <ScrollArea type="auto" scrollbars="vertical" className="fit-width" style={{ flexGrow: 1 }}>
-        <Box p="4">
-          <Tabs.Content value="body">
-            <BodyViewer bytes={bodyBytes} size={bodyBytes.length} fileName="test-response" expandTitle="Response body"
-              contentType={Object.entries(result.headers).find(([k]) => k.toLowerCase() === 'content-type')?.[1] ?? null} />
-          </Tabs.Content>
-          <Tabs.Content value="headers">
-            <HeaderTable headers={result.headers} />
-          </Tabs.Content>
-          <Tabs.Content value="trace">
+      {/* The body and headers use the whole panel and scroll inside their own box. */}
+      <Tabs.Content value="body" className="fill-tab">
+        <BodyViewer bytes={bodyBytes} size={bodyBytes.length} fileName="test-response" expandTitle="Response body" maxHeight="none"
+          contentType={Object.entries(result.headers).find(([k]) => k.toLowerCase() === 'content-type')?.[1] ?? null} />
+      </Tabs.Content>
+      <Tabs.Content value="headers" className="fill-tab">
+        <HeaderTable headers={result.headers} maxHeight="100%" />
+      </Tabs.Content>
+      <Tabs.Content value="trace" className="fill-tab-scroll">
+        <ScrollArea type="auto" scrollbars="vertical" className="fit-width" style={{ flexGrow: 1 }}>
+          <Box p="4">
             <Flex direction="column" gap="2">
               {Object.keys(result.route).length > 0 && (
                 <Text size="1" color="gray">
@@ -452,9 +453,9 @@ function ResultPane({ result, off }: { result: FlowTestResult; off: SwitchedOff 
                 </Box>
               ))}
             </Flex>
-          </Tabs.Content>
-        </Box>
-      </ScrollArea>
+          </Box>
+        </ScrollArea>
+      </Tabs.Content>
     </Tabs.Root>
   )
 }
