@@ -433,7 +433,7 @@ Things that trip agents up:
 - Without `WithStrictApps()`, any client id and redirect URI is accepted, so apps work before they're registered.
 - Tests can get tokens without a browser: the token endpoint takes `grant_type=password` (password ignored) and `client_credentials`.
 - To protect a mocked API with one of these providers, add an `identity-check` step: `{ "type": "identity-check", "settings": { "provider": "entra", "groups": "App Admins", "roles": "Admin", "match": "any", "onFailure": "stop" } }` (401 for a bad token, 403 for missing groups/roles/scopes/claims; result in `vars.identity`).
-- Outside Aspire, providers load from a JSON array at `DevEcho__IdentitySeedFile` (export format from the Identity page).
+- Outside Aspire, providers load from a JSON array at `DevEcho__IdentitySeedFile` (export format from the Identity page, or `POST /admin/api/identity/providers/export`; client secrets are in it as plain text).
 
 ## Assert what happened from tests
 

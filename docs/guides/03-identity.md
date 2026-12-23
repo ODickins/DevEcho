@@ -79,6 +79,17 @@ SAML providers (Entra ID, Keycloak and the plain SAML template) publish metadata
 
 Tokens carry the address the browser used as their issuer. When apps call DevEcho by another name (another container calling `http://devecho:8080`), set **Public address** in Settings to the browser's address, for example `http://localhost:5080`, so issuers match. Token, key and user info calls still work on any host.
 
+## Export and import
+
+On the Identity page, choose **Select**, pick providers (or **Select all**) and choose **Export selected**. To export one, right-click its row, or use **Export** at the bottom of its Settings tab. **Import** reads the file back, here or on another server. An imported provider is always a new one: if its address name is taken, it gets a number, such as `entra-2`.
+
+The file holds everything about the providers, with two things to know:
+
+- **Client secrets are in it as plain text**, so that apps keep working against a copy. Check the file before you share or commit it.
+- **Signing keys are not in it.** A copy makes its own, so tokens signed by the original don't validate against it.
+
+Scripts can use `POST /admin/api/identity/providers/export` with `{ "ids": [...] }` (`{}` for all of them), and post the result to `/admin/api/identity/providers/import`.
+
 ## Load providers at startup
 
 Export providers from the Identity page (or write the file by hand) and point `DevEcho__IdentitySeedFile` at it. `DevEcho__SeedMode` works as for flows: `replace` loads the file's version on every start (keeping each provider's signing key, so old tokens still validate), `add` only adds providers that aren't there yet.

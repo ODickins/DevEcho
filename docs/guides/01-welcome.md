@@ -25,4 +25,10 @@ We give developers an easy way to mock the upstream APIs their app depends on, s
 | Identity | Pretend sign-in providers, such as Entra ID and Okta, with the people and apps you set up. |
 | Guides | This manual. |
 
+## Right-click for more
+
+**Right-click** a processor, branch, flow, group or any row in History, Stores, Inbox, Traffic and Identity to see what you can do with it, such as switch it off, copy its id or delete it. On a touch screen, hold your finger on it. With a keyboard, focus it and press the menu key or **Shift + F10**.
+
+Text boxes, code editors, selected text and links to other places keep your browser's own menu. To get it anywhere else, hold **Shift** while you right-click.
+
 Next, [run DevEcho](/guides/running), [build your first flow](/guides/first-flow) and [catch your app's email](/guides/inbox). For step-by-step answers to "how do I…?", see **Usage examples** in this manual.

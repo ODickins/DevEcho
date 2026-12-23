@@ -5,15 +5,17 @@ import {
   Avatar, Badge, Box, Button, Dialog, Flex, Heading, IconButton, Select, Spinner, Switch, Text, TextField, Tooltip,
 } from '@radix-ui/themes'
 import {
-  ChatBubbleIcon, CheckIcon, LayersIcon, MagnifyingGlassIcon, PaperPlaneIcon, ReaderIcon, ReloadIcon, TrashIcon,
+  ChatBubbleIcon, CheckIcon, CopyIcon, EnvelopeClosedIcon, LayersIcon, MagnifyingGlassIcon, MixerHorizontalIcon, PaperPlaneIcon, ReaderIcon, ReloadIcon, TrashIcon,
 } from '@radix-ui/react-icons'
+import { copyText, RightClickMenu, type MenuEntry } from '../components/ActionMenu'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { ErrorCallout } from '../components/Page'
 import { Pager } from '../components/Pager'
 import { PANE_PAGE_SIZE, usePageAddress, usePaging } from '../paging'
 import { InboxTabs } from './InboxTabs'
 import { PostedMessageView } from './PostedMessageView'
 import { shortTime } from './mailApi'
-import { brokerLabel, channelColor, isQueue, messagesApi, rowTitle, type MessageFilter } from './messagesApi'
+import { brokerLabel, channelColor, isQueue, messagesApi, rowTitle, type MessageFilter, type PostedMessageSummary } from './messagesApi'
 import './inbox.css'
 
 /** Radix Select can't hold an empty value; no channel is ever only spaces. */
@@ -66,6 +68,24 @@ export function MessagesPage() {
       navigate('/inbox/messages')
     },
   })
+  const markUnread = useMutation({ mutationFn: messagesApi.markUnread, onSuccess: refresh })
+  const [deleting, setDeleting] = useState<PostedMessageSummary | null>(null)
+  const remove = useMutation({
+    mutationFn: messagesApi.remove,
+    onSuccess: (_, removed) => {
+      setDeleting(null)
+      refresh()
+      if (removed === id) navigate(`/inbox/messages${keep}`, { replace: true })
+    },
+  })
+  const rowMenu = (row: PostedMessageSummary): MenuEntry[] => [
+    { label: 'Mark unread', icon: <EnvelopeClosedIcon />, disabled: !row.isRead, onSelect: () => markUnread.mutate(row.id) },
+    row.channel !== channel
+      && { label: 'Only show this channel', icon: <MixerHorizontalIcon />, onSelect: () => setParams(toParams(text, row.channel), { replace: true }) },
+    { label: 'Copy channel', icon: <CopyIcon />, onSelect: () => copyText(row.channel) },
+    'separator',
+    { label: 'Delete', icon: <TrashIcon />, color: 'red', onSelect: () => { remove.reset(); setDeleting(row) } },
+  ]
   const sample = useMutation({
     mutationFn: messagesApi.sample,
     onSuccess: (result) => {
@@ -81,7 +101,7 @@ export function MessagesPage() {
   // The chosen channel stays in the list after its last message is deleted, so the filter never shows blank.
   const names = channels.data ?? []
   const options = channel && !names.some((c) => c.name === channel) ? [...names, { name: channel, count: 0, unread: 0 }] : names
-  const error = messages.error ?? clear.error ?? sample.error ?? markAllRead.error
+  const error = messages.error ?? clear.error ?? sample.error ?? markAllRead.error ?? markUnread.error
 
   return (
     <div className="inbox-page">
@@ -98,6 +118,13 @@ export function MessagesPage() {
       </Flex>
 
       {error && <ErrorCallout>{error.message}</ErrorCallout>}
+
+      {deleting && (
+        <ConfirmDialog title="Delete this message?" action="Delete" error={remove.error} busy={remove.isPending}
+          onClose={() => setDeleting(null)} onConfirm={() => remove.mutate(deleting.id)}>
+          “{rowTitle(deleting)}” is removed from the inbox for good.
+        </ConfirmDialog>
+      )}
 
       <InboxTabs />
 
@@ -177,28 +204,30 @@ export function MessagesPage() {
                     </Flex>
                   ) : (
                     rows.map((row) => (
-                      <Link key={row.id} to={`/inbox/messages/${row.id}${keep}`} className="inbox-row" role="listitem"
-                        data-selected={row.id === id ? '' : undefined} aria-current={row.id === id ? 'true' : undefined}>
-                        <Avatar size="2" radius="full" variant="soft" color={row.isRead ? 'gray' : undefined}
-                          fallback={isQueue(row) ? <LayersIcon /> : <ChatBubbleIcon />} />
-                        <div className="inbox-row-body">
-                          <Flex justify="between" align="center" gap="3">
-                            <Text size="2" weight={row.isRead ? 'medium' : 'bold'} truncate>{rowTitle(row)}</Text>
-                            <Text size="1" color={row.isRead ? 'gray' : 'indigo'} weight={row.isRead ? 'regular' : 'medium'}
-                              style={{ whiteSpace: 'nowrap' }}>{shortTime(row.receivedAt)}</Text>
-                          </Flex>
-                          <Flex align="center" gap="2" mt="1">
-                            {!row.isRead && <span className="inbox-unread-dot" role="img" aria-label="Unread" />}
-                            <Text size="2" truncate>{row.preview ?? '(empty)'}</Text>
-                          </Flex>
-                          <Flex align="center" gap="2" mt="2">
-                            <Badge size="1" variant="soft" color={channelColor(row)} className="inbox-channel">{row.channel}</Badge>
-                            <Text size="1" color="gray" truncate>
-                              {isQueue(row) ? brokerLabel(row.broker) : row.from ? `From ${row.from}` : row.flowName}
-                            </Text>
-                          </Flex>
-                        </div>
-                      </Link>
+                      <RightClickMenu key={row.id} to={`/inbox/messages/${row.id}${keep}`} entries={() => rowMenu(row)}>
+                        <Link to={`/inbox/messages/${row.id}${keep}`} className="inbox-row" role="listitem"
+                          data-selected={row.id === id ? '' : undefined} aria-current={row.id === id ? 'true' : undefined}>
+                          <Avatar size="2" radius="full" variant="soft" color={row.isRead ? 'gray' : undefined}
+                            fallback={isQueue(row) ? <LayersIcon /> : <ChatBubbleIcon />} />
+                          <div className="inbox-row-body">
+                            <Flex justify="between" align="center" gap="3">
+                              <Text size="2" weight={row.isRead ? 'medium' : 'bold'} truncate>{rowTitle(row)}</Text>
+                              <Text size="1" color={row.isRead ? 'gray' : 'indigo'} weight={row.isRead ? 'regular' : 'medium'}
+                                style={{ whiteSpace: 'nowrap' }}>{shortTime(row.receivedAt)}</Text>
+                            </Flex>
+                            <Flex align="center" gap="2" mt="1">
+                              {!row.isRead && <span className="inbox-unread-dot" role="img" aria-label="Unread" />}
+                              <Text size="2" truncate>{row.preview ?? '(empty)'}</Text>
+                            </Flex>
+                            <Flex align="center" gap="2" mt="2">
+                              <Badge size="1" variant="soft" color={channelColor(row)} className="inbox-channel">{row.channel}</Badge>
+                              <Text size="1" color="gray" truncate>
+                                {isQueue(row) ? brokerLabel(row.broker) : row.from ? `From ${row.from}` : row.flowName}
+                              </Text>
+                            </Flex>
+                          </div>
+                        </Link>
+                      </RightClickMenu>
                     ))
                   )}
                 </div>

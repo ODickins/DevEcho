@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Badge, Box, Button, Card, Code, Dialog, Flex, Grid, IconButton, Select, Switch, Table, Text, TextField, Tooltip } from '@radix-ui/themes'
-import { Cross2Icon, Pencil1Icon, PlusIcon, ReloadIcon, TrashIcon } from '@radix-ui/react-icons'
+import { CopyIcon, Cross2Icon, Pencil1Icon, PlusIcon, ReloadIcon, TrashIcon } from '@radix-ui/react-icons'
+import { copyText, RightClickMenu, type MenuEntry } from '../components/ActionMenu'
 import { EmptyState } from '../components/Page'
 import { emptyApp, emptyUser, newId, type IdentityConfig, type MockApp, type MockGroup, type MockUser } from './identityApi'
 import { CopyButton, Initials, TagInput } from './parts'
@@ -17,12 +18,22 @@ function Field({ label, children, help, wide }: { label: string; children: React
   )
 }
 
+/** Right-clicking a user, group or app: what its row has buttons for, and its id to copy. */
+const rowMenu = ({ onEdit, copyLabel, copy, onRemove }: { onEdit?: () => void; copyLabel: string; copy: string; onRemove: () => void }): MenuEntry[] => [
+  onEdit && { label: 'Edit', icon: <Pencil1Icon />, onSelect: onEdit },
+  { label: copyLabel, icon: <CopyIcon />, disabled: !copy, onSelect: () => copyText(copy) },
+  'separator',
+  { label: 'Remove', icon: <TrashIcon />, color: 'red', onSelect: onRemove },
+]
+
 const nullIfEmpty = (v: string) => (v.trim() === '' ? null : v)
 
 // ---------------- Users ----------------
 
 export function UsersTab({ config, onChange, isEntra }: { config: IdentityConfig; onChange: (c: IdentityConfig) => void; isEntra: boolean }) {
   const [editing, setEditing] = useState<{ user: MockUser; index: number } | null>(null)
+  const edit = (index: number) => setEditing({ user: structuredClone(config.users[index]), index })
+  const remove = (index: number) => onChange({ ...config, users: config.users.filter((_, j) => j !== index) })
   const groupName = (id: string) => config.groups.find((g) => g.id === id)?.name ?? id
   const save = (user: MockUser, index: number) => {
     const users = [...config.users]
@@ -52,33 +63,35 @@ export function UsersTab({ config, onChange, isEntra }: { config: IdentityConfig
           </Table.Header>
           <Table.Body>
             {config.users.map((u, i) => (
-              <Table.Row key={u.id || i} className="clickable-row" onClick={() => setEditing({ user: structuredClone(u), index: i })}>
-                <Table.Cell>
-                  <Flex gap="3" align="center">
-                    <Initials name={u.displayName} size={32} />
-                    <Flex direction="column" style={{ minWidth: 0 }}>
-                      <Flex gap="2" align="center" wrap="wrap">
-                        <Text weight="medium">{u.displayName || 'Unnamed'}</Text>
-                        {u.disabled && <Badge color="red" variant="soft">Disabled</Badge>}
-                        {u.claims.length > 0 && <Badge color="gray" variant="outline">+{u.claims.length} claim{u.claims.length === 1 ? '' : 's'}</Badge>}
+              <RightClickMenu key={u.id || i} entries={() => rowMenu({ onEdit: () => edit(i), copyLabel: 'Copy sign-in name', copy: u.username, onRemove: () => remove(i) })}>
+                <Table.Row className="clickable-row" onClick={() => edit(i)}>
+                  <Table.Cell>
+                    <Flex gap="3" align="center">
+                      <Initials name={u.displayName} size={32} />
+                      <Flex direction="column" style={{ minWidth: 0 }}>
+                        <Flex gap="2" align="center" wrap="wrap">
+                          <Text weight="medium">{u.displayName || 'Unnamed'}</Text>
+                          {u.disabled && <Badge color="red" variant="soft">Disabled</Badge>}
+                          {u.claims.length > 0 && <Badge color="gray" variant="outline">+{u.claims.length} claim{u.claims.length === 1 ? '' : 's'}</Badge>}
+                        </Flex>
+                        <Text size="1" color="gray" truncate>{u.username}</Text>
                       </Flex>
-                      <Text size="1" color="gray" truncate>{u.username}</Text>
                     </Flex>
-                  </Flex>
-                </Table.Cell>
-                <Table.Cell className="hide-sm">
-                  <Flex gap="1" wrap="wrap">{u.groups.map((g) => <Badge key={g} variant="soft" color="gray">{groupName(g)}</Badge>)}</Flex>
-                </Table.Cell>
-                <Table.Cell className="hide-sm">
-                  <Flex gap="1" wrap="wrap">{u.roles.map((r) => <Badge key={r} variant="soft" color="indigo">{r}</Badge>)}</Flex>
-                </Table.Cell>
-                <Table.Cell justify="end" onClick={(e) => e.stopPropagation()}>
-                  <Flex gap="3" justify="end">
-                    <Tooltip content="Edit"><IconButton variant="ghost" color="gray" aria-label="Edit user" onClick={() => setEditing({ user: structuredClone(u), index: i })}><Pencil1Icon /></IconButton></Tooltip>
-                    <Tooltip content="Remove"><IconButton variant="ghost" color="red" aria-label="Remove user" onClick={() => onChange({ ...config, users: config.users.filter((_, j) => j !== i) })}><TrashIcon /></IconButton></Tooltip>
-                  </Flex>
-                </Table.Cell>
-              </Table.Row>
+                  </Table.Cell>
+                  <Table.Cell className="hide-sm">
+                    <Flex gap="1" wrap="wrap">{u.groups.map((g) => <Badge key={g} variant="soft" color="gray">{groupName(g)}</Badge>)}</Flex>
+                  </Table.Cell>
+                  <Table.Cell className="hide-sm">
+                    <Flex gap="1" wrap="wrap">{u.roles.map((r) => <Badge key={r} variant="soft" color="indigo">{r}</Badge>)}</Flex>
+                  </Table.Cell>
+                  <Table.Cell justify="end" onClick={(e) => e.stopPropagation()}>
+                    <Flex gap="3" justify="end">
+                      <Tooltip content="Edit"><IconButton variant="ghost" color="gray" aria-label="Edit user" onClick={() => edit(i)}><Pencil1Icon /></IconButton></Tooltip>
+                      <Tooltip content="Remove"><IconButton variant="ghost" color="red" aria-label="Remove user" onClick={() => remove(i)}><TrashIcon /></IconButton></Tooltip>
+                    </Flex>
+                  </Table.Cell>
+                </Table.Row>
+              </RightClickMenu>
             ))}
           </Table.Body>
         </Table.Root>
@@ -228,19 +241,21 @@ export function GroupsTab({ config, onChange, isEntra }: { config: IdentityConfi
           </Table.Header>
           <Table.Body>
             {config.groups.map((g, i) => (
-              <Table.Row key={i} align="center">
-                <Table.Cell><TextField.Root size="2" value={g.name} placeholder="Name" onChange={(e) => setGroup(i, { name: e.target.value })} /></Table.Cell>
-                <Table.Cell className="hide-sm">
-                  <Flex gap="1" align="center">
-                    <Box flexGrow="1"><TextField.Root size="2" className="mono" value={g.id} onChange={(e) => setGroup(i, { id: e.target.value.trim() })} /></Box>
-                    <CopyButton value={g.id} />
-                  </Flex>
-                </Table.Cell>
-                <Table.Cell justify="end">{members(g.id)}</Table.Cell>
-                <Table.Cell justify="end">
-                  <Tooltip content="Remove"><IconButton variant="ghost" color="red" aria-label="Remove group" onClick={() => remove(i)}><TrashIcon /></IconButton></Tooltip>
-                </Table.Cell>
-              </Table.Row>
+              <RightClickMenu key={i} entries={() => rowMenu({ copyLabel: 'Copy group id', copy: g.id, onRemove: () => remove(i) })}>
+                <Table.Row align="center">
+                  <Table.Cell><TextField.Root size="2" value={g.name} placeholder="Name" onChange={(e) => setGroup(i, { name: e.target.value })} /></Table.Cell>
+                  <Table.Cell className="hide-sm">
+                    <Flex gap="1" align="center">
+                      <Box flexGrow="1"><TextField.Root size="2" className="mono" value={g.id} onChange={(e) => setGroup(i, { id: e.target.value.trim() })} /></Box>
+                      <CopyButton value={g.id} />
+                    </Flex>
+                  </Table.Cell>
+                  <Table.Cell justify="end">{members(g.id)}</Table.Cell>
+                  <Table.Cell justify="end">
+                    <Tooltip content="Remove"><IconButton variant="ghost" color="red" aria-label="Remove group" onClick={() => remove(i)}><TrashIcon /></IconButton></Tooltip>
+                  </Table.Cell>
+                </Table.Row>
+              </RightClickMenu>
             ))}
           </Table.Body>
         </Table.Root>
@@ -259,6 +274,8 @@ export function AppsTab({ config, onChange, isEntra, oidc, saml }: {
   saml: boolean
 }) {
   const [editing, setEditing] = useState<{ app: MockApp; index: number } | null>(null)
+  const edit = (index: number) => setEditing({ app: structuredClone(config.apps[index]), index })
+  const remove = (index: number) => onChange({ ...config, apps: config.apps.filter((_, j) => j !== index) })
   const save = (app: MockApp, index: number) => {
     const apps = [...config.apps]
     if (index < 0) apps.push(app)
@@ -281,30 +298,32 @@ export function AppsTab({ config, onChange, isEntra, oidc, saml }: {
       ) : (
         <Grid columns={{ initial: '1', md: '2' }} gap="3">
           {config.apps.map((a, i) => (
-            <Card key={i} size="2" className="clickable-card" onClick={() => setEditing({ app: structuredClone(a), index: i })}>
-              <Flex direction="column" gap="2">
-                <Flex justify="between" align="start" gap="2">
-                  <Flex direction="column" style={{ minWidth: 0 }}>
-                    <Text weight="medium">{a.name || 'Unnamed app'}</Text>
-                    <Flex gap="1" align="center" onClick={(e) => e.stopPropagation()}>
-                      <Code size="1" variant="ghost" color="gray" style={{ wordBreak: 'break-all' }}>{a.clientId || 'no client ID'}</Code>
-                      {a.clientId && <CopyButton value={a.clientId} label="Copy client ID" />}
+            <RightClickMenu key={i} entries={() => rowMenu({ onEdit: () => edit(i), copyLabel: 'Copy client ID', copy: a.clientId, onRemove: () => remove(i) })}>
+              <Card size="2" className="clickable-card" onClick={() => edit(i)}>
+                <Flex direction="column" gap="2">
+                  <Flex justify="between" align="start" gap="2">
+                    <Flex direction="column" style={{ minWidth: 0 }}>
+                      <Text weight="medium">{a.name || 'Unnamed app'}</Text>
+                      <Flex gap="1" align="center" onClick={(e) => e.stopPropagation()}>
+                        <Code size="1" variant="ghost" color="gray" style={{ wordBreak: 'break-all' }}>{a.clientId || 'no client ID'}</Code>
+                        {a.clientId && <CopyButton value={a.clientId} label="Copy client ID" />}
+                      </Flex>
                     </Flex>
+                    <Tooltip content="Remove">
+                      <IconButton variant="ghost" color="red" aria-label="Remove app"
+                        onClick={(e) => { e.stopPropagation(); remove(i) }}><TrashIcon /></IconButton>
+                    </Tooltip>
                   </Flex>
-                  <Tooltip content="Remove">
-                    <IconButton variant="ghost" color="red" aria-label="Remove app"
-                      onClick={(e) => { e.stopPropagation(); onChange({ ...config, apps: config.apps.filter((_, j) => j !== i) }) }}><TrashIcon /></IconButton>
-                  </Tooltip>
+                  <Flex gap="1" wrap="wrap">
+                    {a.samlEntityId && <Badge variant="soft" color="gray">SAML</Badge>}
+                    {a.identifierUri && <Badge variant="soft" color="indigo">API · {a.scopes.length} scope{a.scopes.length === 1 ? '' : 's'}</Badge>}
+                    {a.appRoles.length > 0 && <Badge variant="soft" color="amber">App permissions: {a.appRoles.join(', ')}</Badge>}
+                    {a.clientSecret && <Badge variant="soft" color="gray">Secret set</Badge>}
+                    {a.redirectUris.length > 0 && <Badge variant="soft" color="gray">{a.redirectUris.length} redirect URI{a.redirectUris.length === 1 ? '' : 's'}</Badge>}
+                  </Flex>
                 </Flex>
-                <Flex gap="1" wrap="wrap">
-                  {a.samlEntityId && <Badge variant="soft" color="gray">SAML</Badge>}
-                  {a.identifierUri && <Badge variant="soft" color="indigo">API · {a.scopes.length} scope{a.scopes.length === 1 ? '' : 's'}</Badge>}
-                  {a.appRoles.length > 0 && <Badge variant="soft" color="amber">App permissions: {a.appRoles.join(', ')}</Badge>}
-                  {a.clientSecret && <Badge variant="soft" color="gray">Secret set</Badge>}
-                  {a.redirectUris.length > 0 && <Badge variant="soft" color="gray">{a.redirectUris.length} redirect URI{a.redirectUris.length === 1 ? '' : 's'}</Badge>}
-                </Flex>
-              </Flex>
-            </Card>
+              </Card>
+            </RightClickMenu>
           ))}
         </Grid>
       )}

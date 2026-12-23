@@ -4,11 +4,14 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import {
   Dialog, Badge, Box, Button, Card, Code, Flex, IconButton, Select, Switch, Table, Text, TextField, Tooltip,
 } from '@radix-ui/themes'
-import { Cross2Icon, CounterClockwiseClockIcon, MagnifyingGlassIcon, PlusIcon, ReloadIcon, TrashIcon } from '@radix-ui/react-icons'
+import {
+  CopyIcon, Cross2Icon, CounterClockwiseClockIcon, MagnifyingGlassIcon, MixerHorizontalIcon, PlusIcon, ReloadIcon, Share1Icon, TrashIcon,
+} from '@radix-ui/react-icons'
 import { EmptyState, ErrorCallout, LoadingState, PageBody, PageHeader } from '../components/Page'
 import { PageSizeSelect, Pager } from '../components/Pager'
+import { copyText, RightClickMenu, type MenuEntry } from '../components/ActionMenu'
 import { HistoryFlowDialog } from '../components/HistoryFlowDialog'
-import { api, type HistoryFilter } from '../api'
+import { api, type HistoryFilter, type HistorySummary } from '../api'
 import { pageAfterResize, usePageAddress, usePageSize, usePaging } from '../paging'
 import { formatTime, formatTimeSpan, methodColor, statusColor } from '../format'
 
@@ -22,8 +25,8 @@ export function HistoryPage() {
   const [params, setParams] = useSearchParams()
   const [autoRefresh, setAutoRefresh] = useState(true)
   const [pageSize, setPageSize] = usePageSize()
-  // The unmatched request a flow is being made from.
-  const [creatingFrom, setCreatingFrom] = useState<string | null>(null)
+  // The request a flow is being made from.
+  const [creatingFrom, setCreatingFrom] = useState<HistorySummary | null>(null)
 
   // The filters and the page live in the address, so a list can be bookmarked and coming back from a request
   // finds it as it was.
@@ -101,7 +104,22 @@ export function HistoryPage() {
   // Passed to the detail page so its Newer/Older buttons stay within this flow filter.
   const detailScope = flowParam === ALL ? '' : flowParam === UNMATCHED ? '?unmatched=true' : `?flowId=${flowParam}`
 
+  // And the list as it is, for its way back here.
+  const linkState = { listQuery: params.size > 0 ? `?${params}` : '' }
+
   const rows = history.data?.items ?? []
+  const rowMenu = (row: HistorySummary): MenuEntry[] => {
+    // A deleted flow, or one that was never saved, has no page and can't be filtered by.
+    const flow = flows.data?.find((f) => f.id === row.flowId)
+    return [
+      row.kind !== 'callback' && { label: 'Create flow from this', icon: <PlusIcon />, onSelect: () => setCreatingFrom(row) },
+      flow && { label: 'Go to flow', icon: <Share1Icon />, to: `/flows/${flow.id}` },
+      flow && flow.id !== flowParam
+        && { label: 'Only show this flow', icon: <MixerHorizontalIcon />, onSelect: () => setFilters({ flowId: flow.id }) },
+      'separator',
+      { label: 'Copy path', icon: <CopyIcon />, onSelect: () => copyText(row.path + (row.queryString ?? '')) },
+    ]
+  }
   const selectedFlowName = flows.data?.find((f) => f.id === filter.flowId)?.name
 
   const filtered = flowParam !== ALL || !!search || statusClass !== ALL || errorsOnly || !!tagParam
@@ -222,63 +240,65 @@ export function HistoryPage() {
             </Table.Header>
             <Table.Body>
               {rows.map((row) => (
-                <Table.Row key={row.id} align="center">
-                  <Table.Cell className="hide-sm"><Text size="2" color="gray" style={{ whiteSpace: 'nowrap' }}>{formatTime(row.timestamp)}</Text></Table.Cell>
-                  <Table.Cell>
-                    <Badge color={methodColor(row.method)} variant="soft" style={{ fontFamily: 'var(--code-font-family)' }}>{row.method}</Badge>
-                  </Table.Cell>
-                  <Table.Cell className="path-cell">
-                    <Flex gap="2" align="center" style={{ minWidth: 0 }}>
-                      {row.kind === 'callback' && <Badge color="purple" variant="soft">Callback</Badge>}
-                      <Code variant="ghost" size="2" truncate>{row.path}{row.queryString ?? ''}</Code>
-                    </Flex>
-                    {row.tags.length > 0 && (
-                      <Flex gap="1" wrap="wrap" mt="1">
-                        {row.tags.map((tag) => (
-                          <Tooltip key={tag} content={`Show only requests tagged ${tag}`}>
-                            <Badge asChild size="1" color="cyan" variant="soft" radius="full">
-                              <button type="button" className="tag-badge" onClick={() => setFilters({ tag })}>{tag}</button>
-                            </Badge>
-                          </Tooltip>
-                        ))}
+                <RightClickMenu key={row.id} to={`/history/${row.id}${detailScope}`} state={linkState} entries={() => rowMenu(row)}>
+                  <Table.Row align="center">
+                    <Table.Cell className="hide-sm"><Text size="2" color="gray" style={{ whiteSpace: 'nowrap' }}>{formatTime(row.timestamp)}</Text></Table.Cell>
+                    <Table.Cell>
+                      <Badge color={methodColor(row.method)} variant="soft" style={{ fontFamily: 'var(--code-font-family)' }}>{row.method}</Badge>
+                    </Table.Cell>
+                    <Table.Cell className="path-cell">
+                      <Flex gap="2" align="center" style={{ minWidth: 0 }}>
+                        {row.kind === 'callback' && <Badge color="purple" variant="soft">Callback</Badge>}
+                        <Code variant="ghost" size="2" truncate>{row.path}{row.queryString ?? ''}</Code>
                       </Flex>
-                    )}
-                    {/* Phone and tablet: time, duration and flow move under the path, as their columns are hidden. */}
-                    <Text as="div" size="1" color="gray" mt="1" className="show-md" truncate>
-                      <span className="show-sm">{formatTime(row.timestamp)} · {row.durationMs.toFixed(1)} ms · </span>
-                      {row.flowName ? <>{row.flowName}{row.branchName && ` › ${row.branchName}`}</> : 'No flow matched'}
-                    </Text>
-                  </Table.Cell>
-                  <Table.Cell className="hide-md">
-                    {row.flowName ? (
-                      <Text size="2">{row.flowName}{row.branchName && <Text color="gray"> › {row.branchName}</Text>}</Text>
-                    ) : (
-                      <Badge color="gray" variant="outline">No flow matched</Badge>
-                    )}
-                  </Table.Cell>
-                  <Table.Cell>
-                    <Flex gap="2">
-                      <Badge color={statusColor(row.statusCode)} variant="soft" style={{ fontFamily: 'var(--code-font-family)' }}>{row.statusCode}</Badge>
-                      {row.hasError && <Badge color="red" variant="outline">Error</Badge>}
-                    </Flex>
-                  </Table.Cell>
-                  <Table.Cell justify="end" className="hide-sm"><Text size="2" color="gray" style={{ whiteSpace: 'nowrap' }}>{row.durationMs.toFixed(1)} ms</Text></Table.Cell>
-                  <Table.Cell justify="end">
-                    <Flex gap="2" justify="end">
-                      {!row.flowId && row.kind !== 'callback' && (
-                        <Tooltip content="Create a flow from this request">
-                          <IconButton size="2" variant="soft" color="green" className="hide-sm" onClick={() => setCreatingFrom(row.id)}
-                            aria-label={`Create a flow from ${row.method} ${row.path}`}>
-                            <PlusIcon />
-                          </IconButton>
-                        </Tooltip>
+                      {row.tags.length > 0 && (
+                        <Flex gap="1" wrap="wrap" mt="1">
+                          {row.tags.map((tag) => (
+                            <Tooltip key={tag} content={`Show only requests tagged ${tag}`}>
+                              <Badge asChild size="1" color="cyan" variant="soft" radius="full">
+                                <button type="button" className="tag-badge" onClick={() => setFilters({ tag })}>{tag}</button>
+                              </Badge>
+                            </Tooltip>
+                          ))}
+                        </Flex>
                       )}
-                      <Button size="2" variant="soft" asChild>
-                        <Link to={`/history/${row.id}${detailScope}`} state={{ listQuery: params.size > 0 ? `?${params}` : '' }}>View</Link>
-                      </Button>
-                    </Flex>
-                  </Table.Cell>
-                </Table.Row>
+                      {/* Phone and tablet: time, duration and flow move under the path, as their columns are hidden. */}
+                      <Text as="div" size="1" color="gray" mt="1" className="show-md" truncate>
+                        <span className="show-sm">{formatTime(row.timestamp)} · {row.durationMs.toFixed(1)} ms · </span>
+                        {row.flowName ? <>{row.flowName}{row.branchName && ` › ${row.branchName}`}</> : 'No flow matched'}
+                      </Text>
+                    </Table.Cell>
+                    <Table.Cell className="hide-md">
+                      {row.flowName ? (
+                        <Text size="2">{row.flowName}{row.branchName && <Text color="gray"> › {row.branchName}</Text>}</Text>
+                      ) : (
+                        <Badge color="gray" variant="outline">No flow matched</Badge>
+                      )}
+                    </Table.Cell>
+                    <Table.Cell>
+                      <Flex gap="2">
+                        <Badge color={statusColor(row.statusCode)} variant="soft" style={{ fontFamily: 'var(--code-font-family)' }}>{row.statusCode}</Badge>
+                        {row.hasError && <Badge color="red" variant="outline">Error</Badge>}
+                      </Flex>
+                    </Table.Cell>
+                    <Table.Cell justify="end" className="hide-sm"><Text size="2" color="gray" style={{ whiteSpace: 'nowrap' }}>{row.durationMs.toFixed(1)} ms</Text></Table.Cell>
+                    <Table.Cell justify="end">
+                      <Flex gap="2" justify="end">
+                        {!row.flowId && row.kind !== 'callback' && (
+                          <Tooltip content="Create a flow from this request">
+                            <IconButton size="2" variant="soft" color="green" className="hide-sm" onClick={() => setCreatingFrom(row)}
+                              aria-label={`Create a flow from ${row.method} ${row.path}`}>
+                              <PlusIcon />
+                            </IconButton>
+                          </Tooltip>
+                        )}
+                        <Button size="2" variant="soft" asChild>
+                          <Link to={`/history/${row.id}${detailScope}`} state={linkState}>View</Link>
+                        </Button>
+                      </Flex>
+                    </Table.Cell>
+                  </Table.Row>
+                </RightClickMenu>
               ))}
             </Table.Body>
           </Table.Root>
@@ -290,7 +310,7 @@ export function HistoryPage() {
         </Flex>
       )}
       {creatingFrom && (
-        <HistoryFlowDialog id={creatingFrom} matched={false} open onOpenChange={(open) => { if (!open) setCreatingFrom(null) }} />
+        <HistoryFlowDialog id={creatingFrom.id} matched={!!creatingFrom.flowId} open onOpenChange={(open) => { if (!open) setCreatingFrom(null) }} />
       )}
     </PageBody>
   )

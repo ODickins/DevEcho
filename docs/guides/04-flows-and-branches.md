@@ -71,7 +71,7 @@ Operators are equals, does not equal, contains, starts with, matches regex, exis
 
 ## Processors
 
-Each branch runs a list of **processors** in order. The first is always **Response setup** (status and headers), which can't be removed. See [How processors work](/guides/processors-overview).
+Each branch runs a list of **processors** in order. The first is always **Response setup** (status and headers), which can't be removed. Right-click a processor to switch it off, move it or delete it. See [How processors work](/guides/processors-overview).
 
 ## Draft branches
 
