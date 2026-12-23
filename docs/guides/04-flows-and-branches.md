@@ -19,7 +19,7 @@ A **flow** matches on two things only: the **method** and the **path**.
 - **Switch a group off** with the switch on its heading. All its flows stop answering, and each keeps its own switch for when the group comes back on. You can still Test and Debug them.
 - **Export a group** from the ⋯ menu on its heading. The file remembers the group and whether it was on.
 - **Rename** and **Delete** are in the same menu. Deleting a group keeps its flows, under **No group**.
-- Click a heading to fold its flows away. Search and the method filter look inside folded groups too, and searching for a group's name lists its flows.
+- Groups start folded, so the page stays short. Click a heading to open or fold it. Groups you open stay open while you go in and out of flows, and fold again when you come back from another page. Flows in no group start in view. Search and the method filter look inside folded groups too, and searching for a group's name lists its flows.
 
 Importing an OpenAPI spec offers to put its flows in a group named after the API.
 
