@@ -1,9 +1,13 @@
 import { Link, useNavigate, useParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Badge, Box, Button, Card, Checkbox, Code, Flex, Switch, Table, Text, TextField, Tooltip } from '@radix-ui/themes'
-import { MagnifyingGlassIcon, PlusIcon, Share1Icon } from '@radix-ui/react-icons'
+import {
+  ArchiveIcon, CheckCircledIcon, CopyIcon, CounterClockwiseClockIcon, DownloadIcon, IdCardIcon, MagnifyingGlassIcon, PauseIcon, PlayIcon,
+  PlusIcon, Share1Icon, TrashIcon,
+} from '@radix-ui/react-icons'
 import { useEffect, useMemo, useState } from 'react'
 import { api, flowToInput, TODO, type Flow, type FlowGroup } from '../api'
+import { copyText, RightClickMenu, type MenuEntry } from '../components/ActionMenu'
 import { DeleteFlowsDialog, ExportedCallout, saveFile, SelectionBar } from '../components/FlowTransfer'
 import {
   DeleteGroupDialog, GroupHeadingRow, GroupNameDialog, MoveFlowsDialog, pageRows, sectionKey, toSections, useFolding, type FlowRow,
@@ -73,7 +77,8 @@ function FlowList({ folding }: { folding: ReturnType<typeof useFolding> }) {
   })
   const [naming, setNaming] = useState<{ group: FlowGroup | null } | null>(null)
   const [deletingGroup, setDeletingGroup] = useState<FlowGroup | null>(null)
-  const [moving, setMoving] = useState(false)
+  // The flows being moved to a group: the selected ones, or the one that was right-clicked.
+  const [moving, setMoving] = useState<string[] | null>(null)
 
   const callers = useMemo(() => flowCallers(flows.data), [flows.data])
   const methods = useMemo(
@@ -112,7 +117,7 @@ function FlowList({ folding }: { folding: ReturnType<typeof useFolding> }) {
   // Select mode (like Photos on iPhone): rows toggle instead of opening, and the selection survives paging and filtering.
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
-  const [deleting, setDeleting] = useState(false)
+  const [deleting, setDeleting] = useState<string[] | null>(null)
   const [exported, setExported] = useState<{ count: number; called: number; fileName: string; envNames: string[] } | null>(null)
   // Flows deleted elsewhere drop out of the selection.
   useEffect(() => {
@@ -142,11 +147,11 @@ function FlowList({ folding }: { folding: ReturnType<typeof useFolding> }) {
   const pageIds = shownRows.flatMap(({ section, flow }) => (flow ? [flow.id] : isOpen(sectionKey(section)) ? [] : section.flows.map((f) => f.id)))
   const pageChecked = checkedOf(pageIds)
 
-  const exportSelected = useMutation({
-    mutationFn: () => api.exportFlows({ ids: [...selected] }),
-    onSuccess: (file) => {
+  const exportFlows = useMutation({
+    mutationFn: (ids: string[]) => api.exportFlows({ ids }),
+    onSuccess: (file, ids) => {
       saveFile(file.text, file.fileName)
-      setExported({ count: selected.size, called: file.count - selected.size, fileName: file.fileName, envNames: file.envNames })
+      setExported({ count: ids.length, called: file.count - ids.length, fileName: file.fileName, envNames: file.envNames })
     },
   })
   const exportGroup = useMutation({
@@ -156,14 +161,50 @@ function FlowList({ folding }: { folding: ReturnType<typeof useFolding> }) {
       setExported({ count: group.flows, called: file.count - group.flows, fileName: file.fileName, envNames: file.envNames })
     },
   })
-  const deleteSelected = useMutation({
-    mutationFn: () => api.deleteFlows([...selected]),
-    onSuccess: () => {
-      setDeleting(false)
-      setSelected(new Set())
+  const deleteFlows = useMutation({
+    mutationFn: (ids: string[]) => api.deleteFlows(ids),
+    onSuccess: (_, ids) => {
+      setDeleting(null)
+      setMany(ids, false)
       return queryClient.invalidateQueries({ queryKey: ['flows'] })
     },
   })
+
+  const duplicate = useMutation({
+    mutationFn: (flow: Flow) => api.duplicateFlow(flow.id),
+    onSuccess: async (copy) => {
+      await queryClient.invalidateQueries({ queryKey: ['flows'] })
+      navigate(`/flows/${copy.id}`)
+    },
+  })
+  const askDelete = (ids: string[]) => { deleteFlows.reset(); setDeleting(ids) }
+
+  const flowMenu = (flow: Flow): MenuEntry[] => {
+    if (selecting) {
+      const ids = [...selected]
+      if (!selected.has(flow.id)) return [{ label: 'Select', icon: <CheckCircledIcon />, onSelect: () => toggleOne(flow.id) }]
+      return [
+        { label: 'Deselect', icon: <CheckCircledIcon />, onSelect: () => toggleOne(flow.id) },
+        'separator',
+        { label: `Move ${ids.length} to group`, icon: <ArchiveIcon />, onSelect: () => setMoving(ids) },
+        { label: `Export ${ids.length}`, icon: <DownloadIcon />, onSelect: () => exportFlows.mutate(ids) },
+        'separator',
+        { label: `Delete ${ids.length}`, icon: <TrashIcon />, color: 'red', onSelect: () => askDelete(ids) },
+      ]
+    }
+    return [
+      { label: flow.enabled ? 'Disable' : 'Enable', icon: flow.enabled ? <PauseIcon /> : <PlayIcon />, onSelect: () => toggle.mutate(flow) },
+      { label: 'Duplicate', icon: <CopyIcon />, onSelect: () => duplicate.mutate(flow) },
+      { label: 'Move to group', icon: <ArchiveIcon />, onSelect: () => setMoving([flow.id]) },
+      { label: 'Export', icon: <DownloadIcon />, onSelect: () => exportFlows.mutate([flow.id]) },
+      'separator',
+      { label: 'View history', icon: <CounterClockwiseClockIcon />, to: `/history?flowId=${flow.id}` },
+      { label: 'Copy flow id', icon: <IdCardIcon />, onSelect: () => copyText(flow.id) },
+      { label: 'Select', icon: <CheckCircledIcon />, onSelect: () => { setSelecting(true); setExported(null); toggleOne(flow.id) } },
+      'separator',
+      { label: 'Delete', icon: <TrashIcon />, color: 'red', onSelect: () => askDelete([flow.id]) },
+    ]
+  }
 
   // Import keeps its place when the first flows arrive, or its dialog would close before showing what it did.
   const headerActions = (
@@ -228,30 +269,33 @@ function FlowList({ folding }: { folding: ReturnType<typeof useFolding> }) {
               allMatchingSelected={visible.length > 0 && visible.every((f) => selected.has(f.id))}
               onSelectAll={() => setMany(visible.map((f) => f.id), true)}
               onClear={() => setSelected(new Set())}
-              onMove={() => setMoving(true)}
-              onExport={() => exportSelected.mutate()}
-              exporting={exportSelected.isPending}
-              onDelete={() => setDeleting(true)}
+              onMove={() => setMoving([...selected])}
+              onExport={() => exportFlows.mutate([...selected])}
+              exporting={exportFlows.isPending}
+              onDelete={() => askDelete([...selected])}
               onDone={exitSelect}
             />
           )}
-          {exportSelected.isError && <ErrorCallout>{exportSelected.error.message}</ErrorCallout>}
+          {exportFlows.isError && <ErrorCallout>{exportFlows.error.message}</ErrorCallout>}
+          {duplicate.isError && <ErrorCallout>{duplicate.error.message}</ErrorCallout>}
           {exportGroup.isError && <ErrorCallout>{exportGroup.error.message}</ErrorCallout>}
           {groups.isError && <ErrorCallout>{groups.error.message}</ErrorCallout>}
           {switchGroup.isError && <ErrorCallout>{switchGroup.error.message}</ErrorCallout>}
           {exported && <ExportedCallout {...exported} onClose={() => setExported(null)} />}
-          <DeleteFlowsDialog open={deleting} onOpenChange={setDeleting}
-            flows={(flows.data ?? []).filter((f) => selected.has(f.id))}
-            pending={deleteSelected.isPending} error={deleteSelected.error?.message}
-            onConfirm={() => deleteSelected.mutate()} />
+          {deleting && (
+            <DeleteFlowsDialog open onOpenChange={(open) => { if (!open) setDeleting(null) }}
+              flows={(flows.data ?? []).filter((f) => deleting.includes(f.id))}
+              pending={deleteFlows.isPending} error={deleteFlows.error?.message}
+              onConfirm={() => deleteFlows.mutate(deleting)} />
+          )}
           {naming && <GroupNameDialog group={naming.group} onClose={() => setNaming(null)} />}
           {deletingGroup && (
             <DeleteGroupDialog group={deletingGroup} flows={(flows.data ?? []).filter((f) => f.group === deletingGroup.name)}
               onClose={() => setDeletingGroup(null)} />
           )}
           {moving && (
-            <MoveFlowsDialog ids={[...selected]} onClose={() => setMoving(false)}
-              onMoved={() => { setMoving(false); setSelected(new Set()) }} />
+            <MoveFlowsDialog ids={moving} onClose={() => setMoving(null)}
+              onMoved={() => { setMoving(null); setMany(moving, false) }} />
           )}
 
           <Table.Root variant="surface" size="2" className="wide-table">
@@ -272,52 +316,54 @@ function FlowList({ folding }: { folding: ReturnType<typeof useFolding> }) {
             <Table.Body>
               {shownRows.map(({ section, flow }) => (flow
                 ? (
-                <Table.Row key={flow.id} align="center"
-                  className={`clickable-row${selecting && selected.has(flow.id) ? ' selected-row' : ''}`}
-                  aria-selected={selecting ? selected.has(flow.id) : undefined}
-                  onClick={() => (selecting ? toggleOne(flow.id) : navigate(`/flows/${flow.id}`))}>
-                  <Table.Cell onClick={(e) => e.stopPropagation()}>
-                    {selecting ? (
-                      <Checkbox size="3" checked={selected.has(flow.id)} aria-label={`Select ${flow.name}`}
-                        onCheckedChange={() => toggleOne(flow.id)} />
-                    ) : (
-                      <Switch checked={flow.enabled} aria-label={`${flow.name} enabled`}
-                        disabled={toggle.isPending && toggle.variables?.id === flow.id}
-                        onCheckedChange={() => toggle.mutate(flow)} />
-                    )}
-                  </Table.Cell>
-                  <Table.Cell>
-                    <Flex gap="2" align="center" wrap="wrap">
-                      <Link to={`/flows/${flow.id}`} style={{ textDecoration: 'none', color: 'inherit' }}
-                        onClick={(e) => { e.stopPropagation(); if (selecting) { e.preventDefault(); toggleOne(flow.id) } }}>
-                        <Text weight="medium" color={isOn(flow) ? undefined : 'gray'} highContrast={isOn(flow)}>
-                          {flow.name || 'Unnamed flow'}
-                        </Text>
-                      </Link>
-                      <TodoBadge flow={flow} />
-                      <CalledBadge callers={callers.get(flow.id) ?? []} />
-                    </Flex>
-                    {flow.description && (
-                      <Text as="div" size="1" color="gray" truncate style={{ maxWidth: 280 }}>{flow.description}</Text>
-                    )}
-                    {/* Phone: method and path move under the name, as their columns are hidden. */}
-                    <Flex className="show-sm" gap="2" align="center" mt="1" style={{ minWidth: 0 }}>
-                      <Badge size="1" color={methodColor(flow.method)} variant="soft" style={{ fontFamily: 'var(--code-font-family)' }}>{flow.method}</Badge>
-                      <Code variant="ghost" size="1" color="gray" truncate>{flow.pathTemplate}</Code>
-                    </Flex>
-                  </Table.Cell>
-                  <Table.Cell className="hide-sm">
-                    <Badge color={methodColor(flow.method)} variant="soft" style={{ fontFamily: 'var(--code-font-family)' }}>
-                      {flow.method}
-                    </Badge>
-                  </Table.Cell>
-                  <Table.Cell className="hide-sm">
-                    <Code variant="ghost" size="2" color={isOn(flow) ? undefined : 'gray'}>{flow.pathTemplate}</Code>
-                  </Table.Cell>
-                  <Table.Cell className="hide-md">
-                    <BranchChips branches={flow.branches} />
-                  </Table.Cell>
-                </Table.Row>
+                <RightClickMenu key={flow.id} to={`/flows/${flow.id}`} hideOpen={selecting} entries={() => flowMenu(flow)}>
+                  <Table.Row align="center"
+                    className={`clickable-row${selecting && selected.has(flow.id) ? ' selected-row' : ''}`}
+                    aria-selected={selecting ? selected.has(flow.id) : undefined}
+                    onClick={() => (selecting ? toggleOne(flow.id) : navigate(`/flows/${flow.id}`))}>
+                    <Table.Cell onClick={(e) => e.stopPropagation()}>
+                      {selecting ? (
+                        <Checkbox size="3" checked={selected.has(flow.id)} aria-label={`Select ${flow.name}`}
+                          onCheckedChange={() => toggleOne(flow.id)} />
+                      ) : (
+                        <Switch checked={flow.enabled} aria-label={`${flow.name} enabled`}
+                          disabled={toggle.isPending && toggle.variables?.id === flow.id}
+                          onCheckedChange={() => toggle.mutate(flow)} />
+                      )}
+                    </Table.Cell>
+                    <Table.Cell>
+                      <Flex gap="2" align="center" wrap="wrap">
+                        <Link to={`/flows/${flow.id}`} style={{ textDecoration: 'none', color: 'inherit' }}
+                          onClick={(e) => { e.stopPropagation(); if (selecting) { e.preventDefault(); toggleOne(flow.id) } }}>
+                          <Text weight="medium" color={isOn(flow) ? undefined : 'gray'} highContrast={isOn(flow)}>
+                            {flow.name || 'Unnamed flow'}
+                          </Text>
+                        </Link>
+                        <TodoBadge flow={flow} />
+                        <CalledBadge callers={callers.get(flow.id) ?? []} />
+                      </Flex>
+                      {flow.description && (
+                        <Text as="div" size="1" color="gray" truncate style={{ maxWidth: 280 }}>{flow.description}</Text>
+                      )}
+                      {/* Phone: method and path move under the name, as their columns are hidden. */}
+                      <Flex className="show-sm" gap="2" align="center" mt="1" style={{ minWidth: 0 }}>
+                        <Badge size="1" color={methodColor(flow.method)} variant="soft" style={{ fontFamily: 'var(--code-font-family)' }}>{flow.method}</Badge>
+                        <Code variant="ghost" size="1" color="gray" truncate>{flow.pathTemplate}</Code>
+                      </Flex>
+                    </Table.Cell>
+                    <Table.Cell className="hide-sm">
+                      <Badge color={methodColor(flow.method)} variant="soft" style={{ fontFamily: 'var(--code-font-family)' }}>
+                        {flow.method}
+                      </Badge>
+                    </Table.Cell>
+                    <Table.Cell className="hide-sm">
+                      <Code variant="ghost" size="2" color={isOn(flow) ? undefined : 'gray'}>{flow.pathTemplate}</Code>
+                    </Table.Cell>
+                    <Table.Cell className="hide-md">
+                      <BranchChips branches={flow.branches} />
+                    </Table.Cell>
+                  </Table.Row>
+                </RightClickMenu>
                 )
                 : (
                   <GroupHeadingRow key={`group-${sectionKey(section)}`} section={section}

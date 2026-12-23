@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Badge, Button, Callout, Checkbox, Dialog, DropdownMenu, Flex, IconButton, Switch, Table, Text, TextField } from '@radix-ui/themes'
-import { ChevronDownIcon, ChevronRightIcon, DotsHorizontalIcon, DownloadIcon, Pencil1Icon, TrashIcon } from '@radix-ui/react-icons'
+import { Badge, Button, Callout, Checkbox, Dialog, Flex, Switch, Table, Text, TextField } from '@radix-ui/themes'
+import { ChevronDownIcon, ChevronRightIcon, DownloadIcon, PauseIcon, Pencil1Icon, PlayIcon, TrashIcon } from '@radix-ui/react-icons'
 import { api, type Flow, type FlowGroup } from '../api'
+import { MoreMenu, RightClickMenu, type MenuEntry } from './ActionMenu'
 import { GroupField, MAX_GROUP_NAME } from './GroupField'
 
 /** A stretch of the flows list: a group, or the flows in none (group is null). */
@@ -59,38 +60,42 @@ export function GroupHeadingRow({ section, open, onToggleOpen, selecting, checke
 }) {
   const { group, flows } = section
   const name = group?.name ?? 'No group'
+  const actions: MenuEntry[] = [
+    { label: 'Rename', icon: <Pencil1Icon />, onSelect: onRename },
+    { label: 'Export group', icon: <DownloadIcon />, disabled: flows.length === 0, onSelect: onExport },
+    'separator',
+    { label: 'Delete group', icon: <TrashIcon />, color: 'red', onSelect: onDelete },
+  ]
+  const rightClick = (): MenuEntry[] => [
+    { label: open ? 'Close' : 'Open', icon: open ? <ChevronDownIcon /> : <ChevronRightIcon />, onSelect: onToggleOpen },
+    ...(group && !selecting ? [
+      { label: group.enabled ? 'Disable' : 'Enable', icon: group.enabled ? <PauseIcon /> : <PlayIcon />, onSelect: () => onSwitch(!group.enabled) },
+      'separator' as const,
+      ...actions,
+    ] : []),
+  ]
   return (
-    <Table.Row align="center" className="group-row">
-      <Table.Cell>
-        {selecting
-          ? <Checkbox size="3" checked={checked} disabled={flows.length === 0} aria-label={`Select ${name}`} onCheckedChange={onCheck} />
-          : group && <Switch checked={group.enabled} disabled={busy} aria-label={`${name} group enabled`} onCheckedChange={onSwitch} />}
-      </Table.Cell>
-      <Table.Cell colSpan={4}>
-        {/* The menu sits by the name, not at the row's far end, which can be scrolled out of view. */}
-        <Flex align="center" gap="4">
-          <button type="button" className="group-toggle" aria-expanded={open} onClick={onToggleOpen}>
-            {open ? <ChevronDownIcon /> : <ChevronRightIcon />}
-            <Text size="2" weight="bold" truncate color={group?.enabled === false ? 'gray' : undefined}>{name}</Text>
-            <Text size="1" color="gray" style={{ whiteSpace: 'nowrap' }}>{flows.length} flow{flows.length === 1 ? '' : 's'}</Text>
-            {group?.enabled === false && <Badge size="1" color="gray" variant="soft">Off</Badge>}
-          </button>
-          {group && !selecting && (
-            <DropdownMenu.Root>
-              <DropdownMenu.Trigger>
-                <IconButton variant="ghost" color="gray" aria-label={`Actions for ${name}`}><DotsHorizontalIcon /></IconButton>
-              </DropdownMenu.Trigger>
-              <DropdownMenu.Content align="end">
-                <DropdownMenu.Item onSelect={onRename}><Pencil1Icon /> Rename</DropdownMenu.Item>
-                <DropdownMenu.Item disabled={flows.length === 0} onSelect={onExport}><DownloadIcon /> Export group</DropdownMenu.Item>
-                <DropdownMenu.Separator />
-                <DropdownMenu.Item color="red" onSelect={onDelete}><TrashIcon /> Delete group</DropdownMenu.Item>
-              </DropdownMenu.Content>
-            </DropdownMenu.Root>
-          )}
-        </Flex>
-      </Table.Cell>
-    </Table.Row>
+    <RightClickMenu entries={rightClick}>
+      <Table.Row align="center" className="group-row">
+        <Table.Cell>
+          {selecting
+            ? <Checkbox size="3" checked={checked} disabled={flows.length === 0} aria-label={`Select ${name}`} onCheckedChange={onCheck} />
+            : group && <Switch checked={group.enabled} disabled={busy} aria-label={`${name} group enabled`} onCheckedChange={onSwitch} />}
+        </Table.Cell>
+        <Table.Cell colSpan={4}>
+          {/* The menu sits by the name, not at the row's far end, which can be scrolled out of view. */}
+          <Flex align="center" gap="4">
+            <button type="button" className="group-toggle" aria-expanded={open} onClick={onToggleOpen}>
+              {open ? <ChevronDownIcon /> : <ChevronRightIcon />}
+              <Text size="2" weight="bold" truncate color={group?.enabled === false ? 'gray' : undefined}>{name}</Text>
+              <Text size="1" color="gray" style={{ whiteSpace: 'nowrap' }}>{flows.length} flow{flows.length === 1 ? '' : 's'}</Text>
+              {group?.enabled === false && <Badge size="1" color="gray" variant="soft">Off</Badge>}
+            </button>
+            {group && !selecting && <MoreMenu label={`Actions for ${name}`} entries={actions} />}
+          </Flex>
+        </Table.Cell>
+      </Table.Row>
+    </RightClickMenu>
   )
 }
 

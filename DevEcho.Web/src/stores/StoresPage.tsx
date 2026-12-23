@@ -2,15 +2,19 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Badge, Box, Button, Callout, Card, Code, Dialog, Flex, Heading, IconButton, Select, Switch, Table, Text, TextField, Tooltip,
+  Badge, Box, Button, Callout, Card, Code, Flex, Heading, IconButton, Select, Switch, Table, Text, TextField, Tooltip,
 } from '@radix-ui/themes'
-import { ArchiveIcon, LockClosedIcon, MagnifyingGlassIcon, PlusIcon, ReaderIcon, ReloadIcon, TrashIcon } from '@radix-ui/react-icons'
+import {
+  ArchiveIcon, CodeIcon, CopyIcon, EnterIcon, LockClosedIcon, MagnifyingGlassIcon, Pencil1Icon, PlusIcon, ReaderIcon, ReloadIcon, Share1Icon, TrashIcon,
+} from '@radix-ui/react-icons'
+import { copyText, RightClickMenu, type MenuEntry } from '../components/ActionMenu'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { EmptyState, ErrorCallout, LoadingState, PageBody, PageHeader } from '../components/Page'
 import { PageSizeSelect, Pager } from '../components/Pager'
 import { formatTime } from '../format'
 import { PAGE_SIZES, pageAfterResize, rangeText, usePageSize } from '../paging'
 import { AddEntryDialog, EditEntryDialog } from './EntryDialog'
-import { ALL_FLOWS, scopeLabel, storesApi, timeLeft, type StoreSummary } from './storesApi'
+import { ALL_FLOWS, scopeLabel, storesApi, templatePath, timeLeft, type StoreSummary } from './storesApi'
 import './stores.css'
 
 const idOf = (s: { scope: string; storeName: string }) => `${s.scope}/${s.storeName}`
@@ -22,6 +26,7 @@ export function StoresPage() {
   const [params, setParams] = useSearchParams()
   const [live, setLive] = useState(true)
   const [adding, setAdding] = useState(false)
+  const [clearing, setClearing] = useState<StoreSummary | null>(null)
 
   const overview = useQuery({ queryKey: ['stores'], queryFn: storesApi.overview, refetchInterval: live ? 3000 : false })
   const stores = overview.data?.stores ?? []
@@ -42,6 +47,18 @@ export function StoresPage() {
     queryClient.invalidateQueries({ queryKey: ['store-entries'] })
     queryClient.invalidateQueries({ queryKey: ['store'] })
   }
+
+  const clear = useMutation({
+    mutationFn: (store: StoreSummary) => storesApi.clear(store.scope, store.storeName),
+    onSuccess: () => { setClearing(null); refresh() },
+  })
+  const askClear = (store: StoreSummary) => { clear.reset(); setClearing(store) }
+  const storeMenu = (s: StoreSummary): MenuEntry[] => [
+    { label: 'Open', icon: <EnterIcon />, onSelect: () => open(s) },
+    s.scope !== ALL_FLOWS && s.flowName !== null && { label: 'Go to flow', icon: <Share1Icon />, to: `/flows/${s.scope}` },
+    'separator',
+    { label: 'Clear store', icon: <TrashIcon />, color: 'red', disabled: s.count === 0, onSelect: () => askClear(s) },
+  ]
 
   return (
     <PageBody>
@@ -91,14 +108,16 @@ export function StoresPage() {
         <div className="stores-layout">
           <nav className="stores-list" aria-label="Stores">
             {listed.map((s) => (
-              <button type="button" key={idOf(s)} className="stores-item" onClick={() => open(s)}
-                aria-current={idOf(s) === idOf(selected) ? 'true' : undefined}>
-                <Flex justify="between" align="center" gap="3">
-                  <Text size="2" weight="medium" truncate>{nameOf(s)}</Text>
-                  <Badge color="gray" variant="soft" radius="full">{s.count}</Badge>
-                </Flex>
-                <Text as="div" size="1" color="gray" truncate>{scopeLabel(s)}</Text>
-              </button>
+              <RightClickMenu key={idOf(s)} entries={() => storeMenu(s)}>
+                <button type="button" className="stores-item" onClick={() => open(s)}
+                  aria-current={idOf(s) === idOf(selected) ? 'true' : undefined}>
+                  <Flex justify="between" align="center" gap="3">
+                    <Text size="2" weight="medium" truncate>{nameOf(s)}</Text>
+                    <Badge color="gray" variant="soft" radius="full">{s.count}</Badge>
+                  </Flex>
+                  <Text as="div" size="1" color="gray" truncate>{scopeLabel(s)}</Text>
+                </button>
+              </RightClickMenu>
             ))}
           </nav>
           <div className="stores-picker">
@@ -109,10 +128,16 @@ export function StoresPage() {
               </Select.Content>
             </Select.Root>
           </div>
-          <StoreEntries key={idOf(selected)} store={selected} live={live} onChanged={refresh} />
+          <StoreEntries key={idOf(selected)} store={selected} live={live} onChanged={refresh} onClear={() => askClear(selected)} />
         </div>
       )}
 
+      {clearing && (
+        <ConfirmDialog title={`Clear ${nameOf(clearing)}?`} action="Clear store" error={clear.error} busy={clear.isPending}
+          onClose={() => setClearing(null)} onConfirm={() => clear.mutate(clearing)}>
+          This deletes every entry in the store, not only the ones shown. This can't be undone.
+        </ConfirmDialog>
+      )}
       {adding && (
         <AddEntryDialog store={selected} onClose={() => setAdding(false)}
           onSaved={(savedScope, storeName) => {
@@ -125,14 +150,13 @@ export function StoresPage() {
   )
 }
 
-function StoreEntries({ store, live, onChanged }: { store: StoreSummary; live: boolean; onChanged: () => void }) {
+function StoreEntries({ store, live, onChanged, onClear }: { store: StoreSummary; live: boolean; onChanged: () => void; onClear: () => void }) {
   const [text, setText] = useState('')
   const [search, setSearch] = useState('')
   const [wantedPage, setPage] = useState(1)
   const [pageSize, setPageSize] = usePageSize()
   const [editing, setEditing] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
-  const [clearing, setClearing] = useState(false)
   useEffect(() => {
     // Another search starts again from its first page.
     const timer = window.setTimeout(() => { if (text.trim() !== search) { setSearch(text.trim()); setPage(1) } }, 250)
@@ -149,10 +173,15 @@ function StoreEntries({ store, live, onChanged }: { store: StoreSummary; live: b
     mutationFn: (key: string) => storesApi.remove(store.scope, store.storeName, key),
     onSuccess: () => { setDeleting(null); onChanged() },
   })
-  const clear = useMutation({
-    mutationFn: () => storesApi.clear(store.scope, store.storeName),
-    onSuccess: () => { setClearing(false); onChanged() },
-  })
+  const askDelete = (key: string) => { remove.reset(); setDeleting(key) }
+  const entryMenu = (key: string): MenuEntry[] => [
+    { label: 'Edit', icon: <Pencil1Icon />, onSelect: () => setEditing(key) },
+    'separator',
+    { label: 'Copy key', icon: <CopyIcon />, onSelect: () => copyText(key) },
+    { label: 'Copy template path', icon: <CodeIcon />, onSelect: () => copyText(templatePath(store.storeName, key)) },
+    'separator',
+    { label: 'Delete', icon: <TrashIcon />, color: 'red', onSelect: () => askDelete(key) },
+  ]
 
   const rows = entries.data?.items ?? []
   const total = entries.data?.total ?? 0
@@ -168,7 +197,7 @@ function StoreEntries({ store, live, onChanged }: { store: StoreSummary; live: b
             {store.scope === ALL_FLOWS ? 'Shared with all flows' : `Only for ${scopeLabel(store)}`}
           </Text>
         </Box>
-        <Button variant="soft" color="red" disabled={store.count === 0} onClick={() => { clear.reset(); setClearing(true) }}><TrashIcon /> Clear store</Button>
+        <Button variant="soft" color="red" disabled={store.count === 0} onClick={onClear}><TrashIcon /> Clear store</Button>
       </Flex>
       <Flex gap="3" align="center" mb="3">
         <Box flexGrow="1" maxWidth="340px">
@@ -203,27 +232,29 @@ function StoreEntries({ store, live, onChanged }: { store: StoreSummary; live: b
           </Table.Header>
           <Table.Body>
             {rows.map((row) => (
-              <Table.Row key={row.key} align="center">
-                <Table.Cell className="stores-key">
-                  <Code variant="ghost" size="2" truncate title={row.key}>{row.key || '(empty key)'}</Code>
-                  <Text as="div" size="1" color="gray" truncate className="show-sm stores-phone-value">{row.preview}</Text>
-                </Table.Cell>
-                <Table.Cell className="hide-sm stores-value"><Code variant="ghost" color="gray" size="2" truncate>{row.preview}</Code></Table.Cell>
-                <Table.Cell className="hide-md"><Text size="2" color="gray" style={{ whiteSpace: 'nowrap' }}>{formatTime(row.updatedAt)}</Text></Table.Cell>
-                <Table.Cell className="hide-md">
-                  <Text size="2" color="gray" style={{ whiteSpace: 'nowrap' }} title={row.expiresAt ? formatTime(row.expiresAt) : undefined}>
-                    {row.expiresAt ? timeLeft(row.expiresAt) : 'Never'}
-                  </Text>
-                </Table.Cell>
-                <Table.Cell justify="end">
-                  <Flex gap="2" justify="end" align="center">
-                    <Button variant="soft" onClick={() => setEditing(row.key)}>Edit</Button>
-                    <Tooltip content="Delete">
-                      <IconButton variant="soft" color="red" aria-label={`Delete ${row.key}`} onClick={() => { remove.reset(); setDeleting(row.key) }}><TrashIcon /></IconButton>
-                    </Tooltip>
-                  </Flex>
-                </Table.Cell>
-              </Table.Row>
+              <RightClickMenu key={row.key} entries={() => entryMenu(row.key)}>
+                <Table.Row align="center">
+                  <Table.Cell className="stores-key">
+                    <Code variant="ghost" size="2" truncate title={row.key}>{row.key || '(empty key)'}</Code>
+                    <Text as="div" size="1" color="gray" truncate className="show-sm stores-phone-value">{row.preview}</Text>
+                  </Table.Cell>
+                  <Table.Cell className="hide-sm stores-value"><Code variant="ghost" color="gray" size="2" truncate>{row.preview}</Code></Table.Cell>
+                  <Table.Cell className="hide-md"><Text size="2" color="gray" style={{ whiteSpace: 'nowrap' }}>{formatTime(row.updatedAt)}</Text></Table.Cell>
+                  <Table.Cell className="hide-md">
+                    <Text size="2" color="gray" style={{ whiteSpace: 'nowrap' }} title={row.expiresAt ? formatTime(row.expiresAt) : undefined}>
+                      {row.expiresAt ? timeLeft(row.expiresAt) : 'Never'}
+                    </Text>
+                  </Table.Cell>
+                  <Table.Cell justify="end">
+                    <Flex gap="2" justify="end" align="center">
+                      <Button variant="soft" onClick={() => setEditing(row.key)}>Edit</Button>
+                      <Tooltip content="Delete">
+                        <IconButton variant="soft" color="red" aria-label={`Delete ${row.key}`} onClick={() => askDelete(row.key)}><TrashIcon /></IconButton>
+                      </Tooltip>
+                    </Flex>
+                  </Table.Cell>
+                </Table.Row>
+              </RightClickMenu>
             ))}
           </Table.Body>
         </Table.Root>
@@ -245,37 +276,6 @@ function StoreEntries({ store, live, onChanged }: { store: StoreSummary; live: b
           {nameOf(store)} forgets “{deleting}”. This can't be undone.
         </ConfirmDialog>
       )}
-      {clearing && (
-        <ConfirmDialog title={`Clear ${nameOf(store)}?`} action="Clear store" error={clear.error} busy={clear.isPending}
-          onClose={() => setClearing(false)} onConfirm={() => clear.mutate()}>
-          This deletes every entry in the store, not only the ones shown. This can't be undone.
-        </ConfirmDialog>
-      )}
     </Box>
-  )
-}
-
-/** Stays open until the change went through: it can wait for a transaction, and fail if that stays open. */
-function ConfirmDialog({ title, action, error, busy, onClose, onConfirm, children }: {
-  title: string
-  action: string
-  error: Error | null
-  busy: boolean
-  onClose: () => void
-  onConfirm: () => void
-  children: React.ReactNode
-}) {
-  return (
-    <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
-      <Dialog.Content maxWidth="440px">
-        <Dialog.Title style={{ overflowWrap: 'anywhere' }}>{title}</Dialog.Title>
-        <Dialog.Description size="2" style={{ overflowWrap: 'anywhere' }}>{children}</Dialog.Description>
-        {error && <Box mt="4"><ErrorCallout>{error.message}</ErrorCallout></Box>}
-        <Flex gap="3" mt="5" justify="end">
-          <Button variant="soft" color="gray" onClick={onClose}>Cancel</Button>
-          <Button color="red" loading={busy} onClick={onConfirm}>{action}</Button>
-        </Flex>
-      </Dialog.Content>
-    </Dialog.Root>
   )
 }

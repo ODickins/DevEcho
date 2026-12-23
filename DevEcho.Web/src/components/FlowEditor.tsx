@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Dialog, Badge, Box, Button, Callout, Card, Code, DropdownMenu, Flex, Heading, IconButton, Link as TextLink, Select, Switch, Text, TextArea,
+  Dialog, Badge, Box, Button, Callout, Card, Code, Flex, Heading, Link as TextLink, Select, Switch, Text, TextArea,
   TextField,
 } from '@radix-ui/themes'
-import { CopyIcon, CounterClockwiseClockIcon, IdCardIcon, LayersIcon, DotsHorizontalIcon, Link2Icon, TrashIcon } from '@radix-ui/react-icons'
+import { CopyIcon, CounterClockwiseClockIcon, IdCardIcon, LayersIcon, Link2Icon, TrashIcon } from '@radix-ui/react-icons'
 import {
   ApiError, api, flowToInput, HTTP_METHODS, RESPONSE_SETUP, type Branch, type Flow, type FlowInput, type FlowValidation,
   type ProcessorType,
@@ -15,6 +15,7 @@ import {
   visibleErrors, type Errors,
 } from '../validation'
 import { ValidationScope, type ValidationApi } from './ValidationScope'
+import { copyText, MoreMenu } from './ActionMenu'
 import { BranchCard, newStep } from './BranchCard'
 import { BranchPicker } from './BranchPicker'
 import { TestDialog } from './TestDialog'
@@ -149,13 +150,14 @@ export function FlowEditor({ flow }: { flow?: Flow }) {
     update({ branches: next })
     validation.remap('branches', order)
     validation.touch(exact('branches'))
-    setSelected(index + delta)
+    // The open branch stays open, wherever it now is.
+    setSelected(order.indexOf(selectedIndex))
   }
   const removeBranch = (index: number) => {
     update({ branches: draft.branches.filter((_, i) => i !== index) })
     validation.remap('branches', indexes(draft.branches.length).filter((i) => i !== index))
     validation.touch(exact('branches'))
-    setSelected(Math.max(0, index - 1))
+    setSelected(index <= selectedIndex ? Math.max(0, selectedIndex - 1) : selectedIndex)
   }
   const addBranch = () => {
     // New branches go just above the Catch-all, which always stays last.
@@ -298,23 +300,14 @@ export function FlowEditor({ flow }: { flow?: Flow }) {
         actions={
           <>
             {flow && (
-              <DropdownMenu.Root>
-                <DropdownMenu.Trigger>
-                  <IconButton variant="ghost" color="gray" size="3" aria-label="More actions">
-                    <DotsHorizontalIcon />
-                  </IconButton>
-                </DropdownMenu.Trigger>
-                <DropdownMenu.Content align="end">
-                  <DropdownMenu.Item asChild>
-                    <Link to={`/history?flowId=${flow.id}`}><CounterClockwiseClockIcon /> View history</Link>
-                  </DropdownMenu.Item>
-                  <DropdownMenu.Item onSelect={() => setShowVersions(true)}><LayersIcon /> Earlier versions</DropdownMenu.Item>
-                  <DropdownMenu.Item onSelect={() => duplicate.mutate()}><CopyIcon /> Duplicate</DropdownMenu.Item>
-                  <DropdownMenu.Item onSelect={() => { void navigator.clipboard.writeText(flow.id) }}><IdCardIcon /> Copy flow id</DropdownMenu.Item>
-                  <DropdownMenu.Separator />
-                  <DropdownMenu.Item color="red" onSelect={() => setConfirmDelete(true)}><TrashIcon /> Delete flow</DropdownMenu.Item>
-                </DropdownMenu.Content>
-              </DropdownMenu.Root>
+              <MoreMenu label="More actions" size="3" entries={[
+                { label: 'View history', icon: <CounterClockwiseClockIcon />, to: `/history?flowId=${flow.id}` },
+                { label: 'Earlier versions', icon: <LayersIcon />, onSelect: () => setShowVersions(true) },
+                { label: 'Duplicate', icon: <CopyIcon />, onSelect: () => duplicate.mutate() },
+                { label: 'Copy flow id', icon: <IdCardIcon />, onSelect: () => copyText(flow.id) },
+                'separator',
+                { label: 'Delete flow', icon: <TrashIcon />, color: 'red', onSelect: () => setConfirmDelete(true) },
+              ]} />
             )}
             {dirty && (
               <Button variant="outline" color="gray" highContrast
@@ -460,8 +453,9 @@ export function FlowEditor({ flow }: { flow?: Flow }) {
             withErrors={branchesWithErrors}
             onSelect={(i) => { setJump(null); setSelected(i) }}
             onAdd={addBranch}
-            onMove={(delta) => moveBranch(selectedIndex, delta)}
-            onRemove={() => removeBranch(selectedIndex)}
+            onMove={moveBranch}
+            onRemove={removeBranch}
+            onSwitch={(i, enabled) => { updateBranch(i, { ...draft.branches[i], enabled }); validation.check() }}
           />
 
           {selectedBranch && (
