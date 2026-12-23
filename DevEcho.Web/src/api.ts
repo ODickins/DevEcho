@@ -883,8 +883,9 @@ export const api = {
     const envNames = [...new Set([...text.matchAll(/\{\{\s*env\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g)].map((m) => m[1]))]
     return { text, fileName, envNames, count: (JSON.parse(text) as unknown[]).length }
   },
-  importFlows: (flows: unknown, onConflict: ImportConflict) =>
-    request<FlowImportResult>(`/flows/import?onConflict=${onConflict}`, { method: 'POST', body: JSON.stringify(flows) }),
+  /** `group` puts every flow in that group ('' for none), and only flows already in it can clash. Undefined goes by the file. */
+  importFlows: (flows: unknown, onConflict: ImportConflict, group?: string) =>
+    request<FlowImportResult>(`/flows/import?onConflict=${onConflict}${group === undefined ? '' : `&group=${encodeURIComponent(group)}`}`, { method: 'POST', body: JSON.stringify(flows) }),
   /** Renders an example request's templates (fake data and so on) into a request that can be sent. */
   renderExample: (example: TestRequest, signal?: AbortSignal) =>
     request<TestRequest>('/flows/example', { method: 'POST', body: JSON.stringify(example), signal }),

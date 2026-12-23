@@ -74,7 +74,8 @@ public static partial class AdminApi
         });
 
         // onConflict: what to do when a flow with the same method and path exists. skip | replace | keep (add a second one).
-        flows.MapPost("/import", async (List<FlowInput>? input, string? onConflict, DevEchoDbContext db, ProcessorRegistry registry, FlowValidator validator,
+        // group: put every flow in this group instead of the one the file says; empty for none. Only flows already in it count as existing then.
+        flows.MapPost("/import", async (List<FlowInput>? input, string? onConflict, string? group, DevEchoDbContext db, ProcessorRegistry registry, FlowValidator validator,
             SecretProtector secrets, FileStore files, FlowVersions versions, FlowCache cache, TimeProvider time, CancellationToken ct) =>
         {
             if (input is null || input.Count == 0)
@@ -82,9 +83,14 @@ public static partial class AdminApi
                 return ValidationProblem(new Dictionary<string, string[]> { ["flows"] = ["The file has no flows. It should hold a JSON array of flows, like Export makes."] });
             }
 
+            if (GroupNameProblem(group) is { } groupProblem)
+            {
+                return ValidationProblem(new Dictionary<string, string[]> { ["group"] = [groupProblem] });
+            }
+
             try
             {
-                return Results.Ok(await ImportAsync(input, onConflict ?? "skip", db, registry, validator, secrets, files, versions, paths, time.GetUtcNow().UtcDateTime, ct));
+                return Results.Ok(await ImportAsync(input, onConflict ?? "skip", db, registry, validator, secrets, files, versions, paths, time.GetUtcNow().UtcDateTime, ct, intoGroup: group));
             }
             finally
             {
@@ -187,9 +193,13 @@ public static partial class AdminApi
     /// <summary>Adds flows from the export format. Every flow is checked like a save; bad ones are reported and skipped.</summary>
     /// <param name="keepGroups">Leave flows that are replaced in the group they're in, whatever the input says.</param>
     /// <param name="replacedBy">What the versions of replaced flows say happened to them.</param>
+    /// <param name="intoGroup">
+    /// Put every flow in this group, whatever the input says; empty for none. Flows outside it are left alone, even ones with the
+    /// same method and path, so an export can come back as a second copy. Null goes by the input.
+    /// </param>
     private static async Task<FlowImportResult> ImportAsync(IReadOnlyList<FlowInput> input, string onConflict, DevEchoDbContext db,
         ProcessorRegistry registry, FlowValidator validator, SecretProtector secrets, FileStore files, FlowVersions versions, ReservedPaths paths, DateTime now, CancellationToken ct,
-        bool keepGroups = false, string replacedBy = FlowVersion.ByImport)
+        bool keepGroups = false, string replacedBy = FlowVersion.ByImport, string? intoGroup = null)
     {
         var conflict = onConflict.Trim().ToLowerInvariant() switch
         {
@@ -198,7 +208,17 @@ public static partial class AdminApi
             _ => "skip",
         };
         var saved = await db.Flows.AsNoTracking().Include(f => f.Branches).ThenInclude(b => b.Processors).AsSplitQuery().ToListAsync(ct);
-        var plan = new ImportPlan(input, conflict, saved, registry, validator, paths);
+        IReadOnlyList<Flow> existing = saved;
+        if (intoGroup is not null)
+        {
+            // The switch in the file is that of the group it came from, so it says nothing about this one.
+            input = [.. input.Select(f => f is null ? f! : f with { Group = intoGroup, GroupEnabled = null })];
+            var name = GroupName(intoGroup);
+            var groupId = name is null ? null : await db.FlowGroups.Where(g => g.Name == name).Select(g => (Guid?)g.Id).FirstOrDefaultAsync(ct);
+            existing = name is not null && groupId is null ? [] : [.. saved.Where(f => f.GroupId == groupId)];
+        }
+
+        var plan = new ImportPlan(input, conflict, saved, existing, registry, validator, paths);
         plan.Make();
 
         var created = new List<(int Index, string Label)>();
@@ -244,7 +264,9 @@ public static partial class AdminApi
     /// Decides what an import does with each flow in the file before anything is saved: which are used, under what id, and so which
     /// flows their Call flow steps mean. A flow that calls one we can't use can't be used either.
     /// </summary>
-    private sealed class ImportPlan(IReadOnlyList<FlowInput> input, string conflict, IReadOnlyList<Flow> saved, ProcessorRegistry registry, FlowValidator validator, ReservedPaths paths)
+    /// <param name="saved">Every flow we have, which the imported ones may call.</param>
+    /// <param name="existing">The saved flows that count when one in the file has the same method and path.</param>
+    private sealed class ImportPlan(IReadOnlyList<FlowInput> input, string conflict, IReadOnlyList<Flow> saved, IReadOnlyList<Flow> existing, ProcessorRegistry registry, FlowValidator validator, ReservedPaths paths)
     {
         public sealed record Item(int Index, FlowInput Input, Guid Id, bool Replaces, string Key, IReadOnlyList<BundledFile> Files);
 
@@ -259,14 +281,18 @@ public static partial class AdminApi
 
         public void Make()
         {
-            var savedRoutes = saved.ToLookup(f => RouteKey(f.Method, f.PathTemplate), f => (f.Id, f.Name));
-            var byRoute = savedRoutes.ToDictionary(g => g.Key, g => g.First().Id);
+            var savedRoutes = Routes(saved);
+            var existingRoutes = Routes(existing);
+            var byRoute = existingRoutes.ToDictionary(g => g.Key, g => g.First().Id);
             var before = FlowCallGraph.Of(saved, registry);
             do
             {
                 Choose(byRoute);
             }
-            while (!CallsWork(savedRoutes, before));
+            while (!CallsWork(existingRoutes, savedRoutes, before));
+
+            static ILookup<string, (Guid Id, string Name)> Routes(IEnumerable<Flow> flows) =>
+                flows.ToLookup(f => RouteKey(f.Method, f.PathTemplate), f => (f.Id, f.Name));
         }
 
         /// <summary>The flows to save, each after the ones it calls: if we're stopped half way, no saved flow calls one that isn't there.</summary>
@@ -346,19 +372,19 @@ public static partial class AdminApi
                 }
 
                 added.Add(key!);
-                var existing = Guid.Empty;
-                var replaces = conflict == "replace" && byRoute.TryGetValue(key!, out existing);
-                if (!replaces && !_newIds.TryGetValue(i, out existing))
+                var id = Guid.Empty;
+                var replaces = conflict == "replace" && byRoute.TryGetValue(key!, out id);
+                if (!replaces && !_newIds.TryGetValue(i, out id))
                 {
-                    _newIds[i] = existing = Guid.CreateVersion7();
+                    _newIds[i] = id = Guid.CreateVersion7();
                 }
 
-                _items.Add(new Item(i, flow, existing, replaces, key!, _checks[i].Files));
+                _items.Add(new Item(i, flow, id, replaces, key!, _checks[i].Files));
             }
         }
 
         /// <summary>Links the Call flow steps to the flows chosen. False when that shows some can't be used, so we have to choose again.</summary>
-        private bool CallsWork(ILookup<string, (Guid Id, string Name)> savedRoutes, FlowCallGraph before)
+        private bool CallsWork(ILookup<string, (Guid Id, string Name)> existingRoutes, ILookup<string, (Guid Id, string Name)> savedRoutes, FlowCallGraph before)
         {
             var good = true;
             var chosen = _items.ToLookup(i => i.Key, i => (i.Id, Name: i.Input.Name!.Trim()));
@@ -367,8 +393,8 @@ public static partial class AdminApi
                 var errors = new ValidationErrors();
                 foreach (var (path, settings, reference) in _checks[item.Index].Calls)
                 {
-                    // What is in the file goes first: that's the flow it was exported with.
-                    if ((reference.In(chosen) ?? reference.In(savedRoutes)) is { } id)
+                    // What is in the file goes first: that's the flow it was exported with. Then one in the group we import into.
+                    if ((reference.In(chosen) ?? reference.In(existingRoutes) ?? reference.In(savedRoutes)) is { } id)
                     {
                         settings[FlowCalls.IdKey] = id.ToString();
                     }

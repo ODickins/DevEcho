@@ -58,4 +58,4 @@ Turn on **Keep our status code** to use one error body with many codes: the stat
 - A branch still has one body. A flow that writes one can't be called after a body step, only before it.
 - Renaming a flow or changing its path keeps the link.
 - A flow that others call can't be deleted until the Call flow steps are gone, or you delete the callers with it.
-- **Export** adds the flows your selection calls, so the file works on its own. It names them by method and path. On import, a flow in the same file goes first, then one you already have. A flow whose call leads nowhere isn't imported, and we say why.
+- **Export** adds the flows your selection calls, so the file works on its own. It names them by method and path. On import, a flow in the same file goes first, then one you already have (in the group you import into, if you picked one). A flow whose call leads nowhere isn't imported, and we say why.
