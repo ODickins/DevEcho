@@ -190,6 +190,10 @@ export const trafficUrls = {
   body: (id: string, part: 'request' | 'response') => `${BASE}/sessions/${id}/body/${part}`,
 }
 
+/** An encrypted tunnel or a socket has no request we can send again. */
+export const canReplay = (call: Pick<TrafficSummary, 'kind' | 'method' | 'upgrade'>) =>
+  call.kind !== 'tunnel' && call.method !== 'CONNECT' && call.upgrade !== 'websocket'
+
 /** 512 B, 3.4 KB, 1.2 MB. */
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`

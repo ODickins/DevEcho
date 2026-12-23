@@ -16,7 +16,7 @@ import { methodColor, statusColor } from '../format'
 import { asCurl, asPowerShell } from './copyAs'
 import { flowFromSession, flowProblem } from './flowFromSession'
 import {
-  formatBytes, formatDuration, trafficApi, trafficUrls, type TrafficBody, type TrafficDetail, type TrafficFilter,
+  canReplay, formatBytes, formatDuration, trafficApi, trafficUrls, type TrafficBody, type TrafficDetail, type TrafficFilter,
   type TrafficFrame, type TrafficHeader,
 } from './trafficApi'
 
@@ -117,7 +117,7 @@ function Actions({ data }: { data: TrafficDetail }) {
       navigate(`/traffic/${result.id}`)
     },
   })
-  const replayable = data.kind !== 'tunnel' && data.method !== 'CONNECT' && data.upgrade !== 'websocket'
+  const replayable = canReplay(data)
   const copy = (label: string, text: string) => {
     navigator.clipboard.writeText(text)
     setCopied(label)

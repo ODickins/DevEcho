@@ -2,10 +2,12 @@ import { useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Badge, Box, Button, Card, Code, Dialog, Flex, Grid, Heading, Switch, Table, Text, TextField } from '@radix-ui/themes'
-import { IdCardIcon, PlusIcon, UploadIcon } from '@radix-ui/react-icons'
+import { CopyIcon, DownloadIcon, IdCardIcon, PlusIcon, TrashIcon, UploadIcon } from '@radix-ui/react-icons'
 import { basePath } from '../api'
+import { copyText, RightClickMenu, type MenuEntry } from '../components/ActionMenu'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { EmptyState, ErrorCallout, LoadingState, PageBody, PageHeader } from '../components/Page'
-import { identityApi, type IdentityTemplate } from './identityApi'
+import { identityApi, type IdentityTemplate, type ProviderSummary } from './identityApi'
 import { ProviderPage } from './ProviderPage'
 import { TryResultPage } from './TryResultPage'
 import './identity.css'
@@ -21,6 +23,21 @@ function ProviderList() {
   const navigate = useNavigate()
   const providers = useQuery({ queryKey: ['identity-providers'], queryFn: identityApi.providers })
   const hasAny = (providers.data?.length ?? 0) > 0
+  const queryClient = useQueryClient()
+  const [deleting, setDeleting] = useState<ProviderSummary | null>(null)
+  const remove = useMutation({
+    mutationFn: identityApi.remove,
+    onSuccess: async () => {
+      setDeleting(null)
+      await queryClient.invalidateQueries({ queryKey: ['identity-providers'] })
+    },
+  })
+  const rowMenu = (p: ProviderSummary): MenuEntry[] => [
+    { label: 'Copy address', icon: <CopyIcon />, onSelect: () => copyText(p.authority) },
+    { label: 'Export', icon: <DownloadIcon />, download: identityApi.exportUrl(p.id) },
+    'separator',
+    { label: 'Delete', icon: <TrashIcon />, color: 'red', onSelect: () => { remove.reset(); setDeleting(p) } },
+  ]
 
   return (
     <PageBody>
@@ -57,28 +74,36 @@ function ProviderList() {
             </Table.Header>
             <Table.Body>
               {providers.data.map((p) => (
-                <Table.Row key={p.id} align="center" className="clickable-row" onClick={() => navigate(`/identity/${p.id}`)}>
-                  <Table.Cell>
-                    <Flex direction="column" gap="1">
-                      <Flex gap="2" align="center" wrap="wrap">
-                        <Link to={`/identity/${p.id}`} style={{ textDecoration: 'none', color: 'inherit' }} onClick={(e) => e.stopPropagation()}>
-                          <Text weight="medium" color={p.enabled ? undefined : 'gray'} highContrast={p.enabled}>{p.name}</Text>
-                        </Link>
-                        <Badge variant="soft" color="indigo">{p.templateName}</Badge>
-                        {!p.enabled && <Badge variant="soft" color="gray">Off</Badge>}
+                <RightClickMenu key={p.id} to={`/identity/${p.id}`} entries={() => rowMenu(p)}>
+                  <Table.Row align="center" className="clickable-row" onClick={() => navigate(`/identity/${p.id}`)}>
+                    <Table.Cell>
+                      <Flex direction="column" gap="1">
+                        <Flex gap="2" align="center" wrap="wrap">
+                          <Link to={`/identity/${p.id}`} style={{ textDecoration: 'none', color: 'inherit' }} onClick={(e) => e.stopPropagation()}>
+                            <Text weight="medium" color={p.enabled ? undefined : 'gray'} highContrast={p.enabled}>{p.name}</Text>
+                          </Link>
+                          <Badge variant="soft" color="indigo">{p.templateName}</Badge>
+                          {!p.enabled && <Badge variant="soft" color="gray">Off</Badge>}
+                        </Flex>
+                        <Text size="1" color="gray" className="show-md" style={{ wordBreak: 'break-all' }}>{p.authority}</Text>
                       </Flex>
-                      <Text size="1" color="gray" className="show-md" style={{ wordBreak: 'break-all' }}>{p.authority}</Text>
-                    </Flex>
-                  </Table.Cell>
-                  <Table.Cell className="hide-md"><Code size="1" variant="ghost" style={{ wordBreak: 'break-all' }}>{p.authority}</Code></Table.Cell>
-                  <Table.Cell className="hide-sm" justify="end">{p.users}</Table.Cell>
-                  <Table.Cell className="hide-sm" justify="end">{p.groups}</Table.Cell>
-                  <Table.Cell className="hide-sm" justify="end">{p.apps}</Table.Cell>
-                </Table.Row>
+                    </Table.Cell>
+                    <Table.Cell className="hide-md"><Code size="1" variant="ghost" style={{ wordBreak: 'break-all' }}>{p.authority}</Code></Table.Cell>
+                    <Table.Cell className="hide-sm" justify="end">{p.users}</Table.Cell>
+                    <Table.Cell className="hide-sm" justify="end">{p.groups}</Table.Cell>
+                    <Table.Cell className="hide-sm" justify="end">{p.apps}</Table.Cell>
+                  </Table.Row>
+                </RightClickMenu>
               ))}
             </Table.Body>
           </Table.Root>
         )}
+      {deleting && (
+        <ConfirmDialog title={`Delete ${deleting.name}?`} action="Delete" error={remove.error} busy={remove.isPending}
+          onClose={() => setDeleting(null)} onConfirm={() => remove.mutate(deleting.id)}>
+          Apps using it can't sign in any more, and its signing key is gone for good.
+        </ConfirmDialog>
+      )}
     </PageBody>
   )
 }

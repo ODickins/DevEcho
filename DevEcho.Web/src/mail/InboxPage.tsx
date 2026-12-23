@@ -7,12 +7,14 @@ import {
   Switch, Text, TextField, Tooltip,
 } from '@radix-ui/themes'
 import {
-  CheckIcon, DownloadIcon, EnvelopeClosedIcon, EnvelopeOpenIcon, ExclamationTriangleIcon, FileIcon, LockClosedIcon,
+  CheckIcon, CopyIcon, DownloadIcon, EnvelopeClosedIcon, EnvelopeOpenIcon, ExclamationTriangleIcon, FileIcon, LockClosedIcon,
   MagnifyingGlassIcon, PaperPlaneIcon, ReloadIcon, TrashIcon,
 } from '@radix-ui/react-icons'
+import { copyText, RightClickMenu, type MenuEntry } from '../components/ActionMenu'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { ErrorCallout } from '../components/Page'
 import {
-  displayName, initials, mailApi, mailUrls, shortTime, type MailFilter, type MailInfo, type SearchField,
+  addressOf, displayName, initials, mailApi, mailUrls, shortTime, type MailFilter, type MailInfo, type MailSummary, type SearchField,
 } from './mailApi'
 import { MessageView } from './MessageView'
 import { InboxTabs } from './InboxTabs'
@@ -71,6 +73,23 @@ export function InboxPage() {
       navigate(`/inbox${keep}`)
     },
   })
+  const markUnread = useMutation({ mutationFn: mailApi.markUnread, onSuccess: refresh })
+  const [deleting, setDeleting] = useState<MailSummary | null>(null)
+  const remove = useMutation({
+    mutationFn: mailApi.remove,
+    onSuccess: (_, removed) => {
+      setDeleting(null)
+      refresh()
+      if (removed === id) navigate(`/inbox${keep}`, { replace: true })
+    },
+  })
+  const rowMenu = (row: MailSummary): MenuEntry[] => [
+    { label: 'Mark unread', icon: <EnvelopeClosedIcon />, disabled: !row.isRead, onSelect: () => markUnread.mutate(row.id) },
+    { label: 'Download .eml', icon: <DownloadIcon />, download: mailUrls.eml(row.id) },
+    { label: 'Copy sender', icon: <CopyIcon />, disabled: !row.from, onSelect: () => copyText(addressOf(row.from)) },
+    'separator',
+    { label: 'Delete', icon: <TrashIcon />, color: 'red', onSelect: () => { remove.reset(); setDeleting(row) } },
+  ]
   const sample = useMutation({
     mutationFn: mailApi.sample,
     onSuccess: (result) => {
@@ -107,7 +126,14 @@ export function InboxPage() {
 
       {info.data?.error && <ErrorCallout>{info.data.error}</ErrorCallout>}
       {mail.isError && <ErrorCallout>{mail.error.message}</ErrorCallout>}
-      {(clear.error ?? sample.error) && <ErrorCallout>{(clear.error ?? sample.error)!.message}</ErrorCallout>}
+      {(clear.error ?? sample.error ?? markUnread.error) && <ErrorCallout>{(clear.error ?? sample.error ?? markUnread.error)!.message}</ErrorCallout>}
+
+      {deleting && (
+        <ConfirmDialog title="Delete this message?" action="Delete" error={remove.error} busy={remove.isPending}
+          onClose={() => setDeleting(null)} onConfirm={() => remove.mutate(deleting.id)}>
+          “{deleting.subject || '(no subject)'}” is removed from the inbox for good.
+        </ConfirmDialog>
+      )}
 
       <InboxTabs />
 
@@ -179,28 +205,30 @@ export function InboxPage() {
             ) : (
               <>
                 {rows.map((row) => (
-                  <Link key={row.id} to={`/inbox/${row.id}${keep}`} className="inbox-row" role="listitem"
-                    data-selected={row.id === id ? '' : undefined} aria-current={row.id === id ? 'true' : undefined}>
-                    <Avatar size="2" radius="full" variant="soft" color={row.isRead ? 'gray' : undefined}
-                      fallback={initials(row.from)} />
-                    <div className="inbox-row-body">
-                      <Flex justify="between" align="center" gap="3">
-                        <Text size="2" weight={row.isRead ? 'medium' : 'bold'} truncate>{displayName(row.from)}</Text>
-                        <Flex align="center" gap="2" flexShrink="0">
-                          {row.attachmentCount > 0 && <FileIcon color="var(--gray-10)" aria-label={`${row.attachmentCount} attachments`} />}
-                          <Text size="1" color={row.isRead ? 'gray' : 'indigo'} weight={row.isRead ? 'regular' : 'medium'}
-                            style={{ whiteSpace: 'nowrap' }}>{shortTime(row.receivedAt)}</Text>
+                  <RightClickMenu key={row.id} to={`/inbox/${row.id}${keep}`} entries={() => rowMenu(row)}>
+                    <Link to={`/inbox/${row.id}${keep}`} className="inbox-row" role="listitem"
+                      data-selected={row.id === id ? '' : undefined} aria-current={row.id === id ? 'true' : undefined}>
+                      <Avatar size="2" radius="full" variant="soft" color={row.isRead ? 'gray' : undefined}
+                        fallback={initials(row.from)} />
+                      <div className="inbox-row-body">
+                        <Flex justify="between" align="center" gap="3">
+                          <Text size="2" weight={row.isRead ? 'medium' : 'bold'} truncate>{displayName(row.from)}</Text>
+                          <Flex align="center" gap="2" flexShrink="0">
+                            {row.attachmentCount > 0 && <FileIcon color="var(--gray-10)" aria-label={`${row.attachmentCount} attachments`} />}
+                            <Text size="1" color={row.isRead ? 'gray' : 'indigo'} weight={row.isRead ? 'regular' : 'medium'}
+                              style={{ whiteSpace: 'nowrap' }}>{shortTime(row.receivedAt)}</Text>
+                          </Flex>
                         </Flex>
-                      </Flex>
-                      <Flex align="center" gap="2" mt="1">
-                        {!row.isRead && <span className="inbox-unread-dot" aria-label="Unread" />}
-                        <Text size="2" weight={row.isRead ? 'regular' : 'medium'} truncate>{row.subject || '(no subject)'}</Text>
-                      </Flex>
-                      <Text as="div" size="1" color="gray" mt="1" truncate>
-                        {row.preview ?? `To ${row.to || row.recipients}`}
-                      </Text>
-                    </div>
-                  </Link>
+                        <Flex align="center" gap="2" mt="1">
+                          {!row.isRead && <span className="inbox-unread-dot" aria-label="Unread" />}
+                          <Text size="2" weight={row.isRead ? 'regular' : 'medium'} truncate>{row.subject || '(no subject)'}</Text>
+                        </Flex>
+                        <Text as="div" size="1" color="gray" mt="1" truncate>
+                          {row.preview ?? `To ${row.to || row.recipients}`}
+                        </Text>
+                      </div>
+                    </Link>
+                  </RightClickMenu>
                 ))}
                 {mail.hasNextPage && (
                   <Flex justify="center" p="3">

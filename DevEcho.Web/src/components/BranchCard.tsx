@@ -1,9 +1,10 @@
 import {
   Badge, Box, Button, Callout, Card, Code, Flex, Heading, Separator, Switch, Text, TextField, Tooltip,
 } from '@radix-ui/themes'
-import { ArrowLeftIcon, ArrowRightIcon, LockClosedIcon, PlusIcon } from '@radix-ui/react-icons'
+import { ArrowLeftIcon, ArrowRightIcon, EnterIcon, LockClosedIcon, PauseIcon, PlayIcon, PlusIcon, TrashIcon } from '@radix-ui/react-icons'
 import { useEffect, useState } from 'react'
 import { RESPONSE_SETUP, SECTION, type Branch, type Condition, type ProcessorStep, type ProcessorType } from '../api'
+import type { MenuEntry } from './ActionMenu'
 import { ConditionRow } from './ConditionRow'
 import { ProcessorCard } from './ProcessorCard'
 import { ProcessorPills } from './ProcessorPills'
@@ -88,6 +89,25 @@ export function BranchCard({ branch, index, processorTypes, errors, jumpStep, on
   const stepHasErrors = (i: number) => {
     const p = `${prefix}.processors[${i}]`
     return Object.keys(errors).some((k) => (k === p || k.startsWith(p + '.')) && errors[k]?.length)
+  }
+  /** Right-clicking a step's pill or header: the same things its header has buttons for. */
+  const stepMenu = (i: number): MenuEntry[] => {
+    const step = branch.processors[i]
+    const open: MenuEntry = i !== current && { label: 'Open', icon: <EnterIcon />, onSelect: () => setSelectedStep(i) }
+    if (i === lockedIndex) return [open, 'separator', { note: 'Always runs first' }]
+    return [
+      open,
+      {
+        label: step.enabled ? 'Disable' : 'Enable',
+        icon: step.enabled ? <PauseIcon /> : <PlayIcon />,
+        onSelect: () => { setProcessor(i, { ...step, enabled: !step.enabled }); validation.check() },
+      },
+      'separator',
+      { label: 'Move earlier', icon: <ArrowLeftIcon />, disabled: i <= lockedIndex + 1, onSelect: () => moveProcessor(i, -1) },
+      { label: 'Move later', icon: <ArrowRightIcon />, disabled: i >= count - 1, onSelect: () => moveProcessor(i, 1) },
+      'separator',
+      { label: 'Delete', icon: <TrashIcon />, color: 'red', onSelect: () => removeProcessor(i) },
+    ]
   }
   const stepName = (i: number) => {
     const step = branch.processors[i]
@@ -200,6 +220,7 @@ export function BranchCard({ branch, index, processorTypes, errors, jumpStep, on
               hasErrors={stepHasErrors}
               onSelect={setSelectedStep}
               onReorder={reorder}
+              menuFor={stepMenu}
             >
               <ProcessorPicker processorTypes={processorTypes} bodyWriter={bodyWriter}
                 onPick={(t) => {
@@ -214,7 +235,7 @@ export function BranchCard({ branch, index, processorTypes, errors, jumpStep, on
                   setSelectedStep(at)
                 }} />
             </ProcessorPills>
-            <Text size="1" color="gray">Click a step to open it. Drag a step to change the order.</Text>
+            <Text size="1" color="gray">Click a step to open it, drag it to change the order, or right-click it for more.</Text>
 
             {count > 0 && (
               <StepScope.Provider value={{ branch, index: current }}>
@@ -231,6 +252,7 @@ export function BranchCard({ branch, index, processorTypes, errors, jumpStep, on
                   onChange={(s) => setProcessor(current, s)}
                   onMove={(delta) => moveProcessor(current, delta)}
                   onRemove={() => removeProcessor(current)}
+                  menu={() => stepMenu(current)}
                 />
               </StepScope.Provider>
             )}
