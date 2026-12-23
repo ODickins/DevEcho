@@ -242,7 +242,7 @@ The ones you will use most when mocking an upstream:
 | `auth-check` | Bearer JWT, Basic or API key. | `mode` `jwt`/`basic`/`apiKey`, `secret`, `headerName`, `apiKeys` (comma separated), `users` rows, `onFailure` `401`/`continue` |
 | `set-variables` | Computes values once into `vars`. | `variables` rows `{ name, value }`; `value` is an expression **without** braces, e.g. `"\"pay_\" + (guid \| string.slice 0 8)"` |
 | `fake-data` | Bogus data into `vars.<saveAs>`. | `values` rows `{ name, kind }` (`person.fullName`, `vehicle.vin`, ...), `shape` `one`/`list`, `count`, `seed` (same seed, same data), `saveAs` |
-| `store` | Remembers values between requests. | `storeName`, `key` (required, template), `scope` `all`/`flow`, `forgetAfter` (`01:00:00`, `1.00:00:00`, ... or empty), `actions` rows `{ action: set/increment/push/remove, field, value }` |
+| `store` | Remembers values between requests. | `storeName`, `key` (required, template), `scope` `all`/`flow`, `forgetAfter` (`01:00:00`, `1.00:00:00`, ... or empty for never; counts from when the record goes quiet, so each change by this step starts it again), `actions` rows `{ action: set/increment/push/remove, field, value }` |
 | `store-transaction` | Atomic read-then-change of stores. | `action` `begin`/`commit`/`rollback`, `atEnd` `commit`/`rollback`/`commitUnlessFailed` |
 | `paginate` | Pages a list from `vars` or `store`. | `source` (expression), `style` `page`/`offset`/`cursor`, `saveAs` (default `page`) |
 | `issue-token` | Signs a JWT for login mocks. | `secret`, `subject`, `claims`, `expiresInSeconds`, `saveAs` (default `token`) |

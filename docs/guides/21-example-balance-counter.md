@@ -56,11 +56,11 @@ Press **Test** and send it a few times to watch the balance fall, then press **C
 
 - **`?? 1000` means "or 1000 if there's nothing there".** The first call finds no balance, so Set stores 1000. Later calls find one, so Set puts back the same number. Then **Add to** takes 1 off.
 - **The transaction** makes calls that arrive together wait their turn, so two calls never read the same balance and lose a credit.
-- **Forget after** deletes the balance. The next call finds nothing, so it starts from 1000 again.
+- **Forget after** deletes the balance once it has been quiet for a day. The next call finds nothing, so it starts from 1000 again.
 
 ## When it resets
 
-**Forget after counts from the last change, not the first.** Each call that takes a credit starts the day again. So the balance resets once nobody has taken a credit for a day. Refused calls take nothing, so an empty balance comes back a day after its last credit was used. A balance that is used every day and never runs out doesn't reset.
+**Forget after** counts from when the balance goes quiet: each call that takes a credit starts the day again. So the balance resets once nobody has taken a credit for a day. Refused calls take nothing, so an empty balance comes back a day after its last credit was used. A balance that is used every day and never runs out doesn't reset.
 
 For a fresh balance every day however busy it is, put the date in the **Key**:
 
