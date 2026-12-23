@@ -13,12 +13,13 @@ public sealed class RecordReplaySettings
     public string MatchOn { get; set; } = "query";
     public string StoreName { get; set; } = "recordings";
     public string? DropHeaders { get; set; } = "Host, Cookie";
+    public List<HeaderSetting> Headers { get; set; } = [];
     public int TimeoutMs { get; set; } = 30_000;
     public bool OnlyKeepSuccess { get; set; } = true;
 }
 
 /// <summary>Sends the first call for each request to the real API, saves the reply, and serves the saved reply every time after.</summary>
-public sealed class RecordReplayProcessor(IHttpClientFactory clients, TimeProvider time) : Processor<RecordReplaySettings>
+public sealed class RecordReplayProcessor(ScribanRenderer renderer, SecretProtector protector, IHttpClientFactory clients, TimeProvider time) : Processor<RecordReplaySettings>
 {
     public const string TypeName = "record-replay";
     private const int MaxRecordedBytes = 5 * 1024 * 1024;
@@ -46,9 +47,12 @@ public sealed class RecordReplayProcessor(IHttpClientFactory clients, TimeProvid
         Field.Text("storeName", "Keep recordings in store", "recordings",
             "A Stateful store kept with this flow. Open Current values below to see or clear them.") with { Required = true },
         Field.Text("dropHeaders", "Drop these headers", "Host, Cookie", "Comma separated; not sent to the real API. Hop-by-hop headers are always dropped."),
+        Field.SentHeaders("headers", "Add or replace headers", "Sent on top of the caller's own, such as an API key the real service wants. Values are templates. A secret one is used as written and never shown again."),
         Field.Number("timeoutMs", "Timeout (ms)", 30_000, 100, 300_000),
         Field.Switch("onlyKeepSuccess", "Only keep successful replies", true, "On: 5xx replies and failed calls aren't recorded, so the next request tries again."),
     ];
+
+    protected override string SecretDestination(RecordReplaySettings settings) => OutgoingSecrets.UrlDestination(settings.BaseUrl);
 
     protected override async Task ExecuteAsync(ProcessorContext context, RecordReplaySettings settings, CancellationToken cancellationToken)
     {
@@ -88,14 +92,17 @@ public sealed class RecordReplayProcessor(IHttpClientFactory clients, TimeProvid
             .Where(h => !HopByHop.Contains(h.Key) && !dropped.Contains(h.Key) && !FlowPick.IsHeader(h.Key))
             .Select(h => new KeyValuePair<string, string>(h.Key, h.Value));
 
+        // Ours come last, so they win over the caller's.
+        var secrets = new OutgoingSecrets(protector, SecretDestination(settings));
+        var added = secrets.Headers(settings.Headers, renderer, context);
         HttpRequestMessage message;
         try
         {
-            message = OutboundHttp.Build(request.Method, url, headers, request.BodyBytes.Length > 0 ? request.BodyBytes : null);
+            message = OutboundHttp.Build(request.Method, url, headers.Concat(secrets.Fill(added)), request.BodyBytes.Length > 0 ? request.BodyBytes : null);
         }
         catch (ProcessorException ex)
         {
-            ProcessorResults.StopWith502(context, Name, ex.Message);
+            ProcessorResults.StopWith502(context, Name, secrets.Clean(ex.Message));
             return;
         }
 
@@ -116,16 +123,16 @@ public sealed class RecordReplayProcessor(IHttpClientFactory clients, TimeProvid
         }
         catch (HttpRequestException ex)
         {
-            ProcessorResults.StopWith502(context, Name, ex.Message);
+            ProcessorResults.StopWith502(context, Name, secrets.Clean(ex.Message));
             return;
         }
 
         using (response)
         {
-            var body = await response.Content.ReadAsByteArrayAsync(cts.Token);
+            var body = secrets.CleanReply(await response.Content.ReadAsByteArrayAsync(cts.Token), response.Content.Headers.ContentType?.ToString());
             var status = (int)response.StatusCode;
             var replyHeaders = new JsonObject();
-            foreach (var (name, value) in OutboundHttp.Headers(response))
+            foreach (var (name, value) in secrets.CleanReply(OutboundHttp.Headers(response)))
             {
                 if (!HopByHop.Contains(name) && !name.Equals("Content-Type", StringComparison.OrdinalIgnoreCase))
                 {

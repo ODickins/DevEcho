@@ -30,4 +30,4 @@ The last **50** versions of each flow, or 20 MB of them, whichever comes first. 
 
 Passwords and shared secrets stay encrypted in versions, and restoring brings back the one that was used then. Comparing only says that one changed. It never shows either.
 
-A secret typed anywhere else, such as a token in a header or a body, is kept and shown as you typed it. If you took one out of a flow, its earlier versions still have it: delete them from the **⋯** menu next to **Restore this version**. Change a secret that leaked as well: the database file can hold traces of deleted data until that space is used again.
+A secret typed anywhere else, such as a token in a body, or in a header not marked [secret](/guides/calls), is kept and shown as you typed it. If you took one out of a flow, its earlier versions still have it: delete them from the **⋯** menu next to **Restore this version**. Change a secret that leaked as well: the database file can hold traces of deleted data until that space is used again.

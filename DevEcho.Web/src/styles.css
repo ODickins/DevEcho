@@ -824,3 +824,10 @@ html, body, #root {
 }
 /* In the Test dialog the answer itself needs the room. */
 .spec-problems-short .spec-problems { max-height: 84px; }
+
+/* The Secret switch of a header row, lined up under its heading. */
+.secret-cell {
+  flex: none;
+  width: 40px;
+  text-align: center;
+}

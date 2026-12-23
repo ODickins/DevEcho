@@ -63,7 +63,8 @@ public sealed record ProcessorFieldDto(
     double? Min,
     double? Max,
     bool Required = false,
-    string? Scriban = null);
+    string? Scriban = null,
+    bool CanBeSecret = false);
 
 /// <param name="Defaults">What the step uses for settings a saved flow leaves out; a new step starts from the fields' defaults instead.</param>
 /// <param name="RunsLast">Stands at the end of the branch, so new steps go in front of it.</param>

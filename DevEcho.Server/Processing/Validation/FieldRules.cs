@@ -185,6 +185,11 @@ public static class FieldRules
                 seen[name] = i;
             }
 
+            if (SecretFields.IsSecret(row))
+            {
+                continue; // SecretRules checks these: they aren't templates.
+            }
+
             if (ValueChecks.IsTemplate(value))
             {
                 if (ValueChecks.Template(value) is { Count: > 0 } problems)

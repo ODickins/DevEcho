@@ -47,6 +47,7 @@ public sealed class PublishMessageSettings
     public string? ContentType { get; set; } = "application/json";
     public string? MessageId { get; set; }
     public List<HeaderSetting> Properties { get; set; } = [];
+    public List<SecretValueSetting> Secrets { get; set; } = [];
     public string? SaveAs { get; set; } = "message";
     public int TimeoutMs { get; set; } = 10_000;
     public string OnFailure { get; set; } = "continue";
@@ -56,7 +57,7 @@ public sealed class PublishMessageSettings
 /// <summary>Publishes a message to RabbitMQ, Kafka, Azure Service Bus or Amazon SQS, or posts it to our Inbox, while the request is handled.</summary>
 public sealed class PublishMessageProcessor(
     ScribanRenderer renderer,
-    SecretProtector secrets,
+    SecretProtector protector,
     RabbitMqPublisher rabbitMq,
     KafkaPublisher kafka,
     ServiceBusPublisher serviceBus,
@@ -124,8 +125,9 @@ public sealed class PublishMessageProcessor(
         Field.Template("body", "Body", "{{ request.body }}", "The message. Scriban, so you can reshape the request, such as { \"orderId\": {{ request.json.id }} }."),
         Field.ScribanLine("contentType", "Content type", "application/json", visibleWhen: "broker=rabbitmq|serviceBus"),
         Field.ScribanLine("messageId", "Message ID (optional)", "", "Empty makes a new UUID. Scriban allowed.", "broker=rabbitmq|serviceBus"),
-        Field.Headers("properties", "Headers and properties",
-            "Kafka and RabbitMQ headers, Service Bus application properties, SQS message attributes (at most 10). Values are templates."),
+        Field.SentHeaders("properties", "Headers and properties",
+            "Kafka and RabbitMQ headers, Service Bus application properties, SQS message attributes (at most 10). Values are templates. A secret one is used as written and never shown again."),
+        Field.Secrets("the body or any other template here"),
         Field.SaveAs("message", "Later steps read the result as vars.<name>: published, broker, destination, message_id, error, and partition and offset (Kafka) or sequence_number (SQS FIFO)."),
         Field.Number("timeoutMs", "Timeout (ms)", 10_000, 1, 600000),
         Field.OnFailure(),
@@ -138,36 +140,80 @@ public sealed class PublishMessageProcessor(
 
     public static bool ToInbox(PublishMessageSettings settings) => string.Equals(settings.DeliverTo, "inbox", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>The broker, by the settings that say which one it is. The same for our Inbox, which only ever shows secrets as dots.</summary>
+    protected override string SecretDestination(PublishMessageSettings settings)
+    {
+        var target = settings.Broker switch
+        {
+            QueueBrokers.RabbitMq => HostOf(settings.AmqpUri, RabbitMqHost),
+            QueueBrokers.ServiceBus => HostOf(settings.ConnectionString, ServiceBusEndpoint),
+            QueueBrokers.Kafka => settings.BootstrapServers,
+            QueueBrokers.Sqs => $"{OutgoingSecrets.UrlDestination(settings.QueueUrl)} {OutgoingSecrets.UrlDestination(settings.ServiceUrl)} {settings.Region}",
+            _ => null,
+        };
+        return $"{settings.Broker} {target?.Trim().ToLowerInvariant()}";
+
+        // The host is inside a secret of its own. An environment reference counts as written: whoever runs us decides what it says.
+        string? HostOf(string? stored, Func<string, string?> read)
+        {
+            if (SecretProtector.IsEnvironmentReference(stored))
+            {
+                return stored;
+            }
+
+            try
+            {
+                return protector.Unprotect(stored) is { Length: > 0 } text ? read(text) : null;
+            }
+            catch (ProcessorException)
+            {
+                return null;
+            }
+        }
+    }
+
+    private static string RabbitMqHost(string amqpUri)
+    {
+        var uri = RabbitMqPublisher.ParseUri(amqpUri);
+        return $"{uri.Scheme}://{uri.Host}:{uri.Port}";
+    }
+
+    private static string? ServiceBusEndpoint(string connectionString) => connectionString.Split(';')
+        .Select(part => part.Split('=', 2))
+        .FirstOrDefault(part => part.Length == 2 && part[0].Trim().Equals("Endpoint", StringComparison.OrdinalIgnoreCase))?[1];
+
     protected override async Task ExecuteAsync(ProcessorContext context, PublishMessageSettings settings, CancellationToken cancellationToken)
     {
         var broker = settings.Broker;
         var label = QueueBrokers.Label(broker);
         var timeout = TimeSpan.FromMilliseconds(Math.Clamp(settings.TimeoutMs, 1000, 300_000));
 
+        var toInbox = ToInbox(settings);
+        var secrets = new OutgoingSecrets(protector, SecretDestination(settings), settings.Secrets, pretend: toInbox || context.FakeOutsideCalls);
         OutgoingMessage message;
         Func<CancellationToken, Task<PublishOutcome>> publish;
         string destination;
         try
         {
+            var body = renderer.Render(settings.Body, context, secrets.Globals);
+            var contentType = settings.Broker is QueueBrokers.RabbitMq or QueueBrokers.ServiceBus ? Render(settings.ContentType, context, secrets) : null;
             message = new OutgoingMessage(
-                Encoding.UTF8.GetBytes(renderer.Render(settings.Body, context)),
-                Render(settings.ContentType, context),
-                Render(settings.MessageId, context),
-                settings.Properties
-                    .Where(p => !string.IsNullOrWhiteSpace(p.Name))
-                    .Select(p => new KeyValuePair<string, string>(p.Name.Trim(), renderer.Render(p.Value, context)))
-                    .ToList());
-            if (ToInbox(settings))
+                Encoding.UTF8.GetBytes(secrets.Fill(body, OutgoingSecrets.PlaceInBody(contentType, body))),
+                Render(settings.ContentType, context, secrets),
+                Render(settings.MessageId, context, secrets),
+                [.. secrets.Fill(secrets.Headers(settings.Properties, renderer, context))]);
+            if (toInbox)
             {
-                await PostToInboxAsync(context, settings, message, cancellationToken);
+                await PostToInboxAsync(context, settings, message, secrets, cancellationToken);
                 return;
             }
 
-            (destination, publish) = Prepare(settings, message, timeout, context);
+            (destination, publish) = Prepare(settings, message, timeout, context, secrets);
+            destination = secrets.Clean(destination);
         }
         catch (ProcessorException ex)
         {
-            Fail(context, settings, label, null, ex.Message);
+            Fail(context, settings, label, null, secrets.Clean(ex.Message));
             return;
         }
 
@@ -189,7 +235,7 @@ public sealed class PublishMessageProcessor(
                 }
                 catch (Exception ex)
                 {
-                    logger.LogInformation("Background publish to {Broker} {Destination} failed: {Error}", label, destination, ex.Message);
+                    logger.LogInformation("Background publish to {Broker} {Destination} failed: {Error}", label, destination, secrets.Clean(ex.Message));
                 }
             }, CancellationToken.None);
             ProcessorResults.Save(context, settings.SaveAs, Result(true, broker, destination, message.MessageId, null));
@@ -202,6 +248,7 @@ public sealed class PublishMessageProcessor(
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             cts.CancelAfter(timeout);
             var outcome = await publish(cts.Token);
+            outcome = outcome with { Destination = secrets.Clean(outcome.Destination) };
             var result = Result(true, broker, outcome.Destination, outcome.MessageId, null);
             foreach (var (key, value) in outcome.Extra)
             {
@@ -218,13 +265,13 @@ public sealed class PublishMessageProcessor(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            var error = ex is ProcessorException or BlockedDestinationException ? ex.Message : $"{ex.GetType().Name}: {ex.Message}";
+            var error = secrets.Clean(ex is ProcessorException or BlockedDestinationException ? ex.Message : $"{ex.GetType().Name}: {ex.Message}");
             Fail(context, settings, label, destination, error);
         }
     }
 
     /// <summary>Posts the message to our Inbox under its queue or topic, with what the broker would have been told as details.</summary>
-    private async Task PostToInboxAsync(ProcessorContext context, PublishMessageSettings s, OutgoingMessage message, CancellationToken cancellationToken)
+    private async Task PostToInboxAsync(ProcessorContext context, PublishMessageSettings s, OutgoingMessage message, OutgoingSecrets secrets, CancellationToken cancellationToken)
     {
         var details = new List<MessageDetail> { new("Broker", QueueBrokers.Label(s.Broker)) };
         void Add(string name, string? value)
@@ -240,32 +287,32 @@ public sealed class PublishMessageProcessor(
         switch (s.Broker)
         {
             case QueueBrokers.RabbitMq:
-                var exchange = Render(s.Exchange, context);
-                channel = Required(Render(s.RoutingKey, context) ?? exchange, "Routing key");
+                var exchange = Render(s.Exchange, context, secrets);
+                channel = Required(Render(s.RoutingKey, context, secrets) ?? exchange, "Routing key");
                 Add("Exchange", exchange ?? "(default)");
-                Add("Routing key", Render(s.RoutingKey, context));
+                Add("Routing key", Render(s.RoutingKey, context, secrets));
                 break;
 
             case QueueBrokers.Kafka:
-                channel = Required(Render(s.Topic, context), "Topic");
+                channel = Required(Render(s.Topic, context, secrets), "Topic");
                 Add("Topic", channel);
-                Add("Key", Render(s.Key, context));
+                Add("Key", Render(s.Key, context, secrets));
                 break;
 
             case QueueBrokers.ServiceBus:
-                channel = Required(Render(s.Entity, context), "Queue or topic");
+                channel = Required(Render(s.Entity, context, secrets), "Queue or topic");
                 Add("Queue or topic", channel);
-                Add("Subject", Render(s.Subject, context));
-                Add("Session ID", Render(s.SessionId, context));
+                Add("Subject", Render(s.Subject, context, secrets));
+                Add("Session ID", Render(s.SessionId, context, secrets));
                 break;
 
             case QueueBrokers.Sqs:
-                var queueUrl = Required(Render(s.QueueUrl, context), "Queue URL");
+                var queueUrl = Required(Render(s.QueueUrl, context, secrets), "Queue URL");
                 channel = queueUrl.TrimEnd('/').Split('/')[^1];
                 channel = channel.Length == 0 ? queueUrl : channel;
                 Add("Queue URL", queueUrl);
-                Add("Message group ID", Render(s.MessageGroupId, context));
-                Add("Deduplication ID", Render(s.DeduplicationId, context));
+                Add("Message group ID", Render(s.MessageGroupId, context, secrets));
+                Add("Deduplication ID", Render(s.DeduplicationId, context, secrets));
                 break;
 
             default:
@@ -303,7 +350,7 @@ public sealed class PublishMessageProcessor(
 
     /// <summary>Renders the broker's own settings and returns where the message goes and how to send it.</summary>
     private (string Destination, Func<CancellationToken, Task<PublishOutcome>> Publish) Prepare(
-        PublishMessageSettings s, OutgoingMessage message, TimeSpan timeout, ProcessorContext context)
+        PublishMessageSettings s, OutgoingMessage message, TimeSpan timeout, ProcessorContext context, OutgoingSecrets outgoing)
     {
         switch (s.Broker)
         {
@@ -311,8 +358,8 @@ public sealed class PublishMessageProcessor(
             {
                 var target = new RabbitMqTarget(
                     Secret(s.AmqpUri, "the AMQP URI"),
-                    Render(s.Exchange, context) ?? string.Empty,
-                    Render(s.RoutingKey, context) ?? string.Empty,
+                    Render(s.Exchange, context, outgoing) ?? string.Empty,
+                    Render(s.RoutingKey, context, outgoing) ?? string.Empty,
                     s.Persistent);
                 RabbitMqPublisher.ParseUri(target.AmqpUri);
                 return (target.Exchange.Length == 0 ? target.RoutingKey : target.Exchange, ct => rabbitMq.PublishAsync(target, message, timeout, ct));
@@ -322,11 +369,11 @@ public sealed class PublishMessageProcessor(
             {
                 var sasl = s.KafkaSecurity.StartsWith("sasl", StringComparison.Ordinal);
                 var target = new KafkaTarget(
-                    Required(Render(s.BootstrapServers, context), "Bootstrap servers"),
-                    Required(Render(s.Topic, context), "Topic"),
-                    Render(s.Key, context),
+                    Required(Render(s.BootstrapServers, context, outgoing), "Bootstrap servers"),
+                    Required(Render(s.Topic, context, outgoing), "Topic"),
+                    Render(s.Key, context, outgoing),
                     s.KafkaSecurity,
-                    sasl ? Render(s.SaslUsername, context) : null,
+                    sasl ? Render(s.SaslUsername, context, outgoing) : null,
                     sasl ? Secret(s.SaslPassword, "the Kafka password") : null);
                 return (target.Topic, ct => kafka.PublishAsync(target, message, timeout, ct));
             }
@@ -335,9 +382,9 @@ public sealed class PublishMessageProcessor(
             {
                 var target = new ServiceBusTarget(
                     Secret(s.ConnectionString, "the Service Bus connection string"),
-                    Required(Render(s.Entity, context), "Queue or topic"),
-                    Render(s.Subject, context),
-                    Render(s.SessionId, context));
+                    Required(Render(s.Entity, context, outgoing), "Queue or topic"),
+                    Render(s.Subject, context, outgoing),
+                    Render(s.SessionId, context, outgoing));
                 ServiceBusPublisher.ParseConnectionString(target.ConnectionString);
                 return (target.Entity, ct => serviceBus.PublishAsync(target, message, timeout, ct));
             }
@@ -345,13 +392,13 @@ public sealed class PublishMessageProcessor(
             case QueueBrokers.Sqs:
             {
                 var target = new SqsTarget(
-                    Required(Render(s.QueueUrl, context), "Queue URL"),
-                    Required(Render(s.Region, context), "Region"),
-                    Render(s.ServiceUrl, context),
-                    Render(s.AccessKeyId, context),
-                    string.IsNullOrWhiteSpace(s.SecretAccessKey) ? null : secrets.Unprotect(s.SecretAccessKey),
-                    Render(s.MessageGroupId, context),
-                    Render(s.DeduplicationId, context));
+                    Required(Render(s.QueueUrl, context, outgoing), "Queue URL"),
+                    Required(Render(s.Region, context, outgoing), "Region"),
+                    Render(s.ServiceUrl, context, outgoing),
+                    Render(s.AccessKeyId, context, outgoing),
+                    string.IsNullOrWhiteSpace(s.SecretAccessKey) ? null : protector.Unprotect(s.SecretAccessKey),
+                    Render(s.MessageGroupId, context, outgoing),
+                    Render(s.DeduplicationId, context, outgoing));
                 return (target.QueueUrl, ct => sqs.PublishAsync(target, message, timeout, ct));
             }
 
@@ -360,20 +407,20 @@ public sealed class PublishMessageProcessor(
         }
     }
 
-    private string? Render(string? template, ProcessorContext context)
+    private string? Render(string? template, ProcessorContext context, OutgoingSecrets outgoing)
     {
         if (string.IsNullOrWhiteSpace(template))
         {
             return null;
         }
 
-        var text = renderer.Render(template, context).Trim();
+        var text = outgoing.Fill(renderer.Render(template, context, outgoing.Globals)).Trim();
         return text.Length == 0 ? null : text;
     }
 
     /// <summary>A password setting, decrypted (or read from {{ env.NAME }}); never rendered as a template.</summary>
     private string Secret(string? value, string what) =>
-        secrets.Unprotect(value) is { Length: > 0 } plain ? plain : throw new ProcessorException($"Enter {what}.");
+        protector.Unprotect(value) is { Length: > 0 } plain ? plain : throw new ProcessorException($"Enter {what}.");
 
     private static string Required(string? value, string label) =>
         string.IsNullOrWhiteSpace(value) ? throw new ProcessorException($"{label} came out empty.") : value;

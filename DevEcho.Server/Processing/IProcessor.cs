@@ -32,6 +32,12 @@ public interface IProcessor
 
     Task ExecuteAsync(ProcessorContext context, JsonObject settings, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Where these settings send their secrets (header rows marked secret, and "secrets" rows), such as "https://api.example.com".
+    /// Each is encrypted for that destination and refused for any other. Null for steps that send none.
+    /// </summary>
+    string? SecretDestination(JsonObject settings) => null;
+
     /// <summary>What the processor uses for settings that are missing, as JSON; null when unknown. Validation reads it.</summary>
     JsonObject? DefaultSettings => null;
 
@@ -49,6 +55,7 @@ public interface IProcessor
 /// <param name="VisibleWhen">Shows the field only when another field has one of these values, e.g. "auth=true" or "mode=jsonSchema|openApi".</param>
 /// <param name="Columns">For rows fields: the fields of each row.</param>
 /// <param name="Scriban">For text fields that are run as a Scriban template: one of <see cref="ScribanFields"/>. The UI then offers the template editor.</param>
+/// <param name="CanBeSecret">For headers fields we send to other systems: a row with "secret": true is stored encrypted and never shown again.</param>
 public sealed record ProcessorField(
     string Key,
     string Label,
@@ -62,7 +69,8 @@ public sealed record ProcessorField(
     double? Min = null,
     double? Max = null,
     bool Required = false,
-    string? Scriban = null);
+    string? Scriban = null,
+    bool CanBeSecret = false);
 
 /// <summary>How a text field that holds a template is edited.</summary>
 public static class ScribanFields
@@ -177,6 +185,21 @@ public abstract class Processor<TSettings> : IProcessor where TSettings : new()
 
         return ExecuteAsync(context, typed, cancellationToken);
     }
+
+    public string? SecretDestination(JsonObject settings)
+    {
+        try
+        {
+            return SecretDestination(settings.Deserialize<TSettings>(SerializerOptions) ?? new TSettings());
+        }
+        catch (JsonException)
+        {
+            return null; // Settings we can't read are refused before they're saved or run.
+        }
+    }
+
+    /// <inheritdoc cref="IProcessor.SecretDestination"/>
+    protected virtual string? SecretDestination(TSettings settings) => null;
 
     protected abstract Task ExecuteAsync(ProcessorContext context, TSettings settings, CancellationToken cancellationToken);
 }

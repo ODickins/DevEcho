@@ -49,3 +49,5 @@ The **Other** group holds steps that help you work on a flow rather than shape t
 ## Secrets
 
 Passwords and secrets (SMTP, JWT) are encrypted when you save and never shown again; the card shows **Saved (encrypted)**. You can also write `{{ env.SMTP_PASSWORD }}` to read an environment variable.
+
+Headers and values you send to other systems can be secret too: see [Keeping secrets out of sight](/guides/calls).

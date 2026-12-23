@@ -151,7 +151,7 @@ public static partial class AdminApi
                         var settings = step.Settings?.DeepClone().AsObject();
                         if (settings is not null && registry.TryGet(step.Type, out var processor))
                         {
-                            foreach (var (owner, key, name) in SecretFields.Find(processor, settings).ToList())
+                            foreach (var (owner, key, name, _) in SecretFields.Find(processor, settings).ToList())
                             {
                                 // Also one that was never encrypted, from before its field was a password.
                                 if (SecretText(owner[key]) is { Length: > 0 } secret && !SecretProtector.IsEnvironmentReference(secret))

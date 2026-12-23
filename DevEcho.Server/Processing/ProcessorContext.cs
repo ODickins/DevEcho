@@ -137,13 +137,15 @@ public enum RunMode
 }
 
 /// <summary>An HTTP call to make after the response has been sent (Callback later).</summary>
+/// <param name="Secrets">Fills in the secrets the URL, headers and body have stand-ins for, as the call goes out.</param>
 public sealed record ScheduledCallback(
     string Method,
     string Url,
     IReadOnlyDictionary<string, string> Headers,
     string? Body,
     TimeSpan Delay,
-    int Retries);
+    int Retries,
+    Calls.OutgoingSecrets Secrets);
 
 /// <summary>What a Call flow step asks the runner to do next.</summary>
 /// <param name="KeepStatus">Leave out the status code of the called flow's Response setup.</param>

@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using DevEcho.Server.Admin;
 using DevEcho.Server.Calls;
 using DevEcho.Server.Data;
@@ -39,6 +40,8 @@ public sealed class FlowVersions(FlowComparer comparer, ProcessorRegistry regist
             return;
         }
 
+        await HideNewSecretsAsync(flowId, before, after, db, ct);
+
         // Encrypts, in place, what a flow saved before its field was a password still has as plain text.
         AdminApi.ProtectSecrets(before.ToInput(enabled: true), registry, secrets);
         var content = before.ToJson();
@@ -68,4 +71,54 @@ public sealed class FlowVersions(FlowComparer comparer, ProcessorRegistry regist
             Content = content,
         });
     }
+
+    /// <summary>
+    /// A header that is marked secret now was plain text until this save, so it is in the versions from before. Marks and encrypts
+    /// it there too, including in <paramref name="before"/>, which is about to become one.
+    /// </summary>
+    private async Task HideNewSecretsAsync(Guid flowId, FlowContent before, FlowContent after, DevEchoDbContext db, CancellationToken ct)
+    {
+        var marked = Headers(after).Where(h => SecretFields.IsSecret(h.Row)).Select(h => h.Id).ToHashSet();
+        marked.ExceptWith(Headers(before).Where(h => SecretFields.IsSecret(h.Row)).Select(h => h.Id));
+        if (marked.Count == 0)
+        {
+            return;
+        }
+
+        Hide(before);
+        foreach (var version in await db.FlowVersions.Where(v => v.FlowId == flowId).Select(v => new { v.Id, v.Content }).ToListAsync(ct))
+        {
+            var content = FlowContent.Parse(version.Content);
+            if (Hide(content))
+            {
+                var json = content.ToJson();
+                await db.FlowVersions.Where(v => v.Id == version.Id)
+                    .ExecuteUpdateAsync(set => set.SetProperty(v => v.Content, json).SetProperty(v => v.Size, json.Length), ct);
+            }
+        }
+
+        bool Hide(FlowContent content)
+        {
+            // A template can't be a secret: those are used as written.
+            var plain = Headers(content)
+                .Where(h => marked.Contains(h.Id) && !SecretFields.IsSecret(h.Row) && !Processing.Validation.ValueChecks.IsTemplate(Text(h.Row, "value")))
+                .ToList();
+            plain.ForEach(h => h.Row["secret"] = true);
+            AdminApi.ProtectSecrets(content.ToInput(enabled: true), registry, secrets);
+            return plain.Count > 0;
+        }
+    }
+
+    /// <summary>Every header row that can be secret, with what it is: the same header in the same kind of step has the same id.</summary>
+    private IEnumerable<(string Id, JsonObject Row)> Headers(FlowContent content) =>
+        from step in content.Branches.SelectMany(b => b.Processors ?? [])
+        where step.Settings is not null && registry.TryGet(step.Type, out _)
+        from field in Fields(step.Type)
+        where field.CanBeSecret
+        from row in (step.Settings![field.Key] as JsonArray ?? []).OfType<JsonObject>()
+        select ($"{step.Type} {field.Key} {Text(row, "name")?.Trim().ToLowerInvariant()}", row);
+
+    private IReadOnlyList<ProcessorField> Fields(string type) => registry.TryGet(type, out var processor) ? processor.Fields : [];
+
+    private static string? Text(JsonObject row, string key) => Processing.Validation.SettingsScope.AsText(row[key]);
 }

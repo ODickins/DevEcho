@@ -18,6 +18,7 @@ import { languageForContentType, templateLanguage } from './code/languages'
 interface Header {
   name: string
   value: string
+  secret?: boolean
 }
 
 interface Props {
@@ -142,7 +143,7 @@ function Control({ field, value, onChange, settings }: Omit<Props, 'errors' | 's
     case 'groupedSelect':
       return <GroupedPicker field={field} value={value} onChange={onChange} />
     case 'headers':
-      return <HeadersEditor value={Array.isArray(value) ? (value as Header[]) : []} onChange={onChange} />
+      return <HeadersEditor value={Array.isArray(value) ? (value as Header[]) : []} canBeSecret={field.canBeSecret} onChange={onChange} />
     case 'password':
       return <PasswordControl value={value} onChange={onChange} />
     case 'file':
@@ -178,18 +179,28 @@ function SelectControl({ field, value, onChange }: Omit<Props, 'errors' | 'showR
   )
 }
 
-function PasswordControl({ value, onChange }: { value: unknown; onChange: (value: unknown) => void }) {
-  const saved = typeof value === 'string' && value.startsWith('enc:')
-  if (saved) {
+/** A secret as the server gives it back: encrypted, so there's nothing to show. */
+function isSaved(value: unknown) {
+  return typeof value === 'string' && value.startsWith('enc:')
+}
+
+function PasswordControl({ value, onChange, label, inRow }: {
+  value: unknown
+  onChange: (value: unknown) => void
+  label?: string
+  /** In a table row, which is narrow on a phone. */
+  inRow?: boolean
+}) {
+  if (isSaved(value)) {
     return (
-      <Flex gap="3" align="center">
-        <Badge color="green" variant="soft" size="2"><LockClosedIcon /> Saved (encrypted)</Badge>
+      <Flex gap={inRow ? '2' : '3'} align="center" wrap="wrap">
+        <Badge color="green" variant="soft" size="2"><LockClosedIcon /> {inRow ? 'Saved' : 'Saved (encrypted)'}</Badge>
         <Button size="1" variant="soft" color="gray" onClick={() => onChange('')}>Replace</Button>
       </Flex>
     )
   }
   return (
-    <TextField.Root type="password" autoComplete="new-password" value={typeof value === 'string' ? value : ''}
+    <TextField.Root type="password" autoComplete="new-password" aria-label={label} value={typeof value === 'string' ? value : ''}
       placeholder="Encrypted when you save" onChange={(e) => onChange(e.target.value)} />
   )
 }
@@ -312,7 +323,7 @@ function RowCell({ column, rowsKey, row, onChange }: { column: ProcessorField; r
     case 'switch':
       return <Switch size="1" checked={value === true} onCheckedChange={onChange} />
     case 'password':
-      return <PasswordControl value={value} onChange={onChange} />
+      return <PasswordControl inRow value={value} onChange={onChange} />
     case 'number':
       return <NumberControl field={column} value={value} onChange={onChange} compact />
     default: {
@@ -332,13 +343,24 @@ function RowCell({ column, rowsKey, row, onChange }: { column: ProcessorField; r
   }
 }
 
-function HeadersEditor({ value, onChange }: { value: Header[]; onChange: (value: Header[]) => void }) {
+function HeadersEditor({ value, canBeSecret, onChange }: { value: Header[]; canBeSecret?: boolean; onChange: (value: Header[]) => void }) {
   const set = (index: number, patch: Partial<Header>) =>
     onChange(value.map((h, i) => (i === index ? { ...h, ...patch } : h)))
+  // A saved secret can't be shown, so taking the mark off starts with an empty value.
+  const setSecret = (index: number, secret: boolean) =>
+    onChange(value.map((h, i) => (i === index ? { name: h.name, value: !secret && isSaved(h.value) ? '' : h.value, ...(secret && { secret }) } : h)))
 
   return (
     <Flex direction="column" gap="2">
       <Flex direction="column" gap="2" style={{ maxHeight: 240, overflowY: 'auto', overflowX: 'hidden', paddingRight: 8 }}>
+      {canBeSecret && value.length > 0 && (
+        <Flex gap="2" align="center">
+          <Box width="35%" minWidth="0"><Text as="div" size="1" color="gray">Name</Text></Box>
+          <Box flexGrow="1" minWidth="0"><Text as="div" size="1" color="gray">Value</Text></Box>
+          <Text as="div" size="1" color="gray" className="secret-cell">Secret</Text>
+          <Box width="27px" />
+        </Flex>
+      )}
       {value.map((header, index) => (
         <Flex key={index} gap="2" align="center">
           <Box width="35%" minWidth="0">
@@ -346,9 +368,20 @@ function HeadersEditor({ value, onChange }: { value: Header[]; onChange: (value:
               onChange={(e) => set(index, { name: e.target.value })} />
           </Box>
           <Box flexGrow="1" minWidth="0">
-            <ScribanField label={header.name.trim() ? `${header.name.trim()} header` : 'Header value'} placeholder="Value or {{ template }}"
-              value={header.value ?? ''} onChange={(value) => set(index, { value })} />
+            {canBeSecret && header.secret ? (
+              <PasswordControl inRow label={header.name.trim() ? `${header.name.trim()} header` : 'Header value'} value={header.value}
+                onChange={(value) => set(index, { value: asText(value) })} />
+            ) : (
+              <ScribanField label={header.name.trim() ? `${header.name.trim()} header` : 'Header value'} placeholder="Value or {{ template }}"
+                value={header.value ?? ''} onChange={(value) => set(index, { value })} />
+            )}
           </Box>
+          {canBeSecret && (
+            <Flex justify="center" className="secret-cell">
+              <Switch size="1" checked={header.secret === true} onCheckedChange={(secret) => setSecret(index, secret)}
+                aria-label={`Keep ${header.name.trim() || 'this value'} secret`} />
+            </Flex>
+          )}
           <IconButton variant="ghost" color="gray" aria-label="Remove header"
             onClick={() => onChange(value.filter((_, i) => i !== index))}>
             <Cross2Icon />

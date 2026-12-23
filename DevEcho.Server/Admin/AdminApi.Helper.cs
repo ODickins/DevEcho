@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using DevEcho.Server.Calls;
 using DevEcho.Server.Data;
 using DevEcho.Server.Echo;
 using DevEcho.Server.Flows;
@@ -158,6 +159,12 @@ public static partial class AdminApi
             // Some settings see names their own step sets while it runs. They have no value yet, so they get sample ones.
             var step = input.ProcessorIndex < processors.Count ? processors[input.ProcessorIndex] : null;
             var samples = TemplateSamples.For(step?.Type, input.Field, run.Context);
+            var globals = new Dictionary<string, object?>(samples.Globals);
+            if (OutgoingSecrets.Samples(step?.Settings) is { } secretNames)
+            {
+                globals[OutgoingSecrets.FieldKey] = secretNames;
+            }
+
             foreach (var (key, value) in samples.Variables)
             {
                 run.Context.Variables[key] = value;
@@ -167,11 +174,11 @@ public static partial class AdminApi
             TemplateCheckDto? check = null;
             if (input.Template is not null)
             {
-                check = Check(renderer.RenderTraced(input.Template, run.Context, samples.Globals, input.Expression), input.ContentType, input.Expression);
+                check = Check(renderer.RenderTraced(input.Template, run.Context, globals, input.Expression), input.ContentType, input.Expression);
             }
 
             // Anything held for the store is thrown away: previews never change it.
-            var state = ScribanRenderer.DescribeState(run.Context, samples.Globals);
+            var state = ScribanRenderer.DescribeState(run.Context, globals);
             run.Context.Store.Rollback();
 
             return Results.Ok(new TemplatePreviewDto(
