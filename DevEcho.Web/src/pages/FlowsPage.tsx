@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { api, flowToInput, TODO, type Flow, type FlowGroup } from '../api'
 import { DeleteFlowsDialog, ExportedCallout, saveFile, SelectionBar } from '../components/FlowTransfer'
 import {
-  DeleteGroupDialog, GroupHeadingRow, GroupNameDialog, MoveFlowsDialog, pageRows, sectionKey, toSections, useCollapsed, type FlowRow,
+  DeleteGroupDialog, GroupHeadingRow, GroupNameDialog, MoveFlowsDialog, pageRows, sectionKey, toSections, useFolding, type FlowRow,
 } from '../components/FlowGroups'
 import { ImportFlowsDialog } from '../components/ImportDialog'
 import { methodColor } from '../format'
@@ -26,6 +26,8 @@ const isOn = (flow: Flow) => flow.enabled && flow.groupEnabled !== false
 export function FlowsPage() {
   const { flowId } = useParams()
   const flows = useQuery({ queryKey: ['flows'], queryFn: api.flows })
+  // Kept here, not in the list, so groups you opened are still open when you come back from a flow.
+  const folding = useFolding()
 
   if (flowId === 'new') return <FlowEditor key="new" />
   if (flowId) {
@@ -47,10 +49,10 @@ export function FlowsPage() {
       </PageBody>
     )
   }
-  return <FlowList />
+  return <FlowList folding={folding} />
 }
 
-function FlowList() {
+function FlowList({ folding }: { folding: ReturnType<typeof useFolding> }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [filter, setFilter] = useState('')
@@ -72,7 +74,6 @@ function FlowList() {
   const [naming, setNaming] = useState<{ group: FlowGroup | null } | null>(null)
   const [deletingGroup, setDeletingGroup] = useState<FlowGroup | null>(null)
   const [moving, setMoving] = useState(false)
-  const { collapsed, toggle: toggleCollapsed } = useCollapsed()
 
   const callers = useMemo(() => flowCallers(flows.data), [flows.data])
   const methods = useMemo(
@@ -92,7 +93,7 @@ function FlowList() {
   const filtering = filter.trim() !== '' || method !== ALL
   const grouped = (groups.data?.length ?? 0) > 0
   // While filtering, folded groups open up and empty ones go, so every match is in view.
-  const isOpen = (key: string) => filtering || !collapsed.has(key)
+  const isOpen = (key: string) => filtering || !folding.isFolded(key)
   const rows: FlowRow[] = grouped
     ? toSections(visible, groups.data ?? [], !filtering).flatMap((section) => [
       { section, flow: null },
@@ -104,7 +105,6 @@ function FlowList() {
   useEffect(() => setPage(0), [filter, method])
   const current = Math.min(page, pageCount - 1)
   const shownRows = grouped ? pageRows(rows, current, PAGE_SIZE) : rows.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE)
-  const shown = shownRows.flatMap((r) => (r.flow ? [r.flow] : []))
 
   const hasFlows = (flows.data?.length ?? 0) > 0
   const newFlow = <Button size="3" onClick={() => navigate('/flows/new')}><PlusIcon /> New flow</Button>
@@ -138,7 +138,8 @@ function FlowList() {
   })
   const checkedOf = (ids: string[]) => (ids.length > 0 && ids.every((id) => selected.has(id))
     ? true : ids.some((id) => selected.has(id)) ? 'indeterminate' as const : false)
-  const pageIds = shown.map((f) => f.id)
+  // A folded group's heading stands for all its flows.
+  const pageIds = shownRows.flatMap(({ section, flow }) => (flow ? [flow.id] : isOpen(sectionKey(section)) ? [] : section.flows.map((f) => f.id)))
   const pageChecked = checkedOf(pageIds)
 
   const exportSelected = useMutation({
@@ -320,7 +321,7 @@ function FlowList() {
                 )
                 : (
                   <GroupHeadingRow key={`group-${sectionKey(section)}`} section={section}
-                    open={isOpen(sectionKey(section))} onToggleOpen={() => toggleCollapsed(sectionKey(section))}
+                    open={isOpen(sectionKey(section))} onToggleOpen={() => folding.toggle(sectionKey(section))}
                     selecting={selecting} checked={checkedOf(section.flows.map((f) => f.id))}
                     onCheck={() => {
                       const ids = section.flows.map((f) => f.id)

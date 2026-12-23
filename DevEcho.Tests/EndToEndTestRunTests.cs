@@ -55,6 +55,7 @@ public sealed class EndToEndTestRunTests : IDisposable
         var saved = await _client.CreateFlowAsync(flow);
 
         using var real = new HttpRequestMessage(HttpMethod.Post, "/things/7?a=b") { Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json") };
+        real.Headers.Add("X-DevEcho-Flow-Id", saved.Id.ToString()); // Test asks for its flow this way.
         await _client.SendAsync(real, Ct);
         var test = await TestAsync(flow, new
         {
@@ -82,26 +83,26 @@ public sealed class EndToEndTestRunTests : IDisposable
         var saved = await _client.CreateFlowAsync(Flow("Thing", "GET", "/thing", CatchAll(Status("200"), Body("saved"))));
         var test = await TestAsync(Flow("Thing", "GET", "/thing", CatchAll(Status("200"), Body("edited"))), Get, saved.Id);
         Assert.Equal("edited", test.Body);
-        Assert.False(test.OtherFlow);
+        Assert.Null(test.UsualFlowName);
         Assert.Equal("saved", await _client.GetStringAsync("/thing", Ct));
         Assert.All((await _client.WaitForHistoryAsync(2)).Items, i => Assert.Equal(saved.Id, i.FlowId));
     }
 
     [Fact]
-    public async Task Another_flow_answers_when_a_real_request_would_go_there()
+    public async Task The_tested_flow_answers_even_when_real_requests_go_to_another()
     {
         await _client.CreateFlowAsync(Flow("Exact", "GET", "/things/one", CatchAll(Status("200"), Body("exact"))));
         var wide = Flow("Wide", "GET", "/things/{id}", CatchAll(Status("200"), Body("wide")));
 
         var test = await TestAsync(wide, new { method = "GET", path = "/things/one" });
-        Assert.True(test.OtherFlow);
-        Assert.Equal("Exact", test.FlowName);
-        Assert.Equal("exact", test.Body);
+        Assert.Equal("Exact", test.UsualFlowName);
+        Assert.Equal("Wide", test.FlowName);
+        Assert.Equal("wide", test.Body);
 
         var debugged = await DebugToEndAsync(wide, new { method = "GET", path = "/things/one" });
-        Assert.True(debugged.OtherFlow);
-        Assert.Equal("Exact", debugged.FlowName);
-        Assert.Equal("wide", (await TestAsync(wide, new { method = "GET", path = "/things/two" })).Body);
+        Assert.Equal("Exact", debugged.UsualFlowName);
+        Assert.Equal("Wide", debugged.FlowName);
+        Assert.Null((await TestAsync(wide, new { method = "GET", path = "/things/two" })).UsualFlowName);
     }
 
     [Fact]
@@ -115,7 +116,7 @@ public sealed class EndToEndTestRunTests : IDisposable
         }, Ct);
         var test = (await response.Content.ReadFromJsonAsync<FlowTestResultDto>(Ct))!;
         Assert.Equal("off", test.Body);
-        Assert.False(test.OtherFlow);
+        Assert.Null(test.UsualFlowName);
     }
 
     [Theory]

@@ -333,10 +333,10 @@ export interface FlowTestResult {
   storeOutcome?: string | null
   /** The request's entry in History; null for paths flows never see. */
   historyId: string | null
-  /** The flow that answered; null when none did. */
+  /** The tested flow when it answered; null when it didn't. */
   flowName: string | null
-  /** A different flow than the one tested answered, because it comes first for this request. */
-  otherFlow: boolean
+  /** The flow that answers this request when it doesn't ask for the tested one by id, when that is another one. */
+  usualFlowName: string | null
   /** The flow closed the connection instead of finishing its answer. */
   connectionClosed: boolean
   /** The body as base64 when it isn't text. */
@@ -401,8 +401,8 @@ export interface DebugSession {
   /** Set once the run is finished and recorded. */
   historyId: string | null
   flowName: string | null
-  /** A different flow than the one in the editor answers, because it comes first for this request. */
-  otherFlow: boolean
+  /** The flow that answers this request when it doesn't ask for the one in the editor by id, when that is another one. */
+  usualFlowName: string | null
 }
 
 export interface DebugStateInput {
@@ -891,8 +891,9 @@ export const api = {
     const envNames = [...new Set([...text.matchAll(/\{\{\s*env\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g)].map((m) => m[1]))]
     return { text, fileName, envNames, count: (JSON.parse(text) as unknown[]).length }
   },
-  importFlows: (flows: unknown, onConflict: ImportConflict) =>
-    request<FlowImportResult>(`/flows/import?onConflict=${onConflict}`, { method: 'POST', body: JSON.stringify(flows) }),
+  /** `group` puts every flow in that group ('' for none), and only flows already in it can clash. Undefined goes by the file. */
+  importFlows: (flows: unknown, onConflict: ImportConflict, group?: string) =>
+    request<FlowImportResult>(`/flows/import?onConflict=${onConflict}${group === undefined ? '' : `&group=${encodeURIComponent(group)}`}`, { method: 'POST', body: JSON.stringify(flows) }),
   /** Renders an example request's templates (fake data and so on) into a request that can be sent. */
   renderExample: (example: TestRequest, signal?: AbortSignal) =>
     request<TestRequest>('/flows/example', { method: 'POST', body: JSON.stringify(example), signal }),

@@ -9,23 +9,26 @@ export const MAX_GROUP_NAME = 100
 
 const NONE = 'none'
 const NEW = 'new'
+const KEEP = 'keep'
 // Names go behind a prefix, so a group called "none" or "new" stays a group.
 const PREFIX = 'group:'
 
 /**
  * Pick a group by name, or type a new one. Groups are made when the flows are saved.
  * '' is "No group"; null is nothing chosen yet, such as a new group without a name.
+ * With `keepLabel` there's also a choice not to pick one, which is undefined.
  */
-export function GroupField({ id, value, onChange, onBlur }: {
+export function GroupField<Keep extends undefined = never>({ id, value, onChange, onBlur, keepLabel }: {
   id?: string
-  value: string | null
-  onChange: (name: string | null) => void
+  value: string | null | NoInfer<Keep>
+  onChange: (name: string | null | NoInfer<Keep>) => void
+  keepLabel?: string
   onBlur?: () => void
 }) {
   const groups = useQuery({ queryKey: ['flows', 'groups'], queryFn: api.flowGroups })
   const [typing, setTyping] = useState(false)
   // What was picked before "New group…", to go back to.
-  const [before, setBefore] = useState<string | null>(null)
+  const [before, setBefore] = useState<string | null | Keep>(null)
   const names = (groups.data ?? []).map((g) => g.name)
   const current = names.find((n) => sameGroupName(n, value ?? '')) ?? value
 
@@ -44,18 +47,19 @@ export function GroupField({ id, value, onChange, onBlur }: {
   }
 
   return (
-    <Select.Root value={current === null ? '' : current ? PREFIX + current : NONE}
+    <Select.Root value={current === undefined ? KEEP : current === null ? '' : current ? PREFIX + current : NONE}
       onValueChange={(v) => {
         if (v === NEW) {
           setBefore(value)
           setTyping(true)
         }
-        onChange(v === NEW ? null : v === NONE ? '' : v.slice(PREFIX.length))
+        onChange(v === KEEP ? undefined as Keep : v === NEW ? null : v === NONE ? '' : v.slice(PREFIX.length))
       }}>
       <Select.Trigger id={id} placeholder="Pick a group" aria-label="Group" style={{ width: '100%' }} />
       <Select.Content position="popper"
         // Closing hands focus back to the trigger, which has just been swapped for the text box.
         onCloseAutoFocus={(e) => e.preventDefault()}>
+        {keepLabel && <Select.Item value={KEEP}>{keepLabel}</Select.Item>}
         <Select.Item value={NONE}>No group</Select.Item>
         {current && !names.includes(current) && <Select.Item value={PREFIX + current}>{current} (new)</Select.Item>}
         {names.map((n) => <Select.Item key={n} value={PREFIX + n}>{n}</Select.Item>)}

@@ -52,6 +52,16 @@ It does this for everyone using this server. Give your tests a server of their o
 
 Tests that run at the same time shouldn't reset. Give each test its own order number or phone number, and pass it as `value`.
 
+## Pick which mocks answer
+
+Put each scenario's flows in a [group](/guides/flows-and-branches), and have your app's HTTP client send that group's name:
+
+```csharp
+httpClient.DefaultRequestHeaders.Add("X-DevEcho-Group-Name", "Orders are down");
+```
+
+Two groups can then answer the same route differently, without switching flows on and off between tests.
+
 ## Without .NET
 
 The package calls the admin API, and so can anything else. See **Expectations** under [Data](/guides/data) and **Messages from your flows** under [Inbox](/guides/inbox). `POST /admin/api/steps/reset` starts the steps that remember something again.

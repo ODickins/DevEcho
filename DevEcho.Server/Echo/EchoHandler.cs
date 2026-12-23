@@ -39,7 +39,7 @@ public sealed class EchoHandler(
 
     /// <summary>
     /// Takes one request all the way: match, run, respond, record. Test uses it too, with a
-    /// <see cref="SimulatedRequest"/> and the flow from the editor in place of its saved version.
+    /// <see cref="SimulatedRequest"/> and the flow from the editor, which is then the only one that can answer.
     /// Returns null when there is nothing to record: the path is the admin's, or the caller went away.
     /// </summary>
     public async Task<EchoExchange?> RunAsync(HttpContext http, CompiledFlow? draft, RunMode mode)
@@ -57,8 +57,8 @@ public sealed class EchoHandler(
         var exchange = new EchoExchange(http, await RequestReader.ReadAsync(http, cancellationToken), started);
         try
         {
-            var flows = await flowCache.LookupAsync(cancellationToken, draft);
-            await foreach (var candidate in CandidatesAsync(exchange, draft, cancellationToken))
+            var flows = await flowCache.LookupAsync(cancellationToken);
+            await foreach (var candidate in CandidatesAsync(exchange, draft, flows, cancellationToken))
             {
                 var result = await runner.RunAsync(candidate.Flow, exchange.Request, mode, settings.MaxCapturedBodyLength, cancellationToken,
                     candidate.RequiredProcessor, flows);
@@ -86,15 +86,15 @@ public sealed class EchoHandler(
     }
 
     /// <summary>
-    /// Starts a request for the debugger: the same matching as a real one, stopped before the branch's first step.
-    /// The run is null when no flow answers. Call <see cref="FinishAsync"/> once the run is finished, or straight away without one.
+    /// Starts a request for the debugger: like Test, stopped before the branch's first step.
+    /// The run is null when the flow doesn't answer. Call <see cref="FinishAsync"/> once the run is finished, or straight away without one.
     /// </summary>
     public async Task<(EchoExchange Exchange, EchoCandidate? Candidate, BranchRun? Run)> StartDebugAsync(
         HttpContext http, CompiledFlow draft, CancellationToken cancellationToken)
     {
         var exchange = new EchoExchange(http, await RequestReader.ReadAsync(http, cancellationToken), Stopwatch.GetTimestamp());
-        var flows = await flowCache.LookupAsync(cancellationToken, draft);
-        await foreach (var candidate in CandidatesAsync(exchange, draft, cancellationToken))
+        var flows = await flowCache.LookupAsync(cancellationToken);
+        await foreach (var candidate in CandidatesAsync(exchange, draft, flows, cancellationToken))
         {
             if (runner.Start(candidate.Flow, exchange.Request, RunMode.Debug, requireProcessorType: candidate.RequiredProcessor, flows: flows) is { } run)
             {
@@ -107,11 +107,17 @@ public sealed class EchoHandler(
 
     /// <summary>The flows to try for a request, best first. Sets the request's route values for each one as it is handed out.</summary>
     private async IAsyncEnumerable<EchoCandidate> CandidatesAsync(
-        EchoExchange exchange, CompiledFlow? draft, [EnumeratorCancellation] CancellationToken cancellationToken)
+        EchoExchange exchange, CompiledFlow? draft, FlowLookup flows, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var request = exchange.Request;
         var path = exchange.Http.Request.Path;
-        var matches = await flowCache.MatchAsync(request.Method, path, cancellationToken, draft);
+        var pick = exchange.Pick = draft is null ? await flowCache.PickAsync(request.Headers, cancellationToken) : FlowPick.Draft(draft);
+        if (draft?.Flow is { Enabled: true, Group: null or { Enabled: true } })
+        {
+            exchange.UsualFlowName = await UsualFlowNameAsync(request, path, draft, flows, cancellationToken);
+        }
+
+        var matches = FlowCache.Match(pick.Flows, request.Method, path);
         exchange.PathMatches = matches.Count;
         foreach (var match in matches)
         {
@@ -124,12 +130,30 @@ public sealed class EchoHandler(
         if (Processing.Processors.CorsProcessor.IsPreflight(request.Method, request.Headers))
         {
             var requested = request.Headers["access-control-request-method"].Trim().ToUpperInvariant();
-            foreach (var match in await flowCache.MatchAsync(requested, path, cancellationToken, draft))
+            foreach (var match in FlowCache.Match(pick.Flows, requested, path))
             {
                 request.Route = match.RouteValues;
                 yield return new EchoCandidate(match.Flow, Processing.Processors.CorsProcessor.TypeName);
             }
         }
+    }
+
+    /// <summary>
+    /// The flow that would answer a tested request if nothing asked for the tested one, or null when that is the tested one
+    /// (or none). Looks at branch conditions but runs nothing.
+    /// </summary>
+    private async Task<string?> UsualFlowNameAsync(RequestData request, PathString path, CompiledFlow draft, FlowLookup flows, CancellationToken cancellationToken)
+    {
+        foreach (var match in await flowCache.MatchWithAsync(draft, request.Method, path, cancellationToken))
+        {
+            request.Route = match.RouteValues;
+            if (runner.Start(match.Flow, request, RunMode.Preview, flows: flows) is not null)
+            {
+                return match.Flow == draft ? null : match.Flow.Flow.Name;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Sends the response, schedules callbacks and records the exchange in history.</summary>
@@ -149,7 +173,7 @@ public sealed class EchoHandler(
         if (response is null)
         {
             request.Route = new Dictionary<string, string?>();
-            response = FlowRunner.NotMatchedResponse(request, exchange.PathMatches, settings.NormalizedAdminPath);
+            response = FlowRunner.NotMatchedResponse(request, exchange.PathMatches, settings.NormalizedAdminPath, exchange.Pick);
         }
 
         if (!settings.DiagnosticHeaders)

@@ -117,12 +117,15 @@ public sealed class FlowGroupTests : IDisposable
         Assert.Equal("Answering", await _client.GetStringAsync("/shared", Ct));
 
         // By name, and by its saved group when none is mentioned.
-        foreach (var (group, answer) in new[] { ("off for now", "Quiet"), ("Not made yet", "Answering"), (null, "Quiet"), ("", "Answering") })
+        // Where real requests go only matters for a flow that gets any.
+        foreach (var (group, usual) in new[] { ("off for now", null), ("Not made yet", "Answering"), (null, null), ("", "Answering") })
         {
             var response = await _client.PostAsJsonAsync("/admin/api/flows/test",
                 new { flow = InGroup("Quiet", "/shared", group), flowId = saved.Id, request = new { method = "GET", path = "/shared" } }, Ct);
 
-            Assert.Equal(answer, (string?)(await response.Content.ReadFromJsonAsync<JsonObject>(Ct))!["body"]);
+            var test = (await response.Content.ReadFromJsonAsync<JsonObject>(Ct))!;
+            Assert.Equal("Quiet", (string?)test["body"]);
+            Assert.Equal(usual, (string?)test["usualFlowName"]);
         }
     }
 
@@ -226,6 +229,84 @@ public sealed class FlowGroupTests : IDisposable
         (await _client.PostAsJsonAsync("/admin/api/flows/group", new { ids = new[] { one.Id }, group = "Payments" }, Ct)).EnsureSuccessStatusCode();
         await ImportAsync(export, "replace");
         Assert.Null((await FlowAsync(one.Id)).Group);
+    }
+
+    private async Task<FlowImportResult> ImportIntoAsync(object flows, string group, string onConflict = "skip")
+    {
+        var response = await _client.PostAsJsonAsync($"/admin/api/flows/import?onConflict={onConflict}&group={Uri.EscapeDataString(group)}", flows, Ct);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<FlowImportResult>(Ct))!;
+    }
+
+    private async Task<List<FlowDto>> FlowsInAsync(string? group) =>
+        [.. (await _client.GetFromJsonAsync<List<FlowDto>>("/admin/api/flows", Ct))!.Where(f => f.Group == group).OrderBy(f => f.PathTemplate)];
+
+    private static Guid? CalledBy(FlowDto flow) => flow.Branches.SelectMany(b => b.Processors ?? []).Where(p => p.Type == "call-flow")
+        .Select(p => (Guid?)Guid.Parse((string)p.Settings!["flowId"]!)).SingleOrDefault();
+
+    [Fact]
+    public async Task An_export_imported_into_a_new_group_is_a_second_copy()
+    {
+        var called = await _client.CreateFlowAsync(InGroup("Called", "/called", "Payments"));
+        var caller = await _client.CreateFlowAsync(Flow("Caller", "GET", "/caller", CatchAll(Status(), Step("call-flow", new { flowId = called.Id }))));
+        (await _client.PostAsJsonAsync("/admin/api/flows/group", new { ids = new[] { caller.Id }, group = "Payments" }, Ct)).EnsureSuccessStatusCode();
+        var payments = Assert.Single(await GroupsAsync());
+        (await PatchAsync(payments.Id, new { enabled = false })).EnsureSuccessStatusCode();
+        var export = await ExportAsync(new { groupId = payments.Id });
+
+        // The default, skip, leaves nothing out: the flows with the same paths are in another group.
+        var result = await ImportIntoAsync(export, " Copy ");
+        Assert.Equal(2, result.Created.Count);
+        Assert.Empty(result.Skipped);
+
+        // The group it came from was off, which says nothing about this one.
+        Assert.Equal([("Copy", true, 2), ("Payments", false, 2)], (await GroupsAsync()).Select(g => (g.Name, g.Enabled, g.Flows)));
+        var copies = await FlowsInAsync("Copy");
+        Assert.Equal(["/called", "/caller"], copies.Select(f => f.PathTemplate));
+        Assert.Equal(copies[0].Id, CalledBy(copies[1]));
+        Assert.Equal(called.Id, CalledBy(await FlowAsync(caller.Id)));
+        Assert.Equal("Called", await _client.GetStringAsync("/caller", Ct));
+    }
+
+    [Fact]
+    public async Task Importing_into_a_group_goes_by_the_flows_already_in_it()
+    {
+        var original = await _client.CreateFlowAsync(InGroup("Original", "/one", "Payments"));
+        var loose = await _client.CreateFlowAsync(InGroup("Loose", "/one", null));
+        var copy = await _client.CreateFlowAsync(InGroup("Copy", "/one", "Copy", groupEnabled: false));
+        var file = new[] { InGroup("New", "/one", "Payments", groupEnabled: true) };
+
+        Assert.Single((await ImportIntoAsync(file, "copy")).Skipped);
+        Assert.Single((await ImportIntoAsync(file, "copy", "replace")).Replaced);
+        Assert.Equal(("New", "Original", "Loose"), ((await FlowAsync(copy.Id)).Name, (await FlowAsync(original.Id)).Name, (await FlowAsync(loose.Id)).Name));
+        Assert.False((await GroupsAsync()).Single(g => g.Name == "Copy").Enabled);
+
+        Assert.Single((await ImportIntoAsync(file, "copy", "keep")).Created);
+        Assert.Equal(2, (await FlowsInAsync("Copy")).Count);
+
+        // Empty is no group, so only flows outside any group count.
+        Assert.Single((await ImportIntoAsync(file, "", "replace")).Replaced);
+        Assert.Equal(("New", null), ((await FlowAsync(loose.Id)).Name, (await FlowAsync(loose.Id)).Group));
+        Assert.Equal("Original", (await FlowAsync(original.Id)).Name);
+    }
+
+    [Fact]
+    public async Task A_flow_imported_into_a_group_calls_the_one_already_there()
+    {
+        await _client.CreateFlowAsync(InGroup("Called", "/called", "Payments"));
+        var there = await _client.CreateFlowAsync(InGroup("Called too", "/called", "Copy"));
+
+        await ImportIntoAsync(new[] { Flow("Caller", "GET", "/caller", CatchAll(Status(), Step("call-flow", new { flow = "GET /called", flowName = "Called" }))) }, "Copy");
+
+        Assert.Equal(there.Id, CalledBy((await FlowsInAsync("Copy")).Single(f => f.Name == "Caller")));
+    }
+
+    [Fact]
+    public async Task Importing_into_a_group_checks_its_name_first()
+    {
+        var file = new[] { InGroup("One", "/one", null) };
+        Assert.Contains("100", await ErrorAsync(await _client.PostAsJsonAsync($"/admin/api/flows/import?group={new string('x', 101)}", file, Ct), "group"));
+        Assert.Empty((await _client.GetFromJsonAsync<List<FlowDto>>("/admin/api/flows", Ct))!);
     }
 
     [Fact]

@@ -16,8 +16,6 @@ public sealed class DebugSession(string id, BranchRun run, EchoExchange exchange
     public bool PathMatched => pathMatched;
     public SemaphoreSlim Gate { get; } = new(1, 1);
     public TimeSpan Elapsed { get; set; }
-    /// <summary>True when a different flow than the one in the editor answers.</summary>
-    public bool OtherFlow { get; set; }
     public bool Edited { get; set; }
     public DateTime LastUsed { get; set; } = DateTime.UtcNow;
 }

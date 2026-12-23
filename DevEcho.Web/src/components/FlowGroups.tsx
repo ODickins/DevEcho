@@ -31,29 +31,16 @@ export function pageRows(rows: FlowRow[], page: number, size: number): FlowRow[]
   return cut[0]?.flow ? [{ section: cut[0].section, flow: null }, ...cut] : cut
 }
 
-const COLLAPSED_KEY = 'devecho-collapsed-groups'
-
-/** Which groups are folded away, remembered in this browser. */
-export function useCollapsed() {
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => {
-    try {
-      const stored: unknown = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '[]')
-      return new Set(Array.isArray(stored) ? stored.filter((v): v is string => typeof v === 'string') : [])
-    } catch {
-      return new Set()
-    }
-  })
-  const toggle = (key: string) => {
-    const next = new Set(collapsed)
+/** Which sections were flipped from how they start: groups start folded, and the flows in no group start in view. */
+export function useFolding() {
+  const [flipped, setFlipped] = useState<Set<string>>(new Set())
+  const isFolded = (key: string) => (key === NO_GROUP) === flipped.has(key)
+  const toggle = (key: string) => setFlipped((old) => {
+    const next = new Set(old)
     if (!next.delete(key)) next.add(key)
-    setCollapsed(next)
-    try {
-      localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...next]))
-    } catch {
-      // Storage is off: it lasts until the page reloads.
-    }
-  }
-  return { collapsed, toggle }
+    return next
+  })
+  return { isFolded, toggle }
 }
 
 /** A group's heading in the flows table: its switch, name, how many flows it has, and what you can do with it. */

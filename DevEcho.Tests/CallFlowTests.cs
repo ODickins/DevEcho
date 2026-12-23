@@ -412,18 +412,6 @@ public sealed class CallFlowTests : IDisposable
     }
 
     [Fact]
-    public async Task Test_uses_the_flow_in_the_editor_also_when_another_flow_calls_it()
-    {
-        var shared = await _client.CreateFlowAsync(Flow("Shared", "GET", "/shared", CatchAll(Status(), SetVar("v", "\"old\""))));
-        await _client.CreateFlowAsync(Flow("A", "GET", "/a", CatchAll(Status(), Call(shared.Id), Body("{{ vars.v }}"))));
-        var edited = Flow("Shared", "GET", "/shared", CatchAll(Status(), SetVar("v", "\"new\"")));
-        var result = await (await _client.PostAsJsonAsync("/admin/api/flows/test", new { flow = edited, flowId = shared.Id, request = new { method = "GET", path = "/a" } }, Ct))
-            .Content.ReadFromJsonAsync<JsonNode>(Ct);
-        Assert.Equal("new", (string?)result!["body"]);
-        Assert.Equal("old", (await GetAsync("/a")).Body);
-    }
-
-    [Fact]
     public async Task The_debugger_steps_into_the_called_flow()
     {
         var check = await _client.CreateFlowAsync(CheckKey());
