@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { fromTestRequest, isEmptyExample, toCurl } from '../example'
 import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -14,6 +14,7 @@ import { api, ApiError, HTTP_METHODS, sameGroupName, type FlowInput, type FlowTe
 import { SpecMismatch, StepIcon } from './StepOutcome'
 import { CodeEditor } from './code/CodeEditor'
 import { methodColor, statusColor } from '../format'
+import { stepNumbers } from '../flowCalls'
 import { base64ToBytes, decodeLossy, tryDecodeUtf8 } from '../body'
 import { BodyViewer } from './BodyViewer'
 import { HeaderTable } from './HeaderTable'
@@ -360,6 +361,7 @@ function ResultPane({ result, off }: { result: FlowTestResult; off: SwitchedOff 
     () => (result.bodyData ? base64ToBytes(result.bodyData) : new TextEncoder().encode(result.body ?? '')),
     [result.body, result.bodyData])
   const size = bodyBytes.length
+  const numbers = stepNumbers(result.steps ?? [])
   const matched = (result.methodMatched && result.pathMatched) || result.otherFlow
   return (
     <Tabs.Root defaultValue="body" style={{ display: 'flex', flexDirection: 'column', minHeight: 0, flexGrow: 1 }}>
@@ -427,10 +429,10 @@ function ResultPane({ result, off }: { result: FlowTestResult; off: SwitchedOff 
               {result.steps.length === 0 && <Text size="2" color="gray">No processors ran.</Text>}
               {result.storeOutcome && <Text size="1" color="gray">Store transaction: {result.storeOutcome}</Text>}
               {result.steps.map((step, i) => (
-                <Box key={i} px="3" py="2" style={{ border: '1px solid var(--gray-a4)', borderRadius: 'var(--radius-3)' }}>
+                <Box key={i} px="3" py="2" className="nested-step" style={{ '--depth': step.depth ?? 0, border: '1px solid var(--gray-a4)', borderRadius: 'var(--radius-3)' } as CSSProperties}>
                   <Flex gap="2" align="center">
                     <StepIcon step={step} />
-                    <Text size="2" weight="medium" style={{ flexGrow: 1 }}>{i + 1}. {step.name}</Text>
+                    <Text size="2" weight="medium" style={{ flexGrow: 1 }}>{numbers[i]}. {step.name}</Text>
                     {!step.skipped && step.statusCode !== null && <Badge color={statusColor(step.statusCode)}>{step.statusCode}</Badge>}
                     <Text size="1" color="gray">{step.durationMs.toFixed(1)} ms</Text>
                   </Flex>

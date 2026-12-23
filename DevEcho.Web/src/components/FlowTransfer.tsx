@@ -56,14 +56,21 @@ export function SelectionBar({ count, matching, allMatchingSelected, onSelectAll
 }
 
 /** After an export: where the file went, and which environment variables its secrets need. */
-export function ExportedCallout({ count, fileName, envNames, onClose }: { count: number; fileName: string; envNames: string[]; onClose: () => void }) {
+export function ExportedCallout({ count, called, fileName, envNames, onClose }: {
+  count: number
+  /** How many more came along because the picked ones call them. */
+  called: number
+  fileName: string
+  envNames: string[]
+  onClose: () => void
+}) {
   return (
     <Callout.Root color={envNames.length ? 'amber' : 'green'} variant="surface">
       <Callout.Icon>{envNames.length ? <ExclamationTriangleIcon /> : <CheckCircledIcon />}</Callout.Icon>
       <Flex direction="column" gap="2" style={{ gridColumn: '2' }}>
         <Flex justify="between" align="start" gap="3">
           <Callout.Text>
-            Exported {count} flow{count === 1 ? '' : 's'} to <Code>{fileName}</Code>. Load it with Import, or point{' '}
+            Exported {count} flow{count === 1 ? '' : 's'}{called > 0 && `, and ${called} more they call,`} to <Code>{fileName}</Code>. Load it with Import, or point{' '}
             <Code>DevEcho__SeedFile</Code> at it to add the flows when the server starts.
           </Callout.Text>
           <IconButton size="1" variant="ghost" color="gray" aria-label="Close" onClick={onClose}><Cross2Icon /></IconButton>

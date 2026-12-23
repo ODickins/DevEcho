@@ -48,8 +48,9 @@ The file is a JSON array of flows, in the same shape the API uses to save a flow
 
 A flow in a [group](/guides/flows-and-branches) also has `"group": "Payments"`, and `"groupEnabled": false` when the group is off, or `"group": ""` when it's in none. The group is made when it doesn't exist yet. One that does keeps the state it has, unless you import with **Replace** or seed in `replace` mode. Leave `group` out (files from older versions do) and a replaced flow stays in the group it's in; an empty one takes it out.
 
-Two things are handled for you:
+Three things are handled for you:
 
+- **Called flows** come along: when a flow has a [Call flow](/guides/call-flow) step, the flow it calls is in the file too, and the step names it by method and path (`"flow": "POST /shared/check-key"`).
 - **Uploaded files** (File download steps) up to 5 MB travel inside the file as base64, under `settings.file`. On import they are stored again, so the flow works straight away. Bigger files keep only their id and need uploading again.
 - **Passwords and secrets** (SMTP password, shared secrets for Auth check, Issue token and Verify signature) are never written out, not even encrypted. Export puts `{{ env.DEVECHO_<FLOW>_<FIELD> }}` in their place, and DevEcho reads that environment variable when the step runs. After an export, the Flows page lists the variables to set. You can also type `{{ env.NAME }}` into any password field yourself.
 

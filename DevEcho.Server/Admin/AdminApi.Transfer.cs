@@ -31,7 +31,8 @@ public static partial class AdminApi
 
     private static void MapTransfer(RouteGroupBuilder flows, ReservedPaths paths)
     {
-        // No ids exports every flow, or every flow in a group when groupId is sent. POST, so hundreds of ids never hit a URL length limit.
+        // No ids exports every flow, or every flow in a group when groupId is sent. The flows they call come along, so the file
+        // works on its own. POST, so hundreds of ids never hit a URL length limit.
         flows.MapPost("/export", async (FlowExportInput? input, DevEchoDbContext db, ProcessorRegistry registry, CancellationToken ct) =>
         {
             var ids = input?.Ids ?? [];
@@ -57,7 +58,16 @@ public static partial class AdminApi
             }
 
             var selected = await wanted.ToListAsync(ct);
-            var export = await ExportAsync(selected, db, registry, ct);
+            var all = selected.ToDictionary(f => f.Id);
+            for (var added = selected; added.Count > 0;)
+            {
+                var called = added.SelectMany(f => f.Branches).SelectMany(b => b.Processors).Select(FlowCalls.TargetOf).OfType<Guid>()
+                    .Where(id => !all.ContainsKey(id)).Distinct().ToList();
+                added = called.Count == 0 ? [] : await query.Where(f => called.Contains(f.Id)).ToListAsync(ct);
+                added.ForEach(f => all.Add(f.Id, f));
+            }
+
+            var export = await ExportAsync([.. all.Values], db, registry, ct);
             var json = JsonSerializer.Serialize(export, TransferJson);
             return Results.File(Encoding.UTF8.GetBytes(json), "application/json",
                 group is not null ? $"{FileSafe(group.Name)}.devecho.json" : selected.Count == 1 ? $"{FileSafe(selected[0].Name)}.devecho.json" : "devecho-flows.json");
@@ -91,7 +101,12 @@ public static partial class AdminApi
                 return Results.Ok(new { deleted = 0 });
             }
 
-            var deleted = await db.Flows.Where(f => ids.Contains(f.Id)).ExecuteDeleteAsync(ct);
+            var (deleted, problem) = await DeleteFlowsAsync(ids, db, ct);
+            if (problem is not null)
+            {
+                return problem;
+            }
+
             cache.Invalidate();
             foreach (var id in ids)
             {
@@ -102,7 +117,7 @@ public static partial class AdminApi
         });
     }
 
-    /// <summary>Flows as the import / seed format: no ids or timestamps, secrets as {{ env.X }} references, small files inlined.</summary>
+    /// <summary>Flows as the import / seed format: no ids or timestamps, calls to other flows by method and path, secrets as {{ env.X }} references, small files inlined.</summary>
     private static async Task<List<FlowInput>> ExportAsync(IReadOnlyList<Flow> flows, DevEchoDbContext db, ProcessorRegistry registry, CancellationToken ct)
     {
         var fileIds = flows.SelectMany(f => f.Branches).SelectMany(b => b.Processors)
@@ -116,6 +131,7 @@ public static partial class AdminApi
             ? new Dictionary<Guid, StoredFile>()
             : await db.Files.AsNoTracking().Where(f => fileIds.Contains(f.Id) && f.Size <= MaxBundledFileBytes).ToDictionaryAsync(f => f.Id, ct);
 
+        var byId = flows.ToDictionary(f => f.Id);
         return flows
             .OrderByDescending(f => f.Priority).ThenBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
             .Select(flow =>
@@ -150,6 +166,13 @@ public static partial class AdminApi
                                 };
                                 settings.Remove("fileId");
                             }
+
+                            if (FlowCalls.IsCall(step.Type) && FlowCalls.TargetOf(settings) is { } target && byId.TryGetValue(target, out var called))
+                            {
+                                settings[FlowCalls.RouteField] = $"{called.Method} {called.PathTemplate}";
+                                settings[FlowCalls.NameField] = called.Name;
+                                settings.Remove(FlowCalls.IdKey);
+                            }
                         }
 
                         return step with { Settings = settings };
@@ -174,102 +197,225 @@ public static partial class AdminApi
             "keep" or "keepboth" or "keep-both" => "keep",
             _ => "skip",
         };
-        var existing = await db.Flows.AsNoTracking().Select(f => new { f.Id, f.Method, f.PathTemplate }).ToListAsync(ct);
-        var byRoute = existing
-            .GroupBy(f => RouteKey(f.Method, f.PathTemplate))
-            .ToDictionary(g => g.Key, g => g.First().Id);
+        var saved = await db.Flows.AsNoTracking().Include(f => f.Branches).ThenInclude(b => b.Processors).AsSplitQuery().ToListAsync(ct);
+        var plan = new ImportPlan(input, conflict, saved, registry, validator, paths);
+        plan.Make();
 
-        var created = new List<string>();
-        var replaced = new List<string>();
-        var skipped = new List<string>();
-        var repeated = new List<string>();
-        var problems = new List<FlowImportProblem>();
-
-        // Two flows in the file with one route would replace each other, each time leaving a version nobody asked for.
-        // So only the last good one is used.
-        var checks = new Dictionary<int, ImportCheck>();
-        var lastOnRoute = new Dictionary<string, int>();
-        for (var i = 0; conflict == "replace" && i < input.Count; i++)
+        var created = new List<(int Index, string Label)>();
+        var replaced = new List<(int Index, string Label)>();
+        foreach (var item in plan.InCallOrder())
         {
-            if (input[i] is { } flowInput)
-            {
-                checks[i] = CheckImport(flowInput, validator, paths);
-                if (checks[i].Errors is null)
-                {
-                    lastOnRoute[ImportKey(flowInput)!] = i;
-                }
-            }
-        }
-
-        for (var i = 0; i < input.Count; i++)
-        {
-            var flowInput = input[i];
-            if (flowInput is null)
-            {
-                problems.Add(new FlowImportProblem(i, null, new Dictionary<string, string[]> { ["flow"] = ["Not a flow."] }, "Not a flow."));
-                continue;
-            }
-
-            // Skip before touching files, so a restart in "add" mode stores nothing new.
-            var earlyKey = ImportKey(flowInput);
-            if (conflict == "skip" && earlyKey is not null && byRoute.ContainsKey(earlyKey))
-            {
-                skipped.Add($"{flowInput.Name?.Trim()} ({NormalizeMethod(flowInput.Method)} /{flowInput.PathTemplate!.Trim().TrimStart('/')})");
-                continue;
-            }
-
-            var (pending, errors) = checks.GetValueOrDefault(i) ?? CheckImport(flowInput, validator, paths);
-            if (errors is not null)
-            {
-                problems.Add(new FlowImportProblem(i, flowInput.Name, errors.ToDictionary(), errors.Summary()));
-                continue;
-            }
-
-            if (lastOnRoute.TryGetValue(earlyKey!, out var last) && last != i)
-            {
-                repeated.Add($"{flowInput.Name!.Trim()} ({NormalizeMethod(flowInput.Method)} /{flowInput.PathTemplate!.Trim().TrimStart('/')})");
-                continue;
-            }
-
-            foreach (var (settings, fileName, contentType, data) in pending)
+            foreach (var (settings, fileName, contentType, data) in item.Files)
             {
                 // The same file again (a seed file on every restart) reuses the stored copy.
                 var stored = await files.FindOrAddAsync(fileName, contentType, data, ct);
                 settings["fileId"] = stored.Id.ToString();
             }
 
-            var protectedInput = ProtectSecrets(flowInput, registry, secrets);
-            var key = RouteKey(NormalizeMethod(protectedInput.Method), "/" + protectedInput.PathTemplate!.Trim().TrimStart('/'));
-            var label = $"{protectedInput.Name!.Trim()} ({NormalizeMethod(protectedInput.Method)} /{protectedInput.PathTemplate.Trim().TrimStart('/')})";
-
-            if (byRoute.TryGetValue(key, out var existingId) && conflict != "keep")
+            var protectedInput = ProtectSecrets(item.Input, registry, secrets);
+            if (item.Replaces)
             {
-                if (conflict == "skip")
-                {
-                    skipped.Add(label);
-                    continue;
-                }
-
-                var saved = await ReplaceFlowAsync(existingId, protectedInput, replacedBy, db, versions, now, ct, keepGroup: keepGroups, updateGroupState: true);
+                var flow = await ReplaceFlowAsync(item.Id, protectedInput, replacedBy, db, versions, now, ct, keepGroup: keepGroups, updateGroupState: true);
                 db.ChangeTracker.Clear();
-                if (saved is not null)
+                if (flow is not null)
                 {
-                    replaced.Add(label);
+                    replaced.Add((item.Index, ImportLabel(item.Input)));
                     continue;
                 }
 
-                byRoute.Remove(key); // Deleted since we looked, so it's added instead.
+                // Deleted since we looked, so it's added instead. It keeps its id, which other flows in the file may call it by.
             }
 
-            var added = new Flow { Id = Guid.CreateVersion7(), CreatedAt = now };
+            var added = new Flow { Id = item.Id, CreatedAt = now };
             Apply(added, protectedInput, now);
             await AddFlowAsync(added, protectedInput, db, now, ct, updateState: conflict == "replace");
             db.ChangeTracker.Clear();
-            byRoute.TryAdd(key, added.Id);
-            created.Add(label);
+            created.Add((item.Index, ImportLabel(item.Input)));
         }
 
-        return new FlowImportResult(created, replaced, skipped, problems, repeated);
+        return new FlowImportResult(InFileOrder(created), InFileOrder(replaced), plan.Skipped, plan.Problems, plan.Repeated);
+
+        static List<string> InFileOrder(List<(int Index, string Label)> flows) => [.. flows.OrderBy(f => f.Index).Select(f => f.Label)];
+    }
+
+    private static string ImportLabel(FlowInput input) => $"{input.Name?.Trim()} ({NormalizeMethod(input.Method)} /{input.PathTemplate!.Trim().TrimStart('/')})";
+
+    /// <summary>
+    /// Decides what an import does with each flow in the file before anything is saved: which are used, under what id, and so which
+    /// flows their Call flow steps mean. A flow that calls one we can't use can't be used either.
+    /// </summary>
+    private sealed class ImportPlan(IReadOnlyList<FlowInput> input, string conflict, IReadOnlyList<Flow> saved, ProcessorRegistry registry, FlowValidator validator, ReservedPaths paths)
+    {
+        public sealed record Item(int Index, FlowInput Input, Guid Id, bool Replaces, string Key, IReadOnlyList<BundledFile> Files);
+
+        private readonly Dictionary<int, ImportCheck> _checks = [];
+        private readonly Dictionary<int, ValidationErrors> _callErrors = [];
+        private readonly Dictionary<int, Guid> _newIds = [];
+        private List<Item> _items = [];
+
+        public List<string> Skipped { get; } = [];
+        public List<string> Repeated { get; } = [];
+        public List<FlowImportProblem> Problems { get; } = [];
+
+        public void Make()
+        {
+            var savedRoutes = saved.ToLookup(f => RouteKey(f.Method, f.PathTemplate), f => (f.Id, f.Name));
+            var byRoute = savedRoutes.ToDictionary(g => g.Key, g => g.First().Id);
+            var before = FlowCallGraph.Of(saved, registry);
+            do
+            {
+                Choose(byRoute);
+            }
+            while (!CallsWork(savedRoutes, before));
+        }
+
+        /// <summary>The flows to save, each after the ones it calls: if we're stopped half way, no saved flow calls one that isn't there.</summary>
+        public IEnumerable<Item> InCallOrder()
+        {
+            var byId = _items.ToDictionary(i => i.Id);
+            var done = new HashSet<Guid>();
+            var order = new List<Item>();
+            _items.ForEach(Visit);
+            return order;
+
+            void Visit(Item item)
+            {
+                if (!done.Add(item.Id))
+                {
+                    return;
+                }
+
+                foreach (var target in FlowCalls.StepsIn(item.Input).Select(s => FlowCalls.TargetOf(s.Settings)))
+                {
+                    if (target is { } id && byId.TryGetValue(id, out var called))
+                    {
+                        Visit(called);
+                    }
+                }
+
+                order.Add(item);
+            }
+        }
+
+        private void Choose(Dictionary<string, Guid> byRoute)
+        {
+            _items = [];
+            Skipped.Clear();
+            Repeated.Clear();
+            Problems.Clear();
+
+            // Two flows in the file with one route would replace each other, each time leaving a version nobody asked for.
+            // So only the last good one is used.
+            var lastOnRoute = new Dictionary<string, int>();
+            for (var i = 0; conflict == "replace" && i < input.Count; i++)
+            {
+                if (input[i] is not null && ErrorsOf(i) is null)
+                {
+                    lastOnRoute[ImportKey(input[i])!] = i;
+                }
+            }
+
+            var added = new HashSet<string>();
+            for (var i = 0; i < input.Count; i++)
+            {
+                var flow = input[i];
+                if (flow is null)
+                {
+                    Problems.Add(new FlowImportProblem(i, null, new Dictionary<string, string[]> { ["flow"] = ["Not a flow."] }, "Not a flow."));
+                    continue;
+                }
+
+                // Skip before reading files, so a restart in "add" mode stores nothing new.
+                var key = ImportKey(flow);
+                if (conflict == "skip" && key is not null && (byRoute.ContainsKey(key) || added.Contains(key)))
+                {
+                    Skipped.Add(ImportLabel(flow));
+                    continue;
+                }
+
+                if (ErrorsOf(i) is { } errors)
+                {
+                    Problems.Add(new FlowImportProblem(i, flow.Name, errors.ToDictionary(), errors.Summary()));
+                    continue;
+                }
+
+                if (lastOnRoute.TryGetValue(key!, out var last) && last != i)
+                {
+                    Repeated.Add(ImportLabel(flow));
+                    continue;
+                }
+
+                added.Add(key!);
+                var existing = Guid.Empty;
+                var replaces = conflict == "replace" && byRoute.TryGetValue(key!, out existing);
+                if (!replaces && !_newIds.TryGetValue(i, out existing))
+                {
+                    _newIds[i] = existing = Guid.CreateVersion7();
+                }
+
+                _items.Add(new Item(i, flow, existing, replaces, key!, _checks[i].Files));
+            }
+        }
+
+        /// <summary>Links the Call flow steps to the flows chosen. False when that shows some can't be used, so we have to choose again.</summary>
+        private bool CallsWork(ILookup<string, (Guid Id, string Name)> savedRoutes, FlowCallGraph before)
+        {
+            var good = true;
+            var chosen = _items.ToLookup(i => i.Key, i => (i.Id, Name: i.Input.Name!.Trim()));
+            foreach (var item in _items)
+            {
+                var errors = new ValidationErrors();
+                foreach (var (path, settings, reference) in _checks[item.Index].Calls)
+                {
+                    // What is in the file goes first: that's the flow it was exported with.
+                    if ((reference.In(chosen) ?? reference.In(savedRoutes)) is { } id)
+                    {
+                        settings[FlowCalls.IdKey] = id.ToString();
+                    }
+                    else
+                    {
+                        errors.TryAdd($"{path}.{FlowCalls.IdKey}", reference.Problem);
+                    }
+                }
+
+                good &= Accept(item, errors);
+            }
+
+            if (!good)
+            {
+                return false;
+            }
+
+            var after = before.With(_items.Select(i => FlowCallGraph.NodeOf(i.Id, i.Input, registry)));
+            foreach (var item in _items)
+            {
+                var errors = new ValidationErrors();
+                after.Check(item.Id, before, errors);
+                good &= Accept(item, errors);
+            }
+
+            return good;
+        }
+
+        private bool Accept(Item item, ValidationErrors errors)
+        {
+            if (!errors.IsEmpty)
+            {
+                _callErrors[item.Index] = errors;
+            }
+
+            return errors.IsEmpty;
+        }
+
+        private ValidationErrors? ErrorsOf(int index)
+        {
+            if (!_checks.TryGetValue(index, out var check))
+            {
+                _checks[index] = check = CheckImport(input[index], validator, paths);
+            }
+
+            return check.Errors ?? _callErrors.GetValueOrDefault(index);
+        }
     }
 
     /// <summary>The route an imported flow would answer; null when it has no path.</summary>
@@ -279,13 +425,24 @@ public static partial class AdminApi
 
     /// <summary>
     /// Checks an imported flow like a save. Bundled files (from Export) are read first and stand in as a placeholder id meanwhile;
-    /// they're only stored once the flow is accepted, so a rejected flow leaves no file behind.
+    /// they're only stored once the flow is accepted, so a rejected flow leaves no file behind. Flows it calls by method and path
+    /// get a placeholder too, until <see cref="ImportPlan"/> knows them all.
     /// </summary>
     private static ImportCheck CheckImport(FlowInput input, FlowValidator validator, ReservedPaths paths)
     {
         var files = new List<BundledFile>();
         try
         {
+            var calls = new List<(string, JsonObject, FlowReference)>();
+            foreach (var (path, settings) in FlowCalls.StepsIn(input))
+            {
+                if (FlowCalls.TakeReference(settings) is { } reference)
+                {
+                    settings[FlowCalls.IdKey] = Guid.Empty.ToString();
+                    calls.Add((path, settings, reference));
+                }
+            }
+
             foreach (var step in (input.Branches ?? []).SelectMany(b => b?.Processors ?? []).Where(s => s is not null))
             {
                 if (step.Settings?["file"] is JsonObject bundled && step.Settings is { } settings)
@@ -304,20 +461,20 @@ public static partial class AdminApi
                 }
             }
 
-            return new ImportCheck(files, FlowErrors(input, validator, paths));
+            return new ImportCheck(files, calls, FlowErrors(input, validator, paths, null));
         }
         catch (ArgumentException)
         {
             // JsonObject throws when a key is there twice. One flow like that mustn't stop the others.
             var errors = new ValidationErrors();
             errors.Add("branches", "A step has the same setting twice.");
-            return new ImportCheck([], errors);
+            return new ImportCheck([], [], errors);
         }
     }
 
     private sealed record BundledFile(JsonObject Settings, string FileName, string ContentType, byte[] Data);
 
-    private sealed record ImportCheck(IReadOnlyList<BundledFile> Files, ValidationErrors? Errors);
+    private sealed record ImportCheck(IReadOnlyList<BundledFile> Files, IReadOnlyList<(string Path, JsonObject Settings, FlowReference Reference)> Calls, ValidationErrors? Errors);
 
     /// <summary>
     /// Adds the flows in DevEcho:SeedFile at startup. "add" mode skips flows whose method and path already exist (so it's safe
@@ -404,7 +561,7 @@ public static partial class AdminApi
 
     private static string? AsString(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 
-    private static string RouteKey(string method, string path) => $"{method.ToUpperInvariant()} {path.TrimEnd('/').ToLowerInvariant()}";
+    private static string RouteKey(string method, string path) => FlowCalls.RouteKey(method, path);
 
     /// <summary>DEVECHO_&lt;FLOW&gt;_&lt;FIELD&gt;, upper snake case, unique within the flow.</summary>
     private static string EnvName(string flowName, string field, HashSet<string> used)

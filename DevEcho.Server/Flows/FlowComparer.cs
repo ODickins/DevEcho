@@ -34,9 +34,9 @@ public sealed class FlowComparer(ProcessorRegistry registry, SecretProtector sec
 
     private static readonly JsonWriterOptions JsonOutput = new() { Indented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    /// <param name="fileNames">What to call uploaded files, by id. A file that isn't in it shows as its id.</param>
+    /// <param name="names">What to call uploaded files and other flows, by id. One that isn't in it shows as its id.</param>
     /// <returns>Empty when both are the same.</returns>
-    public IReadOnlyList<FlowChange> Compare(FlowContent before, FlowContent after, IReadOnlyDictionary<string, string>? fileNames = null)
+    public IReadOnlyList<FlowChange> Compare(FlowContent before, FlowContent after, IReadOnlyDictionary<string, string>? names = null)
     {
         var changes = new List<FlowChange>();
         var flow = new FieldList();
@@ -56,19 +56,24 @@ public sealed class FlowComparer(ProcessorRegistry registry, SecretProtector sec
 
         foreach (var (old, @new) in InOrder(pairs))
         {
-            CompareBranch(old < 0 ? null : before.Branches[old], @new < 0 ? null : after.Branches[@new], changes, fileNames);
+            CompareBranch(old < 0 ? null : before.Branches[old], @new < 0 ? null : after.Branches[@new], changes, names);
         }
 
         return changes;
     }
 
     /// <summary>Ids of the uploaded files a flow's steps use.</summary>
-    public IEnumerable<Guid> FileIds(FlowContent content) =>
+    public IEnumerable<Guid> FileIds(FlowContent content) => Ids(content, ProcessorFieldKinds.File);
+
+    /// <summary>Ids of the flows a flow's steps call.</summary>
+    public IEnumerable<Guid> FlowIds(FlowContent content) => Ids(content, ProcessorFieldKinds.Flow);
+
+    private IEnumerable<Guid> Ids(FlowContent content, string kind) =>
         from step in content.Branches.SelectMany(b => b.Processors ?? [])
         where registry.TryGet(step.Type, out _)
         let settings = Settings(step)
         from field in FieldsOf(step.Type)
-        where field.Kind == ProcessorFieldKinds.File
+        where field.Kind == kind
         let id = settings.GetValueOrDefault(field.Key)
         where id.ValueKind == JsonValueKind.String && Guid.TryParse(id.GetString(), out _)
         select Guid.Parse(id.GetString()!);
@@ -91,7 +96,7 @@ public sealed class FlowComparer(ProcessorRegistry registry, SecretProtector sec
         return text.Length <= maxLength ? text : text[..(maxLength - 1)] + "…";
     }
 
-    private void CompareBranch(BranchDto? before, BranchDto? after, List<FlowChange> changes, IReadOnlyDictionary<string, string>? fileNames)
+    private void CompareBranch(BranchDto? before, BranchDto? after, List<FlowChange> changes, IReadOnlyDictionary<string, string>? names)
     {
         var name = BranchName((after ?? before)!);
         var fields = new FieldList();
@@ -115,11 +120,11 @@ public sealed class FlowComparer(ProcessorRegistry registry, SecretProtector sec
 
         foreach (var (from, to) in InOrder(pairs))
         {
-            CompareStep(name, (to < 0 ? from : to) + 1, from < 0 ? null : old[from], to < 0 ? null : @new[to], changes, fileNames);
+            CompareStep(name, (to < 0 ? from : to) + 1, from < 0 ? null : old[from], to < 0 ? null : @new[to], changes, names);
         }
     }
 
-    private void CompareStep(string branch, int number, ProcessorStepDto? before, ProcessorStepDto? after, List<FlowChange> changes, IReadOnlyDictionary<string, string>? fileNames)
+    private void CompareStep(string branch, int number, ProcessorStepDto? before, ProcessorStepDto? after, List<FlowChange> changes, IReadOnlyDictionary<string, string>? names)
     {
         var step = (after ?? before)!;
         var fields = new FieldList();
@@ -143,7 +148,7 @@ public sealed class FlowComparer(ProcessorRegistry registry, SecretProtector sec
                 continue;
             }
 
-            fields.Add(new FlowFieldChange(field.Label, Show(field, was.Value, fileNames), Show(field, now.Value, fileNames), Format(field, was.Value, now.Value),
+            fields.Add(new FlowFieldChange(field.Label, Show(field, was.Value, names), Show(field, now.Value, names), Format(field, was.Value, now.Value),
                 !sameSecrets && was.Secrets.Count > 0 && now.Secrets.Count > 0));
         }
 
@@ -270,7 +275,7 @@ public sealed class FlowComparer(ProcessorRegistry registry, SecretProtector sec
         }
     }
 
-    private static string? Show(ProcessorField field, JsonElement? value, IReadOnlyDictionary<string, string>? fileNames)
+    private static string? Show(ProcessorField field, JsonElement? value, IReadOnlyDictionary<string, string>? names)
     {
         if (value is not { } json)
         {
@@ -289,7 +294,7 @@ public sealed class FlowComparer(ProcessorRegistry registry, SecretProtector sec
                 var text = json.GetString()!;
                 var option = field.Options?.ToList().IndexOf(text) ?? -1;
                 return option >= 0 && field.OptionLabels?.ElementAtOrDefault(option) is { } label ? label
-                    : field.Kind == ProcessorFieldKinds.File && fileNames?.GetValueOrDefault(text) is { } name ? name
+                    : field.Kind is ProcessorFieldKinds.File or ProcessorFieldKinds.Flow && names?.GetValueOrDefault(text) is { } name ? name
                     : text;
             case JsonValueKind.Array when json.GetArrayLength() == 0:
                 return string.Empty;

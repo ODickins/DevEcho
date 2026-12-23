@@ -128,6 +128,11 @@ public static partial class BranchRules
         var saves = steps.Select(SavedVars).ToList();
         for (var i = 0; i < steps.Count; i++)
         {
+            if (i > 0 && steps[i - 1].Is(CallFlowProcessor.TypeName))
+            {
+                break; // From here on, a name can also come from the called flow.
+            }
+
             var earlier = saves.Take(i).SelectMany(s => s).ToHashSet(StringComparer.OrdinalIgnoreCase);
             foreach (var (path, text) in Strings(steps[i].Settings, steps[i].Path))
             {
@@ -169,7 +174,7 @@ public static partial class BranchRules
             names.AddRange(fixedNames);
         }
 
-        if (step.Is(SetVariablesProcessor.TypeName) && step.Settings["variables"] is JsonArray rows)
+        if ((step.Is(SetVariablesProcessor.TypeName) ? step.Settings["variables"] : step.Is(CallFlowProcessor.TypeName) ? step.Settings["values"] : null) is JsonArray rows)
         {
             names.AddRange(rows.OfType<JsonObject>().Select(r => SettingsScope.AsText(r["name"])?.Trim()).OfType<string>().Where(n => n.Length > 0));
         }

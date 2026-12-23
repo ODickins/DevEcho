@@ -34,6 +34,7 @@ public static class DevEchoTelemetry
     public const string StepName = "devecho.step.name";
     public const string StepIndex = "devecho.step.index";
     public const string StepNote = "devecho.step.note";
+    public const string CalledFlow = "devecho.step.called_flow";
     public const string StoreOutcome = "devecho.store.outcome";
     public const string BatchSize = "devecho.batch.size";
     public const string Attempts = "devecho.callback.attempts";

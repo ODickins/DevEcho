@@ -57,10 +57,11 @@ public sealed class EchoHandler(
         var exchange = new EchoExchange(http, await RequestReader.ReadAsync(http, cancellationToken), started);
         try
         {
+            var flows = await flowCache.LookupAsync(cancellationToken, draft);
             await foreach (var candidate in CandidatesAsync(exchange, draft, cancellationToken))
             {
                 var result = await runner.RunAsync(candidate.Flow, exchange.Request, mode, settings.MaxCapturedBodyLength, cancellationToken,
-                    candidate.RequiredProcessor);
+                    candidate.RequiredProcessor, flows);
                 if (result is not null)
                 {
                     exchange.Answer(candidate, result);
@@ -92,9 +93,10 @@ public sealed class EchoHandler(
         HttpContext http, CompiledFlow draft, CancellationToken cancellationToken)
     {
         var exchange = new EchoExchange(http, await RequestReader.ReadAsync(http, cancellationToken), Stopwatch.GetTimestamp());
+        var flows = await flowCache.LookupAsync(cancellationToken, draft);
         await foreach (var candidate in CandidatesAsync(exchange, draft, cancellationToken))
         {
-            if (runner.Start(candidate.Flow, exchange.Request, RunMode.Debug, requireProcessorType: candidate.RequiredProcessor) is { } run)
+            if (runner.Start(candidate.Flow, exchange.Request, RunMode.Debug, requireProcessorType: candidate.RequiredProcessor, flows: flows) is { } run)
             {
                 return (exchange, candidate, run);
             }

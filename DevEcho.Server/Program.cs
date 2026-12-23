@@ -102,6 +102,7 @@ builder.Services.AddSingleton<ProcessorRegistry>();
 // Save-time checks: each processor type has an IProcessorValidator next to the generic field checks (Processing/Validation).
 builder.Services.AddProcessorValidation();
 builder.Services.AddSingleton<FlowRunner>();
+builder.Services.AddSingleton<FlowCalls>();
 builder.Services.AddSingleton<EchoHandler>();
 
 // Calls to other systems, uploads, the Stateful store and the debugger.
