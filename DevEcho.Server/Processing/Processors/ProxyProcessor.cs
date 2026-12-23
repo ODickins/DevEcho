@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using DevEcho.Server.Calls;
+using DevEcho.Server.Flows;
 using DevEcho.Server.Telemetry;
 
 namespace DevEcho.Server.Processing.Processors;
@@ -89,7 +90,7 @@ public sealed class ProxyProcessor(ScribanRenderer renderer, IHttpClientFactory 
         // spans show up under this Proxy step in the same trace instead of skipping past DevEcho.
         var traced = Activity.Current is not null;
         var headers = request.Headers
-            .Where(h => !HopByHop.Contains(h.Key) && !dropped.Contains(h.Key))
+            .Where(h => !HopByHop.Contains(h.Key) && !dropped.Contains(h.Key) && !FlowPick.IsHeader(h.Key))
             .Where(h => !traced || !DevEchoTelemetry.IsTraceContextHeader(h.Key))
             .Select(h => new KeyValuePair<string, string>(h.Key, h.Value));
 

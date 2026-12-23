@@ -325,10 +325,10 @@ export interface FlowTestResult {
   storeOutcome?: string | null
   /** The request's entry in History; null for paths flows never see. */
   historyId: string | null
-  /** The flow that answered; null when none did. */
+  /** The tested flow when it answered; null when it didn't. */
   flowName: string | null
-  /** A different flow than the one tested answered, because it comes first for this request. */
-  otherFlow: boolean
+  /** The flow that answers this request when it doesn't ask for the tested one by id, when that is another one. */
+  usualFlowName: string | null
   /** The flow closed the connection instead of finishing its answer. */
   connectionClosed: boolean
   /** The body as base64 when it isn't text. */
@@ -393,8 +393,8 @@ export interface DebugSession {
   /** Set once the run is finished and recorded. */
   historyId: string | null
   flowName: string | null
-  /** A different flow than the one in the editor answers, because it comes first for this request. */
-  otherFlow: boolean
+  /** The flow that answers this request when it doesn't ask for the one in the editor by id, when that is another one. */
+  usualFlowName: string | null
 }
 
 export interface DebugStateInput {

@@ -27,6 +27,17 @@ export function fromTestRequest(request: TestRequest, fallbackMethod: string): D
   }
 }
 
+/** The headers that ask us for one flow, or for the flows of one group. */
+export const FLOW_ID_HEADER = 'X-DevEcho-Flow-Id'
+export const GROUP_NAME_HEADER = 'X-DevEcho-Group-Name'
+export const isPickHeader = (name: string) => [FLOW_ID_HEADER, GROUP_NAME_HEADER].some((h) => h.toLowerCase() === name.trim().toLowerCase())
+
+/** The request as Test and Debug send it: asking for the flow being tested, whatever else would match. An unsaved flow has no id to ask for. */
+export function askFor(request: TestRequest, flowId?: string): TestRequest {
+  const headers = (request.headers ?? []).filter((h) => !isPickHeader(h.name))
+  return { ...request, headers: flowId ? [...headers, { name: FLOW_ID_HEADER, value: flowId }] : headers }
+}
+
 const quote = (text: string) => `'${text.replace(/'/g, `'\\''`)}'`
 
 /** A cURL command for the request, against the server this UI is served from. Postman and Insomnia can import it. */

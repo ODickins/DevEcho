@@ -117,12 +117,15 @@ public sealed class FlowGroupTests : IDisposable
         Assert.Equal("Answering", await _client.GetStringAsync("/shared", Ct));
 
         // By name, and by its saved group when none is mentioned.
-        foreach (var (group, answer) in new[] { ("off for now", "Quiet"), ("Not made yet", "Answering"), (null, "Quiet"), ("", "Answering") })
+        // Where real requests go only matters for a flow that gets any.
+        foreach (var (group, usual) in new[] { ("off for now", null), ("Not made yet", "Answering"), (null, null), ("", "Answering") })
         {
             var response = await _client.PostAsJsonAsync("/admin/api/flows/test",
                 new { flow = InGroup("Quiet", "/shared", group), flowId = saved.Id, request = new { method = "GET", path = "/shared" } }, Ct);
 
-            Assert.Equal(answer, (string?)(await response.Content.ReadFromJsonAsync<JsonObject>(Ct))!["body"]);
+            var test = (await response.Content.ReadFromJsonAsync<JsonObject>(Ct))!;
+            Assert.Equal("Quiet", (string?)test["body"]);
+            Assert.Equal(usual, (string?)test["usualFlowName"]);
         }
     }
 

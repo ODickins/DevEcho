@@ -62,14 +62,15 @@ public static partial class AdminApi
             return (input, null); // A path we can't match on, such as one with "//". Saving says what's wrong with it.
         }
 
-        var matches = await cache.MatchAsync(entry.Method, entry.Path, ct, compiled);
+        var matches = await cache.MatchWithAsync(compiled, entry.Method, entry.Path, ct);
         var others = matches.Select(m => m.Flow.Flow).Where(f => f.Id != compiled.Flow.Id).ToList();
         if (others.Count == 0)
         {
             return (input, null);
         }
 
-        if (entry.FlowId is null)
+        // One that asked for a flow or a group by header may never have tried the others.
+        if (entry.FlowId is null && !HistoryFlowBuilder.ReadHeaders(entry.RequestHeaders).Keys.Any(FlowPick.IsHeader))
         {
             var lowest = others.Min(f => f.Priority);
             return (input with { Priority = lowest == int.MinValue ? lowest : lowest - 1 }, new HistoryFlowOverlapDto(others[0].Id, others[0].Name, false));

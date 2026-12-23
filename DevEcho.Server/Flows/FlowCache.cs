@@ -9,13 +9,12 @@ public sealed record CompiledBranch(FlowBranch Branch, IReadOnlyList<BranchCondi
 public sealed record CompiledFlow(Flow Flow, TemplateMatcher Matcher, int ParameterCount, IReadOnlyList<CompiledBranch> Branches);
 
 /// <summary>Every flow as it was at one moment, switched off ones too, for Call flow steps. A run keeps the one it started with.</summary>
-/// <param name="draft">A flow from the editor (Test and Debug) that takes the place of its saved version.</param>
-public sealed class FlowLookup(IReadOnlyDictionary<Guid, Lazy<CompiledFlow?>> flows, CompiledFlow? draft = null)
+public sealed class FlowLookup(IReadOnlyDictionary<Guid, Lazy<CompiledFlow?>> flows)
 {
     public static readonly FlowLookup Empty = new(new Dictionary<Guid, Lazy<CompiledFlow?>>());
 
     /// <summary>Null when we don't have the flow, or can't read it.</summary>
-    public CompiledFlow? Find(Guid id) => draft?.Flow.Id == id ? draft : flows.GetValueOrDefault(id)?.Value;
+    public CompiledFlow? Find(Guid id) => flows.GetValueOrDefault(id)?.Value;
 }
 
 public sealed record FlowMatch(CompiledFlow Flow, IReadOnlyDictionary<string, string?> RouteValues);
@@ -45,8 +44,8 @@ public sealed class FlowCache(IDbContextFactory<DevEchoDbContext> dbFactory, ILo
     public async Task<IReadOnlyList<Flow>> GetAllAsync(CancellationToken cancellationToken) => (await LoadAsync(cancellationToken)).All;
 
     /// <summary>The flows Call flow steps can run.</summary>
-    public async Task<FlowLookup> LookupAsync(CancellationToken cancellationToken, CompiledFlow? draft = null) =>
-        new((await LoadAsync(cancellationToken)).ById, draft);
+    public async Task<FlowLookup> LookupAsync(CancellationToken cancellationToken) =>
+        new((await LoadAsync(cancellationToken)).ById);
 
     private async Task<Snapshot> LoadAsync(CancellationToken cancellationToken)
     {
@@ -97,23 +96,22 @@ public sealed class FlowCache(IDbContextFactory<DevEchoDbContext> dbFactory, ILo
             .ThenBy(f => f.Flow.Name, StringComparer.OrdinalIgnoreCase),
     ];
 
-    /// <summary>
-    /// The flows as they would be with <paramref name="draft"/> saved. A draft that is switched off, or whose group is, goes first instead:
-    /// real requests never reach it, and testing it before switching it on is the point.
-    /// </summary>
-    private static List<CompiledFlow> WithDraft(IReadOnlyList<CompiledFlow> flows, CompiledFlow draft)
+    /// <summary>The flows a request may go to, going by the headers that ask for a flow or a group.</summary>
+    public async Task<FlowPick> PickAsync(IReadOnlyDictionary<string, string> headers, CancellationToken cancellationToken)
     {
-        var others = flows.Where(f => f.Flow.Id != draft.Flow.Id);
-        return draft.Flow is { Enabled: true, Group: null or { Enabled: true } } ? BestFirst(others.Append(draft)) : [draft, .. others];
+        var snapshot = await LoadAsync(cancellationToken);
+        return FlowPick.FromHeaders(headers, snapshot.Flows, snapshot.All);
     }
 
-    /// <summary>All enabled flows whose method and path match, best first.</summary>
-    /// <param name="draft">A flow from the editor (Test and Debug) that takes the place of its saved version.</param>
-    public async Task<IReadOnlyList<FlowMatch>> MatchAsync(string method, PathString path, CancellationToken cancellationToken, CompiledFlow? draft = null)
+    /// <summary>The flows whose method and path match, best first, as they would be with <paramref name="draft"/> saved and switched on.</summary>
+    public async Task<IReadOnlyList<FlowMatch>> MatchWithAsync(CompiledFlow draft, string method, PathString path, CancellationToken cancellationToken) =>
+        Match(BestFirst((await GetFlowsAsync(cancellationToken)).Where(f => f.Flow.Id != draft.Flow.Id).Append(draft)), method, path);
+
+    /// <summary>The ones of <paramref name="flows"/> whose method and path match, in the same order.</summary>
+    public static IReadOnlyList<FlowMatch> Match(IReadOnlyList<CompiledFlow> flows, string method, PathString path)
     {
         var matches = new List<FlowMatch>();
-        var flows = await GetFlowsAsync(cancellationToken);
-        foreach (var candidate in draft is null ? flows : WithDraft(flows, draft))
+        foreach (var candidate in flows)
         {
             if (!MethodMatches(candidate.Flow.Method, method))
             {

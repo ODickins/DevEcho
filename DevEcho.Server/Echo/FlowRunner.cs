@@ -681,11 +681,13 @@ public sealed class FlowRunner(
         return response;
     }
 
-    public static ResponseData NotMatchedResponse(RequestData request, int pathMatches, string adminPath)
+    public static ResponseData NotMatchedResponse(RequestData request, int pathMatches, string adminPath, FlowPick? pick = null)
     {
+        var problem = pick?.Asked is null ? null : pick.Explain(request.Method, request.Path, pathMatches);
         var body = new
         {
-            message = pathMatches == 0
+            message = problem is not null ? $"DevEcho: {problem}"
+                : pathMatches == 0
                 ? $"DevEcho: no flow matched {request.Method} {request.Path}. Create one in the DevEcho web UI."
                 : $"DevEcho: {pathMatches} flow(s) matched {request.Method} {request.Path}, but none of their branches' conditions passed.",
             adminApi = adminPath + "/api",
@@ -706,6 +708,11 @@ public sealed class FlowRunner(
             Body = JsonSerializer.Serialize(body, JsonOptions),
         };
         response.Headers["X-DevEcho-Unmatched"] = "true";
+        if (problem is not null)
+        {
+            response.Headers["X-DevEcho-Error"] = problem;
+        }
+
         return response;
     }
 
