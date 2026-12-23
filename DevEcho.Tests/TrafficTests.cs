@@ -159,6 +159,24 @@ public sealed class TrafficTests : IAsyncLifetime
     private Task<TrafficDetailDto?> DetailAsync(Guid id) => _admin.GetFromJsonAsync<TrafficDetailDto>($"/admin/api/traffic/sessions/{id}");
 
     [Fact]
+    public async Task Numbered_pages_hold_still_while_calls_are_made()
+    {
+        using var app = App();
+        for (var i = 1; i <= 3; i++)
+        {
+            await app.GetAsync($"http://127.0.0.1:{_httpPort}/echo?x={i}", TestContext.Current.CancellationToken);
+        }
+
+        var all = (await WaitForSessionsAsync(p => p.Total == 3)).Items;
+        await app.GetAsync($"http://127.0.0.1:{_httpPort}/echo?x=4", TestContext.Current.CancellationToken);
+        await WaitForSessionsAsync(p => p.Total == 4);
+
+        var second = await WaitForSessionsAsync(_ => true, $"?page=2&take=2&upToId={all[0].Id}");
+        Assert.Equal([all[2].Id], second.Items.Select(s => s.Id));
+        Assert.Equal((3, 2), (second.Total, second.Page));
+    }
+
+    [Fact]
     public async Task A_plain_http_request_is_recorded_in_full()
     {
         using var app = App();

@@ -98,6 +98,23 @@ public sealed class MailTests : IDisposable
     }
 
     [Fact]
+    public async Task Numbered_pages_hold_still_while_mail_arrives()
+    {
+        for (var i = 0; i < 3; i++)
+        {
+            await _client.PostAsync("/admin/api/mail/sample", null, TestContext.Current.CancellationToken);
+        }
+
+        var all = (await WaitForMailAsync(3)).Items;
+        await _client.PostAsync("/admin/api/mail/sample", null, TestContext.Current.CancellationToken);
+        await WaitForMailAsync(4);
+
+        var second = await WaitForMailAsync(1, $"?page=2&take=2&upToId={all[0].Id}");
+        Assert.Equal([all[2].Id], second.Items.Select(m => m.Id));
+        Assert.Equal((3, 2), (second.Total, second.Page));
+    }
+
+    [Fact]
     public async Task Listener_accepts_any_mail_and_the_inbox_searches_it()
     {
         var info = (await _client.GetFromJsonAsync<MailInfoDto>("/admin/api/mail/info", cancellationToken: TestContext.Current.CancellationToken))!;

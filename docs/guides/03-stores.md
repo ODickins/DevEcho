@@ -40,7 +40,7 @@ Invoke-RestMethod -Method Delete 'http://localhost:5080/admin/api/stores?name=or
 | Request | What it does |
 | --- | --- |
 | `GET /admin/api/stores/overview` | Every store, with its entry count |
-| `GET /admin/api/stores/entries?scope=*&name=orders` | One page of entries; `search`, `take` and `afterKey` are optional |
+| `GET /admin/api/stores/entries?scope=*&name=orders` | One page of entries; `search`, `page`, `take` and `afterKey` are optional |
 | `GET /admin/api/stores/entry?scope=*&name=orders&key=42` | One entry, with its value as text in `json` |
 | `POST /admin/api/stores/entry` | Adds an entry; `409` when the key is there already |
 | `PUT /admin/api/stores/entry` | Adds or replaces an entry. Send `ifUpdatedAt` to get `409` instead of saving over a newer change |

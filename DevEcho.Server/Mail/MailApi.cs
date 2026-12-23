@@ -10,7 +10,8 @@ public sealed record MailSummaryDto(
     Guid Id, DateTime ReceivedAt, bool IsRead, string? From, string? To, string Recipients, string Subject,
     long Size, bool HasHtml, int AttachmentCount, string? Preview);
 
-public sealed record MailPageDto(IReadOnlyList<MailSummaryDto> Items, Guid? NextBeforeId, int Total, int Unread);
+/// <param name="Page">The page these are from, when a page number was asked for: the last one when that is past the end.</param>
+public sealed record MailPageDto(IReadOnlyList<MailSummaryDto> Items, Guid? NextBeforeId, int Total, int Unread, int? Page = null);
 
 public sealed record MailHeaderDto(string Name, string Value);
 
@@ -56,7 +57,7 @@ public static partial class MailApi
         mail.MapGet("/unread", async (MailDbContext db, CancellationToken ct) =>
             new MailUnreadDto(await db.Messages.CountAsync(m => !m.IsRead, ct)));
 
-        mail.MapGet("/", async (MailDbContext db, string? search, string? field, Guid? beforeId, int? take, CancellationToken ct) =>
+        mail.MapGet("/", async (MailDbContext db, string? search, string? field, Guid? beforeId, Guid? upToId, int? page, int? take, CancellationToken ct) =>
         {
             if (field is not null && !SearchFields.Contains(field))
             {
@@ -65,7 +66,14 @@ public static partial class MailApi
 
             var pageSize = Math.Clamp(take ?? 50, 1, 500);
             var query = Search(db.Messages.AsNoTracking(), search, field);
+            // Numbered pages shift down with every new arrival, so whoever pages through them can pin the newest one.
+            if (upToId is { } upTo)
+            {
+                query = query.Where(m => m.Id <= upTo);
+            }
+
             var total = await query.CountAsync(ct);
+            var (shownPage, skip) = PageNumbers.Locate(page, total, pageSize);
             var unread = await db.Messages.CountAsync(m => !m.IsRead, ct);
 
             if (beforeId is { } before)
@@ -75,6 +83,7 @@ public static partial class MailApi
 
             var rows = await query
                 .OrderByDescending(m => m.Id)
+                .Skip(skip)
                 .Take(pageSize + 1)
                 .Select(m => new
                 {
@@ -92,7 +101,7 @@ public static partial class MailApi
             var items = rows.Select(m => new MailSummaryDto(
                 m.Id, m.ReceivedAt, m.IsRead, m.From, m.To, m.Recipients, m.Subject, m.Size, m.HasHtml, m.AttachmentCount,
                 Preview(m.Preview))).ToList();
-            return Results.Ok(new MailPageDto(items, hasMore ? items[^1].Id : null, total, unread));
+            return Results.Ok(new MailPageDto(items, hasMore ? items[^1].Id : null, total, unread, shownPage));
         });
 
         mail.MapGet("/{id:guid}", async (Guid id, string? search, string? field, MailDbContext db, CancellationToken ct) =>

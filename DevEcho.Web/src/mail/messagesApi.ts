@@ -1,4 +1,5 @@
 // Client for the messages flows post to the Inbox, at {AdminPath}/api/messages.
+import { PANE_PAGE_SIZE } from '../paging'
 import { callApi, query } from './mailApi'
 
 export interface PostedMessageSummary {
@@ -22,6 +23,8 @@ export interface PostedMessagePage {
   nextBeforeId: string | null
   total: number
   unread: number
+  /** The page these are from; null unless a page number was asked for. */
+  page: number | null
 }
 
 export interface PostedMessage {
@@ -62,8 +65,8 @@ const filterParams = (filter: MessageFilter) => ({ search: filter.search.trim(),
 export const messagesApi = {
   unread: () => callApi<{ unread: number }>('/messages/unread'),
   channels: () => callApi<MessageChannel[]>('/messages/channels'),
-  list: (filter: MessageFilter, beforeId?: string) =>
-    callApi<PostedMessagePage>('/messages/' + query({ ...filterParams(filter), beforeId, take: 50 })),
+  list: (filter: MessageFilter, page: number, upToId?: string) =>
+    callApi<PostedMessagePage>('/messages/' + query({ ...filterParams(filter), page, upToId, take: PANE_PAGE_SIZE })),
   message: (id: string, filter: MessageFilter) => callApi<PostedMessage>(`/messages/${id}${query(filterParams(filter))}`),
   markUnread: (id: string) => callApi<void>(`/messages/${id}/unread`, { method: 'POST' }),
   markAllRead: () => callApi<void>('/messages/read-all', { method: 'POST' }),

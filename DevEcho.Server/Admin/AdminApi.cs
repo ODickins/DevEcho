@@ -344,17 +344,12 @@ public static partial class AdminApi
 
             // Counting reads every match, so only callers that want numbered pages pay for it.
             int? total = null;
-            int? shownPage = null;
-            var skip = 0;
-            if (page is { } wantedPage)
+            if (page is not null)
             {
-                var count = await query.CountAsync(ct);
-                var lastPage = Math.Max(1, (count + pageSize - 1) / pageSize);
-                total = count;
-                shownPage = Math.Clamp(wantedPage, 1, lastPage);
-                skip = (shownPage.Value - 1) * pageSize;
+                total = await query.CountAsync(ct);
             }
 
+            var (shownPage, skip) = PageNumbers.Locate(page, total ?? 0, pageSize);
             var items = await query
                 .OrderByDescending(h => h.Id)
                 .Skip(skip)

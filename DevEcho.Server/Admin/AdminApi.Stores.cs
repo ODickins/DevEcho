@@ -62,12 +62,12 @@ public static partial class AdminApi
                 summaries.Select(s => new StoreSummaryDto(s.Scope, s.StoreName, names.GetValueOrDefault(s.Scope), s.Count, s.UpdatedAt)).ToList());
         });
 
-        stores.MapGet("/entries", (string scope, string name, string? search, string? afterKey, int? take, StateStore store) =>
+        stores.MapGet("/entries", (string scope, string name, string? search, string? afterKey, int? page, int? take, StateStore store) =>
         {
-            var page = store.Page(scope, name, search, afterKey, Math.Clamp(take ?? 50, 1, 200));
+            var found = store.Page(scope, name, search, afterKey, page, Math.Clamp(take ?? 50, 1, 200));
             return new StoreEntryPageDto(
-                page.Items.Select(e => new StoreEntryRowDto(e.Key, Preview(e.Json), e.Json.Length, e.UpdatedAt, e.ExpiresAt)).ToList(),
-                page.Total, page.NextAfterKey);
+                found.Items.Select(e => new StoreEntryRowDto(e.Key, Preview(e.Json), e.Json.Length, e.UpdatedAt, e.ExpiresAt)).ToList(),
+                found.Total, found.NextAfterKey, found.Page);
         });
 
         // Names and keys can hold any character, slashes included, so they travel in the query instead of the path.
@@ -237,7 +237,8 @@ public sealed record StoreSummaryDto(string Scope, string StoreName, string? Flo
 /// <param name="Size">The value's length in characters.</param>
 public sealed record StoreEntryRowDto(string Key, string Preview, int Size, DateTime UpdatedAt, DateTime? ExpiresAt);
 
-public sealed record StoreEntryPageDto(IReadOnlyList<StoreEntryRowDto> Items, int Total, string? NextAfterKey);
+/// <param name="Page">The page these are from, when a page number was asked for: the last one when that is past the end.</param>
+public sealed record StoreEntryPageDto(IReadOnlyList<StoreEntryRowDto> Items, int Total, string? NextAfterKey, int? Page = null);
 
 /// <param name="Scope">"*" (the default) or a flow's id.</param>
 /// <param name="Data">The entry's fields; replaces everything there.</param>
