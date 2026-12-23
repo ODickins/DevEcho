@@ -269,7 +269,7 @@ function StepRow({ number, step }: { number: string; step: StepLog }) {
         </Collapsible.Trigger>
         {hasOutput && (
           <Collapsible.Content>
-            <Box px="4" pb="4">
+            <Box p="4" style={{ borderTop: '1px solid var(--gray-a4)' }}>
               <Text as="div" size="2" weight="medium" color="gray" mb="2">Output, which the next step sees as <Code size="1">previous</Code></Text>
               {step.contentType && <Text as="p" size="1" color="gray" mb="1">Content type: {step.contentType}</Text>}
               {step.headers && Object.keys(step.headers).length > 0 && (

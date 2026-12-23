@@ -215,7 +215,21 @@ public sealed record DebugSessionDto(
     bool Paused = false,
     Guid? HistoryId = null,
     string? FlowName = null,
-    string? UsualFlowName = null);
+    string? UsualFlowName = null,
+    DebugExchangeDto? Exchange = null);
+
+/// <summary>A finished debug run as the caller saw it: the request that came in and the answer that reached them.</summary>
+/// <param name="ConnectionClosed">The flow closed the connection instead of finishing its answer.</param>
+public sealed record DebugExchangeDto(
+    string Method,
+    string Path,
+    string? QueryString,
+    IReadOnlyDictionary<string, string> RequestHeaders,
+    BodyDto RequestBody,
+    int StatusCode,
+    IReadOnlyDictionary<string, string> ResponseHeaders,
+    BodyDto ResponseBody,
+    bool ConnectionClosed);
 
 /// <summary>A stored body. <see cref="Data"/> is serialized as base64; it holds at most MaxCapturedBodyLength bytes.</summary>
 public sealed record BodyDto(byte[]? Data, long Size, string? ContentType, bool Truncated);

@@ -403,6 +403,21 @@ export interface DebugSession {
   flowName: string | null
   /** The flow that answers this request when it doesn't ask for the one in the editor by id, when that is another one. */
   usualFlowName: string | null
+  /** The request and the answer the caller received. Set once the run is finished; null for paths flows never see. */
+  exchange: DebugExchange | null
+}
+
+export interface DebugExchange {
+  method: string
+  path: string
+  queryString: string | null
+  requestHeaders: Record<string, string>
+  requestBody: StoredBody
+  statusCode: number
+  responseHeaders: Record<string, string>
+  responseBody: StoredBody
+  /** The flow closed the connection instead of finishing its answer. */
+  connectionClosed: boolean
 }
 
 export interface DebugStateInput {

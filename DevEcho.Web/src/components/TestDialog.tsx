@@ -350,6 +350,16 @@ export function RoutingNote({ usualFlow, off }: { usualFlow: string | null; off:
   )
 }
 
+/** Says that the caller got a cut-off answer, or none. */
+export function ConnectionClosedNote() {
+  return (
+    <Callout.Root color="orange" size="1">
+      <Callout.Icon><ExclamationTriangleIcon /></Callout.Icon>
+      <Callout.Text>We closed the connection before the answer was complete, as this flow asks. Below is what the caller received.</Callout.Text>
+    </Callout.Root>
+  )
+}
+
 export type SwitchedOff = 'flow' | 'group' | null
 
 /** Why real requests don't reach a flow: its own switch, or its group's. */
@@ -395,10 +405,7 @@ function ResultPane({ result, off }: { result: FlowTestResult; off: SwitchedOff 
       )}
       {result.connectionClosed && (
         <Box px="4" pt="3">
-          <Callout.Root color="orange" size="1">
-            <Callout.Icon><ExclamationTriangleIcon /></Callout.Icon>
-            <Callout.Text>We closed the connection before the answer was complete, as this flow asks. Below is what the caller received.</Callout.Text>
-          </Callout.Root>
+          <ConnectionClosedNote />
         </Box>
       )}
       {!matched && (

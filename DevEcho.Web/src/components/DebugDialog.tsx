@@ -4,13 +4,14 @@ import {
   TextField, Tooltip,
 } from '@radix-ui/themes'
 import {
-  ExclamationTriangleIcon, LockClosedIcon, MagicWandIcon, Pencil1Icon, PlayIcon, ReloadIcon,
+  ExclamationTriangleIcon, LockClosedIcon, MagicWandIcon, PaperPlaneIcon, Pencil1Icon, PlayIcon, ReloadIcon,
   ResumeIcon, TargetIcon, TrackNextIcon,
 } from '@radix-ui/react-icons'
 import { api, BREAKPOINT, type DebugSession, type FlowInput, type JsonObject } from '../api'
 import { StepIcon } from './StepOutcome'
 import { CodeEditor } from './code/CodeEditor'
 import { StepSettings } from './StepSettings'
+import { DebugExchangePanes } from './DebugExchangePanes'
 import { statusColor } from '../format'
 import { stepNumbers } from '../flowCalls'
 import { blankDraft, RequestEditor, toRequest, useExample, HistoryLink, RoutingNote, useSwitchedOff, type Draft } from './TestDialog'
@@ -178,6 +179,9 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
   const settingsIndex = !session ? -1 : viewing !== null ? viewing - 1 : session.finished ? session.steps.length - 1 : session.position
   const settingsStep = session?.processors[settingsIndex]
   const numbers = stepNumbers(session?.processors ?? [])
+  // Once finished we show the whole request and response, until a step is picked from the list.
+  const exchange = session?.finished ? session.exchange : null
+  const showExchange = !!exchange && viewing === null
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -273,6 +277,16 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
                         onToggleBreakpoint={() => toggleBreakpoint(p.key)}
                         onView={() => setViewing(Math.min(i + 1, snapshots.length - 1))} />
                     ))}
+                    {exchange && (
+                      <Button variant="ghost" color="gray" highContrast aria-pressed={showExchange} onClick={() => setViewing(null)}
+                        // Lines the icon up with the steps' icons above it.
+                        style={{
+                          justifyContent: 'flex-start', height: 'auto', gap: 8, padding: '8px 8px 8px 42px', borderRadius: 'var(--radius-2)',
+                          background: showExchange ? 'var(--gray-a3)' : undefined,
+                        }}>
+                        <PaperPlaneIcon /> Request and response
+                      </Button>
+                    )}
                   </Flex>
                 </ScrollArea>
               </Box>
@@ -282,6 +296,7 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
               <Summary session={session} />
             </Flex>
 
+            {showExchange ? <DebugExchangePanes exchange={exchange} elapsedMs={session.elapsedMs} /> : (<>
             <Flex direction="column" className="debug-settings" style={{ minHeight: 0, border: '1px solid var(--gray-a4)', borderRadius: 'var(--radius-3)' }}>
               <Flex align="center" gap="2" px="4" py="3" style={{ borderBottom: '1px solid var(--gray-a4)' }}>
                 <Text size="2" weight="medium" truncate>
@@ -312,7 +327,7 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
                 </Text>
                 <Flex gap="2" align="center">
                   {viewing !== null && (
-                    <Button size="1" variant="soft" color="gray" onClick={() => setViewing(null)}>Back to current</Button>
+                    <Button size="1" variant="soft" color="gray" onClick={() => setViewing(null)}>{exchange ? 'Request and response' : 'Back to current'}</Button>
                   )}
                   {viewing === null && !session.finished && editing === null && (
                     <Button size="1" variant="soft" onClick={() => setEditing(JSON.stringify(
@@ -353,6 +368,7 @@ export function DebugDialog({ flow, flowId }: { flow: FlowInput; flowId?: string
                 </Tabs.Root>
               )}
             </Flex>
+            </>)}
           </Grid>
         )}
 
