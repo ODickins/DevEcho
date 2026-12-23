@@ -270,12 +270,16 @@ export function RequestEditor({ draft, onChange: set, startTab = 'query', templa
         <Tabs.Trigger value="headers">Headers{enabledHeaders ? ` (${enabledHeaders})` : ''}</Tabs.Trigger>
         <Tabs.Trigger value="body">Body</Tabs.Trigger>
       </Tabs.List>
-      <ScrollArea type="auto" scrollbars="vertical" style={{ flexGrow: 1 }}>
-        <Box p="4">
-          <Tabs.Content value="query">
+      <Tabs.Content value="query" className="fill-tab-scroll">
+        <ScrollArea type="auto" scrollbars="vertical" style={{ flexGrow: 1 }}>
+          <Box p="4">
             <KeyValueRows rows={draft.query} onChange={(query) => set({ query })} namePlaceholder="name" addLabel="Add query parameter" templates={templates} />
-          </Tabs.Content>
-          <Tabs.Content value="headers">
+          </Box>
+        </ScrollArea>
+      </Tabs.Content>
+      <Tabs.Content value="headers" className="fill-tab-scroll">
+        <ScrollArea type="auto" scrollbars="vertical" style={{ flexGrow: 1 }}>
+          <Box p="4">
             <KeyValueRows rows={draft.headers} onChange={(headers) => set({ headers })} namePlaceholder="key" addLabel="Add header" templates={templates} />
             {flowId && (
               <Text as="p" size="1" color="gray" mt="3">
@@ -287,42 +291,46 @@ export function RequestEditor({ draft, onChange: set, startTab = 'query', templa
                 Content-Type is set to {bodyContentType(draft)} from the Body tab unless you add your own.
               </Text>
             )}
-          </Tabs.Content>
-          <Tabs.Content value="body">
-            <Flex direction="column" gap="3">
-              <Flex justify="between" align="center" gap="3" wrap="wrap">
-                <SegmentedControl.Root className="body-type" value={draft.bodyType} onValueChange={(v) => set({ bodyType: v as BodyType })}>
-                  <SegmentedControl.Item value="none">None</SegmentedControl.Item>
-                  <SegmentedControl.Item value="json">JSON</SegmentedControl.Item>
-                  <SegmentedControl.Item value="xml">XML</SegmentedControl.Item>
-                  <SegmentedControl.Item value="text">Text</SegmentedControl.Item>
-                  <SegmentedControl.Item value="form">Form</SegmentedControl.Item>
-                </SegmentedControl.Root>
-                {templates && draft.bodyType !== 'none' && draft.bodyType !== 'form' && (
-                  <TemplateHelperButton label="Request body" value={draft.body} contentType={bodyContentType(draft)} onChange={(body) => set({ body })} />
-                )}
-              </Flex>
-              {draft.bodyType === 'form' && (
-                <KeyValueRows rows={draft.form} onChange={(form) => set({ form })} namePlaceholder="field" addLabel="Add field" templates={templates} />
-              )}
-              {draft.bodyType === 'xml' && (
-                <Flex gap="2" align="center" wrap="wrap">
-                  <Text size="1" color="gray">Start from:</Text>
-                  <Button size="1" variant="soft" onClick={() => set({ body: soapEnvelope('1.1') })}>SOAP 1.1 envelope</Button>
-                  <Button size="1" variant="soft" onClick={() => set({ body: soapEnvelope('1.2') })}>SOAP 1.2 envelope</Button>
-                  <Text size="1" color="gray">SOAP 1.1 services usually want a SOAPAction header too.</Text>
-                </Flex>
-              )}
-              {(draft.bodyType === 'json' || draft.bodyType === 'xml' || draft.bodyType === 'text') && (
-                <CodeEditor value={draft.body} language={templates ? templateLanguage(bodyContentType(draft)) : draft.bodyType === 'text' ? 'plaintext' : draft.bodyType}
-                  minHeight={260} maxHeight={520} label="Request body" onChange={(body) => set({ body })} />
-              )}
-              {draft.bodyType === 'none' && <Text size="2" color="gray">No body is sent.</Text>}
+          </Box>
+        </ScrollArea>
+      </Tabs.Content>
+      <Tabs.Content value="body" className="fill-tab">
+        <Flex direction="column" gap="3" flexGrow="1">
+          <Flex justify="between" align="center" gap="3" wrap="wrap">
+            <SegmentedControl.Root className="body-type" value={draft.bodyType} onValueChange={(v) => set({ bodyType: v as BodyType })}>
+              <SegmentedControl.Item value="none">None</SegmentedControl.Item>
+              <SegmentedControl.Item value="json">JSON</SegmentedControl.Item>
+              <SegmentedControl.Item value="xml">XML</SegmentedControl.Item>
+              <SegmentedControl.Item value="text">Text</SegmentedControl.Item>
+              <SegmentedControl.Item value="form">Form</SegmentedControl.Item>
+            </SegmentedControl.Root>
+            {templates && draft.bodyType !== 'none' && draft.bodyType !== 'form' && (
+              <TemplateHelperButton label="Request body" value={draft.body} contentType={bodyContentType(draft)} onChange={(body) => set({ body })} />
+            )}
+          </Flex>
+          {draft.bodyType === 'form' && (
+            <KeyValueRows rows={draft.form} onChange={(form) => set({ form })} namePlaceholder="field" addLabel="Add field" templates={templates} />
+          )}
+          {draft.bodyType === 'xml' && (
+            <Flex gap="2" align="center" wrap="wrap">
+              <Text size="1" color="gray">Start from:</Text>
+              <Button size="1" variant="soft" onClick={() => set({ body: soapEnvelope('1.1') })}>SOAP 1.1 envelope</Button>
+              <Button size="1" variant="soft" onClick={() => set({ body: soapEnvelope('1.2') })}>SOAP 1.2 envelope</Button>
+              <Text size="1" color="gray">SOAP 1.1 services usually want a SOAPAction header too.</Text>
             </Flex>
-          </Tabs.Content>
-        </Box>
-      </ScrollArea>
-    </Tabs.Root>  )
+          )}
+          {(draft.bodyType === 'json' || draft.bodyType === 'xml' || draft.bodyType === 'text') && (
+            // Fills the panel; on a small screen it keeps a usable height and the tab scrolls.
+            <Box style={{ flex: '1 1 0', minHeight: 200 }}>
+              <CodeEditor value={draft.body} language={templates ? templateLanguage(bodyContentType(draft)) : draft.bodyType === 'text' ? 'plaintext' : draft.bodyType}
+                fill label="Request body" onChange={(body) => set({ body })} />
+            </Box>
+          )}
+          {draft.bodyType === 'none' && <Text size="2" color="gray">No body is sent.</Text>}
+        </Flex>
+      </Tabs.Content>
+    </Tabs.Root>
+  )
 }
 
 /** Says so when real requests like the tested one go to another flow, or never reach this one. */
@@ -418,16 +426,17 @@ function ResultPane({ result, off }: { result: FlowTestResult; off: SwitchedOff 
         <Tabs.Trigger value="headers">Headers ({Object.keys(result.headers).length})</Tabs.Trigger>
         <Tabs.Trigger value="trace">Trace ({result.steps.length})</Tabs.Trigger>
       </Tabs.List>
-      <ScrollArea type="auto" scrollbars="vertical" className="fit-width" style={{ flexGrow: 1 }}>
-        <Box p="4">
-          <Tabs.Content value="body">
-            <BodyViewer bytes={bodyBytes} size={bodyBytes.length} fileName="test-response" expandTitle="Response body"
-              contentType={Object.entries(result.headers).find(([k]) => k.toLowerCase() === 'content-type')?.[1] ?? null} />
-          </Tabs.Content>
-          <Tabs.Content value="headers">
-            <HeaderTable headers={result.headers} />
-          </Tabs.Content>
-          <Tabs.Content value="trace">
+      {/* The body and headers use the whole panel and scroll inside their own box. */}
+      <Tabs.Content value="body" className="fill-tab">
+        <BodyViewer bytes={bodyBytes} size={bodyBytes.length} fileName="test-response" expandTitle="Response body" maxHeight="none"
+          contentType={Object.entries(result.headers).find(([k]) => k.toLowerCase() === 'content-type')?.[1] ?? null} />
+      </Tabs.Content>
+      <Tabs.Content value="headers" className="fill-tab">
+        <HeaderTable headers={result.headers} maxHeight="100%" />
+      </Tabs.Content>
+      <Tabs.Content value="trace" className="fill-tab-scroll">
+        <ScrollArea type="auto" scrollbars="vertical" className="fit-width" style={{ flexGrow: 1 }}>
+          <Box p="4">
             <Flex direction="column" gap="2">
               {Object.keys(result.route).length > 0 && (
                 <Text size="1" color="gray">
@@ -452,9 +461,9 @@ function ResultPane({ result, off }: { result: FlowTestResult; off: SwitchedOff 
                 </Box>
               ))}
             </Flex>
-          </Tabs.Content>
-        </Box>
-      </ScrollArea>
+          </Box>
+        </ScrollArea>
+      </Tabs.Content>
     </Tabs.Root>
   )
 }
