@@ -167,8 +167,7 @@ public static partial class AdminApi
             }
 
             var received = SimulatedRequest.ReceivedBody(simulated);
-            var headers = simulated.Response.Headers.ToDictionary(h => h.Key, h => h.Value.ToString(), StringComparer.OrdinalIgnoreCase);
-            ResponseExtras.AddToHistoryHeaders(headers, response);
+            var headers = ReceivedHeaders(simulated, response);
             var result = exchange.Result;
             return Results.Ok(new FlowTestResultDto(
                 methodMatched, pathMatched, exchange.Request.Route, result?.Branch?.Name, result?.BranchIndex,

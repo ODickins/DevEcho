@@ -36,5 +36,6 @@ Any value in the example can be a template, so `{{ fake.email }}` or `{{ fake.uu
 3. Click the dot beside a step to **pause before it**, then press **Run to next pause**.
 4. Click a finished step to see its settings and the state it left behind.
 5. Press **Edit state** to change `vars` or the response before the next step runs, for example to try what happens when a webhook returns an error.
+6. When the last step has run, you see the whole **request** and the **response** the caller receives, with their headers and bodies. Click a step to go back to its settings and state, and **Request and response** at the end of the list to return.
 
 Webhooks, emails, proxies and callbacks really go out while you debug. Switch on **Fake outside calls** to stop them; each returns a stand-in reply instead.

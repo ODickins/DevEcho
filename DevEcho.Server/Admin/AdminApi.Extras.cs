@@ -132,7 +132,7 @@ public static partial class AdminApi
                 await echo.FinishAsync(exchange);
                 return Results.Ok(new DebugSessionDto(null, methodMatched, pathMatched, exchange.Request.Route, null, null, [], 0, true,
                     methodMatched && pathMatched ? "No branch's conditions passed, and the Catch-all is switched off." : "The request does not match this flow's method and path.",
-                    null, null, input.FakeOutsideCalls, [], new JsonObject(), 0, HistoryId: exchange.Entry?.Id));
+                    null, null, input.FakeOutsideCalls, [], new JsonObject(), 0, HistoryId: exchange.Entry?.Id, Exchange: ToExchangeDto(exchange)));
             }
 
             run.Context.FakeOutsideCalls = input.FakeOutsideCalls;
@@ -302,7 +302,39 @@ public static partial class AdminApi
             run.Paused,
             session.Exchange.Entry?.Id,
             run.Flow.Name,
-            session.Exchange.UsualFlowName);
+            session.Exchange.UsualFlowName,
+            ToExchangeDto(session.Exchange));
+    }
+
+    /// <summary>The request and the answer the caller received; null until the run is finished.</summary>
+    private static DebugExchangeDto? ToExchangeDto(EchoExchange exchange)
+    {
+        if (exchange.Response is not { } response)
+        {
+            return null;
+        }
+
+        var http = exchange.Http;
+        var request = exchange.Request;
+        var received = SimulatedRequest.ReceivedBody(http);
+        return new DebugExchangeDto(
+            request.Method,
+            request.Path,
+            string.IsNullOrEmpty(request.QueryString) ? null : request.QueryString,
+            request.Headers,
+            new BodyDto(request.BodyBytes, request.BodyBytes.Length, request.ContentType, false),
+            http.Response.StatusCode,
+            ReceivedHeaders(http, response),
+            new BodyDto(received, received.Length, http.Response.ContentType, false),
+            SimulatedRequest.ConnectionClosed(http));
+    }
+
+    /// <summary>The response headers a simulated caller received.</summary>
+    private static Dictionary<string, string> ReceivedHeaders(HttpContext http, ResponseData response)
+    {
+        var headers = http.Response.Headers.ToDictionary(h => h.Key, h => h.Value.ToString(), StringComparer.OrdinalIgnoreCase);
+        ResponseExtras.AddToHistoryHeaders(headers, response);
+        return headers;
     }
 
     private const string AdminPathAnswer = "This path belongs to the admin UI, so flows never see it.";

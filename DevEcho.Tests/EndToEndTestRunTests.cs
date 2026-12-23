@@ -36,6 +36,7 @@ public sealed class EndToEndTestRunTests : IDisposable
         while (!session.Finished)
         {
             Assert.Null(session.HistoryId); // Recorded once it's done, like a real request.
+            Assert.Null(session.Exchange);
             session = (await (await _client.PostAsync($"/admin/api/debug/{session.SessionId}/step", null, Ct))
                 .Content.ReadFromJsonAsync<DebugSessionDto>(Ct))!;
         }
@@ -158,6 +159,41 @@ public sealed class EndToEndTestRunTests : IDisposable
         Assert.Equal(session.HistoryId, entry.Id);
         Assert.Null(entry.FlowId);
         Assert.Equal(404, entry.StatusCode);
+        Assert.Equal(404, session.Exchange!.StatusCode);
+        Assert.Equal("/nope", session.Exchange.Path);
+    }
+
+    [Fact]
+    public async Task A_finished_debug_run_shows_the_request_and_the_response()
+    {
+        var flow = Flow("Thing", "POST", "/things/{id}", CatchAll(Status("201"), Body("made {{ request.route.id }}")));
+        var request = new
+        {
+            method = "POST", path = "/things/7", query = new[] { new { name = "a", value = "b" } },
+            headers = new[] { new { name = "Content-Type", value = "application/json" }, new { name = "X-Mine", value = "1" } }, body = "{\"n\":1}",
+        };
+        var exchange = (await DebugToEndAsync(flow, request)).Exchange!;
+
+        Assert.Equal(("POST", "/things/7", "?a=b"), (exchange.Method, exchange.Path, exchange.QueryString));
+        Assert.Equal("1", exchange.RequestHeaders["x-mine"]);
+        Assert.Equal("{\"n\":1}", System.Text.Encoding.UTF8.GetString(exchange.RequestBody.Data!));
+        Assert.Equal("application/json", exchange.RequestBody.ContentType);
+
+        // The same answer Test shows for it.
+        var test = await TestAsync(flow, request);
+        Assert.Equal(test.StatusCode, exchange.StatusCode);
+        Assert.Equal(test.Headers.OrderBy(h => h.Key), exchange.ResponseHeaders.OrderBy(h => h.Key));
+        Assert.Equal("made 7", System.Text.Encoding.UTF8.GetString(exchange.ResponseBody.Data!));
+        Assert.False(exchange.ConnectionClosed);
+    }
+
+    [Fact]
+    public async Task A_finished_debug_run_shows_a_cut_off_response_as_received()
+    {
+        var session = await DebugToEndAsync(Flow("Thing", "GET", "/thing", CatchAll(Status("200"), Body("01234567"),
+            Step("fault-injection", new { when = "always", fault = "truncate" }))), Get);
+        Assert.True(session.Exchange!.ConnectionClosed);
+        Assert.Equal("0123", System.Text.Encoding.UTF8.GetString(session.Exchange.ResponseBody.Data!));
     }
 
     [Theory]
