@@ -25,4 +25,4 @@ We give developers an easy way to mock the upstream APIs their app depends on, s
 | Identity | Pretend sign-in providers, such as Entra ID and Okta, with the people and apps you set up. |
 | Guides | This manual. |
 
-Next, [run DevEcho](/guides/running), [build your first flow](/guides/first-flow) and [catch your app's email](/guides/inbox).
+Next, [run DevEcho](/guides/running), [build your first flow](/guides/first-flow) and [catch your app's email](/guides/inbox). For step-by-step answers to "how do I…?", see **Usage examples** in this manual.
