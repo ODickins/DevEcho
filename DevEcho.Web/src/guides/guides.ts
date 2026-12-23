@@ -8,7 +8,7 @@
 
 const files = import.meta.glob('../../../docs/guides/*.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 
-export const GUIDE_GROUPS = ['Getting started', 'Flows', 'Processors', 'Troubleshooting'] as const
+export const GUIDE_GROUPS = ['Getting started', 'Flows', 'Processors', 'Usage examples', 'Troubleshooting'] as const
 
 export interface Guide {
   slug: string

@@ -13,7 +13,9 @@ Calls a URL while the request is being answered. The reply is saved as `vars.<na
 { "carrier": "{{ vars.carrier.json.name }}", "status": {{ vars.carrier.status_code }} }
 ```
 
-**If it fails** can carry on (the error is saved) or stop with a 502. Turn off **Wait for response** to fire and forget.
+**If it fails** can carry on (the error is saved) or stop with a 502. It covers no connection and no reply in time; an error status such as 500 is still a reply, so check `status_code` for those. Turn off **Wait for response** to fire and forget.
+
+For a worked example, see [Add fake data to a real API's reply](/guides/example-inject-fake-data).
 
 ## Send email (SMTP)
 Sends a message. **Deliver to** picks where it goes:
