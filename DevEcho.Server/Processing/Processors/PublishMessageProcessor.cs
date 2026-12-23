@@ -193,6 +193,7 @@ public sealed class PublishMessageProcessor(
         OutgoingMessage message;
         Func<CancellationToken, Task<PublishOutcome>> publish;
         string destination;
+        string? messageId;
         try
         {
             var body = renderer.Render(settings.Body, context, secrets.Globals);
@@ -210,6 +211,7 @@ public sealed class PublishMessageProcessor(
 
             (destination, publish) = Prepare(settings, message, timeout, context, secrets);
             destination = secrets.Clean(destination);
+            messageId = message.MessageId is null ? null : secrets.Clean(message.MessageId);
         }
         catch (ProcessorException ex)
         {
@@ -219,7 +221,7 @@ public sealed class PublishMessageProcessor(
 
         if (context.FakeOutsideCalls)
         {
-            ProcessorResults.Save(context, settings.SaveAs, Result(true, broker, destination, message.MessageId, null, faked: true));
+            ProcessorResults.Save(context, settings.SaveAs, Result(true, broker, destination, messageId, null, faked: true));
             context.StepNote = $"Faked publishing to {label} {destination} (nothing sent)";
             return;
         }
@@ -238,7 +240,7 @@ public sealed class PublishMessageProcessor(
                     logger.LogInformation("Background publish to {Broker} {Destination} failed: {Error}", label, destination, secrets.Clean(ex.Message));
                 }
             }, CancellationToken.None);
-            ProcessorResults.Save(context, settings.SaveAs, Result(true, broker, destination, message.MessageId, null));
+            ProcessorResults.Save(context, settings.SaveAs, Result(true, broker, destination, messageId, null));
             context.StepNote = $"Publishing to {label} {destination} in the background";
             return;
         }
@@ -248,7 +250,12 @@ public sealed class PublishMessageProcessor(
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             cts.CancelAfter(timeout);
             var outcome = await publish(cts.Token);
-            outcome = outcome with { Destination = secrets.Clean(outcome.Destination) };
+            outcome = outcome with
+            {
+                Destination = secrets.Clean(outcome.Destination),
+                MessageId = outcome.MessageId is null ? null : secrets.Clean(outcome.MessageId),
+                Extra = outcome.Extra.ToDictionary(e => e.Key, e => e.Value is string text ? secrets.Clean(text) : e.Value),
+            };
             var result = Result(true, broker, outcome.Destination, outcome.MessageId, null);
             foreach (var (key, value) in outcome.Extra)
             {
