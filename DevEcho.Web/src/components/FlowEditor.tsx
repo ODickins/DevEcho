@@ -5,7 +5,7 @@ import {
   Dialog, Badge, Box, Button, Callout, Card, Code, DropdownMenu, Flex, Heading, IconButton, Link as TextLink, Select, Switch, Text, TextArea,
   TextField,
 } from '@radix-ui/themes'
-import { CopyIcon, CounterClockwiseClockIcon, LayersIcon, DotsHorizontalIcon, Link2Icon, TrashIcon } from '@radix-ui/react-icons'
+import { CopyIcon, CounterClockwiseClockIcon, IdCardIcon, LayersIcon, DotsHorizontalIcon, Link2Icon, TrashIcon } from '@radix-ui/react-icons'
 import {
   ApiError, api, flowToInput, HTTP_METHODS, RESPONSE_SETUP, type Branch, type Flow, type FlowInput, type FlowValidation,
   type ProcessorType,
@@ -310,6 +310,7 @@ export function FlowEditor({ flow }: { flow?: Flow }) {
                   </DropdownMenu.Item>
                   <DropdownMenu.Item onSelect={() => setShowVersions(true)}><LayersIcon /> Earlier versions</DropdownMenu.Item>
                   <DropdownMenu.Item onSelect={() => duplicate.mutate()}><CopyIcon /> Duplicate</DropdownMenu.Item>
+                  <DropdownMenu.Item onSelect={() => { void navigator.clipboard.writeText(flow.id) }}><IdCardIcon /> Copy flow id</DropdownMenu.Item>
                   <DropdownMenu.Separator />
                   <DropdownMenu.Item color="red" onSelect={() => setConfirmDelete(true)}><TrashIcon /> Delete flow</DropdownMenu.Item>
                 </DropdownMenu.Content>

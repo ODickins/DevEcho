@@ -1,5 +1,5 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
-import { fromTestRequest, isEmptyExample, toCurl } from '../example'
+import { askFor, FLOW_ID_HEADER, fromTestRequest, isEmptyExample, isPickHeader, toCurl } from '../example'
 import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -83,7 +83,7 @@ export function fromHistory(entry: HistoryDetail): Draft {
     path: entry.path,
     query: [...params.entries()].map(([name, value]) => ({ name, value, enabled: true })),
     headers: Object.entries(entry.requestHeaders ?? {})
-      .filter(([name]) => !skip.has(name))
+      .filter(([name]) => !skip.has(name) && !isPickHeader(name))
       .map(([name, value]) => ({ name, value, enabled: true })),
     bodyType,
     body: bodyType === 'form' ? '' : requestBody,
@@ -109,8 +109,8 @@ export function toRequest(draft: Draft): TestRequest {
 }
 
 /**
- * API-client style dialog for trying a flow. The request takes the same path as a real one, with the flow as it is
- * in the editor (saved or not) in place of its saved version, and is recorded in History.
+ * API-client style dialog for trying a flow. The request takes the same path as a real one that asks for this flow by
+ * id, runs the flow as it is in the editor (saved or not), and is recorded in History.
  */
 export function TestDialog({ flow, flowId, initial, trigger, onSaveExample }: {
   flow: FlowInput
@@ -126,9 +126,10 @@ export function TestDialog({ flow, flowId, initial, trigger, onSaveExample }: {
   const [draft, setDraft] = useState<Draft>(() => blankDraft(flow))
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }))
   const queryClient = useQueryClient()
-  const off = useSwitchedOff(flow, flowId ?? initial?.flowId ?? undefined)
+  const testedId = flowId ?? initial?.flowId ?? undefined
+  const off = useSwitchedOff(flow, testedId)
   const send = useMutation({
-    mutationFn: () => api.testFlow(flow, toRequest(draft), flowId ?? initial?.flowId ?? undefined),
+    mutationFn: () => api.testFlow(flow, toRequest(draft), testedId),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['history'] }),
   })
   const example = useExample(flow, setDraft)
@@ -147,7 +148,7 @@ export function TestDialog({ flow, flowId, initial, trigger, onSaveExample }: {
   }
 
   const copyCurl = async () => {
-    await navigator.clipboard.writeText(toCurl(toRequest(draft)))
+    await navigator.clipboard.writeText(toCurl(askFor(toRequest(draft), testedId)))
     flash('Copied as cURL')
   }
 
@@ -214,7 +215,7 @@ export function TestDialog({ flow, flowId, initial, trigger, onSaveExample }: {
 
         <Grid columns={{ initial: '1', md: '2' }} gap="4" style={{ flexGrow: 1, minHeight: 0 }}>
           <Flex direction="column" style={{ minHeight: 0, border: '1px solid var(--gray-a4)', borderRadius: 'var(--radius-3)' }}>
-            <RequestEditor draft={draft} onChange={set} startTab={initial ? 'headers' : 'query'} />
+            <RequestEditor draft={draft} onChange={set} startTab={initial ? 'headers' : 'query'} flowId={testedId} />
           </Flex>
 
           <Flex direction="column" style={{ minHeight: 0, border: '1px solid var(--gray-a4)', borderRadius: 'var(--radius-3)' }}>
@@ -251,12 +252,14 @@ export function TestDialog({ flow, flowId, initial, trigger, onSaveExample }: {
 
 
 /** Query, Headers and Body tabs for building a request. Shared by Test, Debug and the example request. */
-export function RequestEditor({ draft, onChange: set, startTab = 'query', templates }: {
+export function RequestEditor({ draft, onChange: set, startTab = 'query', templates, flowId }: {
   draft: Draft
   onChange: (patch: Partial<Draft>) => void
   startTab?: string
   /** Values are Scriban templates (the example request), so they get the template helper. */
   templates?: boolean
+  /** The saved flow this request is sent to (Test and Debug). */
+  flowId?: string
 }) {
   const enabledHeaders = draft.headers.filter((h) => h.enabled).length
   const enabledQuery = draft.query.filter((q) => q.enabled).length
@@ -274,6 +277,11 @@ export function RequestEditor({ draft, onChange: set, startTab = 'query', templa
           </Tabs.Content>
           <Tabs.Content value="headers">
             <KeyValueRows rows={draft.headers} onChange={(headers) => set({ headers })} namePlaceholder="key" addLabel="Add header" templates={templates} />
+            {flowId && (
+              <Text as="p" size="1" color="gray" mt="3">
+                We add {FLOW_ID_HEADER}, so this flow answers even when others match.
+              </Text>
+            )}
             {draft.bodyType !== 'none' && (
               <Text as="p" size="1" color="gray" mt="3">
                 Content-Type is set to {bodyContentType(draft)} from the Body tab unless you add your own.
@@ -317,15 +325,15 @@ export function RequestEditor({ draft, onChange: set, startTab = 'query', templa
     </Tabs.Root>  )
 }
 
-/** Says so when the flow being tested isn't the one a real request would get, or gets no real requests at all. */
-export function RoutingNote({ otherFlow, flowName, off }: { otherFlow: boolean; flowName: string | null; off: SwitchedOff }) {
-  if (!otherFlow && !off) return null
+/** Says so when real requests like the tested one go to another flow, or never reach this one. */
+export function RoutingNote({ usualFlow, off }: { usualFlow: string | null; off: SwitchedOff }) {
+  if (!usualFlow && !off) return null
   return (
     <Callout.Root color="orange" size="1">
       <Callout.Icon><ExclamationTriangleIcon /></Callout.Icon>
       <Callout.Text>
-        {otherFlow
-          ? `“${flowName}” answered this request, not the flow you're editing. Real requests like this one go there too. Check both flows' paths, priorities and conditions.`
+        {usualFlow
+          ? `This flow answered because we asked for it. Real requests like this one go to “${usualFlow}” first, unless they send ${FLOW_ID_HEADER}. To change that, check both flows' paths, priorities and conditions.`
           : off === 'group'
             ? 'This flow’s group is switched off, so real requests don’t reach it. We ran it anyway.'
             : 'This flow is switched off, so real requests don’t reach it. We ran it anyway.'}
@@ -362,7 +370,7 @@ function ResultPane({ result, off }: { result: FlowTestResult; off: SwitchedOff 
     [result.body, result.bodyData])
   const size = bodyBytes.length
   const numbers = stepNumbers(result.steps ?? [])
-  const matched = (result.methodMatched && result.pathMatched) || result.otherFlow
+  const matched = result.methodMatched && result.pathMatched
   return (
     <Tabs.Root defaultValue="body" style={{ display: 'flex', flexDirection: 'column', minHeight: 0, flexGrow: 1 }}>
       <Flex gap="3" align="center" px="4" pt="4" wrap="wrap">
@@ -374,8 +382,8 @@ function ResultPane({ result, off }: { result: FlowTestResult; off: SwitchedOff 
         )}
         <Box ml="auto"><HistoryLink id={result.historyId} /></Box>
       </Flex>
-      {(result.otherFlow || (off && matched)) && (
-        <Box px="4" pt="3"><RoutingNote otherFlow={result.otherFlow} flowName={result.flowName} off={off} /></Box>
+      {result.flowName && (result.usualFlowName || off) && (
+        <Box px="4" pt="3"><RoutingNote usualFlow={result.usualFlowName} off={off} /></Box>
       )}
       {result.connectionClosed && (
         <Box px="4" pt="3">
@@ -392,7 +400,7 @@ function ResultPane({ result, off }: { result: FlowTestResult; off: SwitchedOff 
             <Callout.Text>
               {!result.methodMatched && 'The method does not match this flow. '}
               {!result.pathMatched && 'The path does not match the flow’s path template. '}
-              This is what an unmatched request would get.
+              Below is what the caller gets.
             </Callout.Text>
           </Callout.Root>
         </Box>
@@ -400,7 +408,7 @@ function ResultPane({ result, off }: { result: FlowTestResult; off: SwitchedOff 
       {matched && !result.branchName && (
         <Box px="4" pt="3">
           <Callout.Root color="orange" size="1">
-            <Callout.Text>No branch applied (the Catch-all is off), and no other flow took the request.</Callout.Text>
+            <Callout.Text>No branch applied, and the Catch-all is off. Without {FLOW_ID_HEADER}, a real request would go on to the next flow that matches.</Callout.Text>
           </Callout.Root>
         </Box>
       )}

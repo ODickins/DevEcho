@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using DevEcho.Server.Calls;
+using DevEcho.Server.Flows;
 
 namespace DevEcho.Server.Processing.Processors;
 
@@ -84,7 +85,7 @@ public sealed class RecordReplayProcessor(IHttpClientFactory clients, TimeProvid
             (settings.DropHeaders ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
             StringComparer.OrdinalIgnoreCase);
         var headers = request.Headers
-            .Where(h => !HopByHop.Contains(h.Key) && !dropped.Contains(h.Key))
+            .Where(h => !HopByHop.Contains(h.Key) && !dropped.Contains(h.Key) && !FlowPick.IsHeader(h.Key))
             .Select(h => new KeyValuePair<string, string>(h.Key, h.Value));
 
         HttpRequestMessage message;
