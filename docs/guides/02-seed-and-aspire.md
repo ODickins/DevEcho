@@ -16,7 +16,9 @@ On **Flows**, press **Select**. Tap rows (or their boxes) to pick flows. The sel
 - **Export selected** downloads the flows as one JSON file. **Delete selected** asks first, then deletes them.
 - **Move to group** puts the selected flows in a group. To export a whole group, use the ⋯ menu on its heading instead.
 
-**Import** (next to Select) loads a file made by Export. You choose what happens when a flow with the same method and path already exists: keep yours, replace it, or add both. Import also takes an OpenAPI spec and makes flows from it: see the "Import an OpenAPI spec" guide.
+**Import** (next to Select) loads a file made by Export. You choose what happens when a flow with the same method and path already exists: keep yours, replace it, or add both. Pick a **Group** to put every flow in the file in that group, instead of the ones it was exported from. Only flows already in that group count as existing then, so exporting a group and importing it into a new one gives you a second copy, whose **Call flow** steps call each other. Both copies answer the same paths: switch one group off, give its flows another priority, or send the `X-DevEcho-Group-Name` header to [ask for a group](/guides/flows-and-branches).
+
+Import also takes an OpenAPI spec and makes flows from it: see the "Import an OpenAPI spec" guide.
 
 ## The file
 

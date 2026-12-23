@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Box, Button, Callout, Dialog, Flex, Tabs, Text } from '@radix-ui/themes'
 import { UploadIcon } from '@radix-ui/react-icons'
-import { api, type ImportConflict } from '../api'
+import { api, sameGroupName, type ImportConflict } from '../api'
+import { GroupField } from './GroupField'
 import { ConflictPicker, ImportSummary } from './ImportParts'
 import { OpenApiImport, type SpecFile } from './OpenApiImport'
 
@@ -57,9 +58,14 @@ function FlowsFileImport({ onSpec }: { onSpec: (file: SpecFile) => void }) {
   const [file, setFile] = useState<{ name: string; flows: unknown[] } | null>(null)
   const [readError, setReadError] = useState<string | null>(null)
   const [conflict, setConflict] = useState<ImportConflict>('skip')
+  // undefined goes by the file, '' is no group.
+  const [group, setGroup] = useState<string | null | undefined>(undefined)
+  const groups = useQuery({ queryKey: ['flows', 'groups'], queryFn: api.flowGroups })
+  // Nothing can clash in a group that isn't there yet, so there's nothing to ask and all of the file goes in.
+  const newGroup = group === null || (!!group && groups.isSuccess && !groups.data.some((g) => sameGroupName(g.name, group)))
 
   const run = useMutation({
-    mutationFn: () => api.importFlows(file!.flows, conflict),
+    mutationFn: () => api.importFlows(file!.flows, newGroup ? 'keep' : conflict, group ?? undefined),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['flows'] }),
   })
 
@@ -92,14 +98,36 @@ function FlowsFileImport({ onSpec }: { onSpec: (file: SpecFile) => void }) {
       </Flex>
       {readError && <Callout.Root color="red" size="1" mb="4"><Callout.Text>{readError}</Callout.Text></Callout.Root>}
 
-      <ConflictPicker value={conflict} onChange={setConflict} />
+      {/* Once it's done, the choices are history: the group is there now, so they would read wrong. */}
+      {!run.data && (
+        <>
+          <Box mb="4">
+            <Text as="label" size="2" weight="medium" htmlFor="import-group">Group</Text>
+            <Box mt="1"><GroupField<undefined> id="import-group" value={group} onChange={setGroup} keepLabel="Keep the groups in the file" /></Box>
+            <Text as="div" size="1" color="gray" mt="1">
+              {group === undefined
+                ? 'Or pick one to put every flow in it, for example to make a second copy.'
+                : newGroup
+                  ? 'Every flow in the file goes in this new group. The flows you have are left alone.'
+                  : group === ''
+                    ? 'Every flow in the file goes in no group. Flows in your groups are left alone.'
+                    : 'Every flow in the file goes in this group. Flows outside it are left alone.'}
+            </Text>
+          </Box>
+
+          {!newGroup && (
+            <ConflictPicker value={conflict} onChange={setConflict}
+              title={group === undefined ? undefined : `When a flow ${group ? 'in this group' : 'in no group'} has the same method and path`} />
+          )}
+        </>
+      )}
 
       {run.isError && <Callout.Root color="red" size="1" mt="4"><Callout.Text>{run.error.message}</Callout.Text></Callout.Root>}
       {run.data && <ImportSummary result={run.data} />}
 
       <Flex gap="3" mt="4" justify="end">
         <Dialog.Close><Button variant="soft" color="gray">{run.data ? 'Close' : 'Cancel'}</Button></Dialog.Close>
-        {!run.data && <Button disabled={!file} loading={run.isPending} onClick={() => run.mutate()}>Import</Button>}
+        {!run.data && <Button disabled={!file || group === null} loading={run.isPending} onClick={() => run.mutate()}>Import</Button>}
       </Flex>
     </>
   )

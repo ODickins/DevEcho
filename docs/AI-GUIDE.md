@@ -36,7 +36,7 @@ Useful admin endpoints (all under the admin path):
 | `GET /admin/api/processors` | Every processor type with its settings, defaults, options and which are required. The source of truth for `settings`. |
 | `POST /admin/api/flows/validate` | Checks one flow (body = one flow object). Always `200` with `{ valid, errorMessage, errors }`. |
 | `POST /admin/api/flows/test` | Sends a request you describe through the server like a real one, to the flow you pass and no other (`flowId` is its saved version, if it has one). Side effects happen, and it is recorded in history (`historyId`). `usualFlowName` names the flow that answers such a request when it doesn't ask for this one, if that is another flow. |
-| `POST /admin/api/flows/import?onConflict=replace` | Loads a JSON array of flows into a running server (`skip` by default). |
+| `POST /admin/api/flows/import?onConflict=replace` | Loads a JSON array of flows into a running server (`skip` by default). Add `&group=Name` to put them all in one group (made if missing); only flows already in it count as existing then. |
 | `POST /admin/api/openapi/import` | Makes flows with fake answers from an OpenAPI spec: `{ "text": "<spec>", "endpoints": ["GET /pets/{petId}"], "pathPrefix": "/api", "group": "Pets", "onConflict": "skip" }`. Leave out `endpoints` for all of them. A quick start when the upstream has a spec. |
 | `POST /admin/api/flows/export` | Exports flows in the seed format: all of them, or `{ "ids": [...] }`, or `{ "groupId": "..." }`. |
 | `GET /admin/api/flow-groups` | Groups, with their `id`, `enabled` and number of `flows`. `POST` makes one (`{ "name": "Payments" }`), `PATCH .../{id}` with `{ "enabled": false }` or `{ "name": "..." }` changes one, and `DELETE .../{id}` removes it but keeps its flows. |

@@ -21,7 +21,7 @@ A **flow** matches on two things only: the **method** and the **path**.
 - **Rename** and **Delete** are in the same menu. Deleting a group keeps its flows, under **No group**.
 - Groups start folded, so the page stays short. Click a heading to open or fold it. Groups you open stay open while you go in and out of flows, and fold again when you come back from another page. Flows in no group start in view. Search and the method filter look inside folded groups too, and searching for a group's name lists its flows.
 
-Importing an OpenAPI spec offers to put its flows in a group named after the API.
+Importing an OpenAPI spec offers to put its flows in a group named after the API. To copy a group, export it and import the file into a new one.
 
 ## Ask for a flow or a group
 
