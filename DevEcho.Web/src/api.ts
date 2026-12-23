@@ -187,6 +187,10 @@ export interface HistorySummary {
 export interface HistoryPage {
   items: HistorySummary[]
   nextBeforeId: string | null
+  /** How many requests match, over all pages. Only set when a page number was asked for. */
+  total: number | null
+  /** The page these are from: the last one when the number asked for is past the end. */
+  page: number | null
 }
 
 export interface StepLog {
@@ -294,6 +298,10 @@ export interface HistoryFilter {
   /** Only requests a Tag request step gave this tag (any case). */
   tag?: string
   beforeId?: string
+  /** Leaves out requests newer than this one, so numbered pages hold still while new requests arrive. */
+  upToId?: string
+  /** From 1. */
+  page?: number
   take?: number
 }
 
