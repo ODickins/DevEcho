@@ -1,3 +1,4 @@
+using DevEcho.Server.Admin;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -44,9 +45,9 @@ public sealed partial class StateStore
 
     /// <summary>
     /// One page of a store's entries in key order. <paramref name="search"/> looks in keys and values;
-    /// <paramref name="afterKey"/> is the last key of the page before.
+    /// <paramref name="afterKey"/> is the last key of the page before; or ask for a <paramref name="page"/> by number.
     /// </summary>
-    public StoreEntryPage Page(string scope, string storeName, string? search, string? afterKey, int take)
+    public StoreEntryPage Page(string scope, string storeName, string? search, string? afterKey, int? page, int take)
     {
         var now = time.GetUtcNow().UtcDateTime;
         var matches = _entries
@@ -58,8 +59,9 @@ public sealed partial class StateStore
             .ToList();
 
         var rest = afterKey is null ? matches : matches.Where(e => string.CompareOrdinal(e.Key.Key, afterKey) > 0).ToList();
-        var items = rest.Take(take).Select(e => View(e.Key.Key, e.Value)).ToList();
-        return new StoreEntryPage(items, matches.Count, rest.Count > items.Count ? items[^1].Key : null);
+        var (shownPage, skip) = PageNumbers.Locate(page, rest.Count, take);
+        var items = rest.Skip(skip).Take(take).Select(e => View(e.Key.Key, e.Value)).ToList();
+        return new StoreEntryPage(items, matches.Count, rest.Count > skip + items.Count ? items[^1].Key : null, shownPage);
     }
 
     /// <summary>One entry with its whole value as text, or null when it doesn't exist or has expired.</summary>
@@ -169,7 +171,8 @@ public sealed record StoreEntryText(string Key, string Json, DateTime UpdatedAt,
 
 /// <param name="Total">How many entries match, on every page.</param>
 /// <param name="NextAfterKey">Ask for the next page with this; null on the last one.</param>
-public sealed record StoreEntryPage(IReadOnlyList<StoreEntryText> Items, int Total, string? NextAfterKey);
+/// <param name="Page">The page these are from, when a page number was asked for: the last one when that is past the end.</param>
+public sealed record StoreEntryPage(IReadOnlyList<StoreEntryText> Items, int Total, string? NextAfterKey, int? Page = null);
 
 /// <param name="MustBeNew">Only add: refuse when the key is taken.</param>
 /// <param name="UpdatedAt">Only change the version that was last updated at this time. Null changes any.</param>

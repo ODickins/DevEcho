@@ -1,4 +1,5 @@
 // Client for the Traffic API at {AdminPath}/api/traffic. Kept apart from ../api.ts so the proxy is self-contained.
+import { PANE_PAGE_SIZE } from '../paging'
 import { ApiError, basePath, UNREACHABLE_MESSAGE } from '../api'
 
 const BASE = ((import.meta.env.VITE_API_BASE as string | undefined) ?? `${basePath}/api`) + '/traffic'
@@ -58,6 +59,8 @@ export interface TrafficPage {
   items: TrafficSummary[]
   nextBeforeId: string | null
   total: number
+  /** The page these are from; null unless a page number was asked for. */
+  page: number | null
 }
 
 export interface TrafficHeader {
@@ -176,8 +179,8 @@ export const trafficApi = {
   regenerateCa: () => call<{ message: string }>('/ca/regenerate', { method: 'POST' }),
   saveHosts: (includeHosts: string[], excludeHosts: string[]) =>
     call<TrafficInfo>('/hosts', { method: 'PUT', body: JSON.stringify({ includeHosts, excludeHosts }) }),
-  list: (filter: TrafficFilter, beforeId?: string) =>
-    call<TrafficPage>('/sessions' + query({ ...filterParams(filter), beforeId, take: 100 })),
+  list: (filter: TrafficFilter, page: number, upToId?: string) =>
+    call<TrafficPage>('/sessions' + query({ ...filterParams(filter), page, upToId, take: PANE_PAGE_SIZE })),
   session: (id: string, filter: TrafficFilter) => call<TrafficDetail>(`/sessions/${id}${query(filterParams(filter))}`),
   frames: (id: string, after?: number) =>
     call<{ items: TrafficFrame[]; nextAfter: number | null }>(`/sessions/${id}/frames${query({ after, take: 2000 })}`),

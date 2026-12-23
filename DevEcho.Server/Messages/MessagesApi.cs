@@ -1,3 +1,4 @@
+using DevEcho.Server.Admin;
 using System.Text.RegularExpressions;
 using DevEcho.Server.Data;
 using DevEcho.Server.Mail;
@@ -11,7 +12,8 @@ public sealed record PostedMessageSummaryDto(
 
 /// <param name="Total">Messages the filter matches.</param>
 /// <param name="Unread">Unread messages in every channel, for the tab.</param>
-public sealed record PostedMessagePageDto(IReadOnlyList<PostedMessageSummaryDto> Items, Guid? NextBeforeId, int Total, int Unread);
+/// <param name="Page">The page these are from, when a page number was asked for: the last one when that is past the end.</param>
+public sealed record PostedMessagePageDto(IReadOnlyList<PostedMessageSummaryDto> Items, Guid? NextBeforeId, int Total, int Unread, int? Page = null);
 
 /// <param name="HistoryId">The request's entry in History; null while it's still being written, after cleanup, and for tests, which History doesn't record.</param>
 /// <param name="FlowId">Null once the flow is deleted.</param>
@@ -42,11 +44,18 @@ public static partial class MessagesApi
                 ? channels.OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase).ToList()
                 : []);
 
-        messages.MapGet("/", async (MailDbContext db, string? search, string? channel, Guid? beforeId, int? take, CancellationToken ct) =>
+        messages.MapGet("/", async (MailDbContext db, string? search, string? channel, Guid? beforeId, Guid? upToId, int? page, int? take, CancellationToken ct) =>
         {
             var pageSize = Math.Clamp(take ?? 50, 1, 500);
             var query = Filter(db.PostedMessages.AsNoTracking(), search, channel);
+            // Numbered pages shift down with every new arrival, so whoever pages through them can pin the newest one.
+            if (upToId is { } upTo)
+            {
+                query = query.Where(m => m.Id <= upTo);
+            }
+
             var total = await query.CountAsync(ct);
+            var (shownPage, skip) = PageNumbers.Locate(page, total, pageSize);
             var unread = await db.PostedMessages.CountAsync(m => !m.IsRead, ct);
 
             if (beforeId is { } before)
@@ -56,6 +65,7 @@ public static partial class MessagesApi
 
             var rows = await query
                 .OrderByDescending(m => m.Id)
+                .Skip(skip)
                 .Take(pageSize + 1)
                 .Select(m => new PostedMessageSummaryDto(
                     m.Id, m.ReceivedAt, m.IsRead, m.Channel, m.Title, m.From, m.To, m.Source, m.Broker, m.FlowName, m.Size, m.Body.Substring(0, 300)))
@@ -63,7 +73,7 @@ public static partial class MessagesApi
 
             var hasMore = rows.Count > pageSize;
             var items = rows.Take(pageSize).Select(m => m with { Preview = Preview(m.Preview) }).ToList();
-            return new PostedMessagePageDto(items, hasMore ? items[^1].Id : null, total, unread);
+            return new PostedMessagePageDto(items, hasMore ? items[^1].Id : null, total, unread, shownPage);
         });
 
         messages.MapGet("/{id:guid}", async (Guid id, string? search, string? channel, MailDbContext db, DevEchoDbContext main, CancellationToken ct) =>
