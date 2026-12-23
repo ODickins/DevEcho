@@ -1,7 +1,7 @@
 import { Link, useNavigate, useParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Badge, Box, Button, Card, Checkbox, Code, Flex, Switch, Table, Text, TextField, Tooltip } from '@radix-ui/themes'
-import { ChevronLeftIcon, ChevronRightIcon, MagnifyingGlassIcon, PlusIcon, Share1Icon } from '@radix-ui/react-icons'
+import { MagnifyingGlassIcon, PlusIcon, Share1Icon } from '@radix-ui/react-icons'
 import { useEffect, useMemo, useState } from 'react'
 import { api, flowToInput, TODO, type Flow, type FlowGroup } from '../api'
 import { DeleteFlowsDialog, ExportedCallout, saveFile, SelectionBar } from '../components/FlowTransfer'
@@ -12,6 +12,7 @@ import { ImportFlowsDialog } from '../components/ImportDialog'
 import { methodColor } from '../format'
 import { flowCallers, nameList } from '../flowCalls'
 import { FlowEditor } from '../components/FlowEditor'
+import { Pager } from '../components/Pager'
 import { TemplatePicker } from '../components/TemplatePicker'
 import { BranchChips } from '../components/BranchChips'
 import { EmptyState, ErrorCallout, LoadingState, PageBody, PageHeader } from '../components/Page'
@@ -335,22 +336,10 @@ function FlowList({ folding }: { folding: ReturnType<typeof useFolding> }) {
             </Table.Body>
           </Table.Root>
           {pageCount > 1 && (
-            <Flex justify="between" align="center" gap="3">
-              <Text size="2" color="gray">
-                {grouped
-                  ? `${visible.length} flows`
-                  : `${current * PAGE_SIZE + 1}–${Math.min(visible.length, (current + 1) * PAGE_SIZE)} of ${visible.length} flows`}
-              </Text>
-              <Flex gap="2" align="center">
-                <Button variant="soft" color="gray" disabled={current === 0} onClick={() => setPage(current - 1)}>
-                  <ChevronLeftIcon /> Previous
-                </Button>
-                <Text size="2" color="gray">Page {current + 1} of {pageCount}</Text>
-                <Button variant="soft" color="gray" disabled={current >= pageCount - 1} onClick={() => setPage(current + 1)}>
-                  Next <ChevronRightIcon />
-                </Button>
-              </Flex>
-            </Flex>
+            <Pager page={current + 1} pageCount={pageCount} onPage={(next) => setPage(next - 1)}
+              label={grouped
+                ? `${visible.length} flows`
+                : `${current * PAGE_SIZE + 1}–${Math.min(visible.length, (current + 1) * PAGE_SIZE)} of ${visible.length} flows`} />
           )}
           {visible.length === 0 && (
             <EmptyState compact icon={<MagnifyingGlassIcon />} title="No flows match"

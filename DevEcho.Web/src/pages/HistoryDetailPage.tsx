@@ -1,5 +1,5 @@
 import { useMemo, useState, type CSSProperties } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import {
   Badge, Box, Button, Callout, Card, Code, Flex, Grid, Heading, Link as RadixLink, ScrollArea, Text, Tooltip,
@@ -28,12 +28,15 @@ export function HistoryDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const [params] = useSearchParams()
+  const location = useLocation()
   const scope = {
     flowId: params.get('flowId') ?? undefined,
     unmatched: params.get('unmatched') === 'true' || undefined,
   }
   const scopeQuery = params.toString() ? `?${params.toString()}` : ''
-  const listUrl = scope.flowId ? `/history?flowId=${scope.flowId}` : '/history'
+  // Opened from the list: go back to the same page and filters, also after a few Newer/Older clicks.
+  const listQuery = (location.state as { listQuery?: string } | null)?.listQuery
+  const listUrl = listQuery !== undefined ? `/history${listQuery}` : scope.flowId ? `/history?flowId=${scope.flowId}` : '/history'
 
   const entry = useQuery({
     queryKey: ['history-entry', id, scope.flowId, scope.unmatched],
@@ -77,11 +80,11 @@ export function HistoryDetailPage() {
     <>
       <Flex gap="1">
         <Button variant="outline" color="gray" highContrast disabled={!data?.newerId}
-          onClick={() => navigate(`/history/${data!.newerId}${scopeQuery}`)}>
+          onClick={() => navigate(`/history/${data!.newerId}${scopeQuery}`, { state: location.state })}>
           <ChevronLeftIcon /> Newer
         </Button>
         <Button variant="outline" color="gray" highContrast disabled={!data?.olderId}
-          onClick={() => navigate(`/history/${data!.olderId}${scopeQuery}`)}>
+          onClick={() => navigate(`/history/${data!.olderId}${scopeQuery}`, { state: location.state })}>
           Older <ChevronRightIcon />
         </Button>
       </Flex>

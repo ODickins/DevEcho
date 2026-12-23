@@ -93,7 +93,9 @@ public sealed record HistorySummaryDto(
     string? ParentRequestId,
     IReadOnlyList<string> Tags);
 
-public sealed record HistoryPageDto(IReadOnlyList<HistorySummaryDto> Items, Guid? NextBeforeId);
+/// <param name="Total">How many requests match, over all pages. Only counted when a page number was asked for.</param>
+/// <param name="Page">The page these items are from, which is the last one when the number asked for is past the end.</param>
+public sealed record HistoryPageDto(IReadOnlyList<HistorySummaryDto> Items, Guid? NextBeforeId, int? Total = null, int? Page = null);
 
 public sealed record HistoryDetailDto(
     Guid Id,

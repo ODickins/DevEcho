@@ -290,6 +290,8 @@ public static partial class AdminApi
             bool? errorsOnly,
             string? tag,
             Guid? beforeId,
+            Guid? upToId,
+            int? page,
             int? take,
             CancellationToken ct) =>
         {
@@ -334,8 +336,28 @@ public static partial class AdminApi
                 query = query.Where(h => h.Id < before);
             }
 
+            // Numbered pages shift down with every new request, so whoever pages through them can pin the newest one.
+            if (upToId is { } upTo)
+            {
+                query = query.Where(h => h.Id <= upTo);
+            }
+
+            // Counting reads every match, so only callers that want numbered pages pay for it.
+            int? total = null;
+            int? shownPage = null;
+            var skip = 0;
+            if (page is { } wantedPage)
+            {
+                var count = await query.CountAsync(ct);
+                var lastPage = Math.Max(1, (count + pageSize - 1) / pageSize);
+                total = count;
+                shownPage = Math.Clamp(wantedPage, 1, lastPage);
+                skip = (shownPage.Value - 1) * pageSize;
+            }
+
             var items = await query
                 .OrderByDescending(h => h.Id)
+                .Skip(skip)
                 .Take(pageSize + 1)
                 .Select(h => new HistorySummaryDto(h.Id, h.Timestamp, h.FlowId, h.FlowName, h.BranchName, h.Method, h.Path, h.QueryString, h.StatusCode, h.DurationMs, h.Error != null, h.Kind, h.ParentRequestId, h.Tags.OrderBy(t => t.Id).Select(t => t.Tag).ToList()))
                 .ToListAsync(ct);
@@ -346,7 +368,7 @@ public static partial class AdminApi
                 items.RemoveAt(items.Count - 1);
             }
 
-            return new HistoryPageDto(items, hasMore ? items[^1].Id : null);
+            return new HistoryPageDto(items, hasMore ? items[^1].Id : null, total, shownPage);
         });
 
         history.MapGet("/{id:guid}", async (Guid id, Guid? flowId, bool? unmatched, DevEchoDbContext db, CancellationToken ct) =>
