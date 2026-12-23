@@ -381,6 +381,15 @@ html, body, #root {
   width: 100%;
 }
 
+/* Tab content that uses all the height left in its panel. Only while active, so hidden tabs stay hidden. */
+.fill-tab[data-state='active'], .fill-tab-scroll[data-state='active'] {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+}
+.fill-tab[data-state='active'] { padding: var(--space-4); overflow: auto; }
+
 /* Template helper: state tree | editor | preview. Narrow windows stack the three. */
 .helper-grid {
   display: grid;

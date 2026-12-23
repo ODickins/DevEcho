@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Badge, Box, Button, Callout, Card, Code, Flex, Heading, IconButton, Select, Switch, Table, Text, TextField, Tooltip,
 } from '@radix-ui/themes'
@@ -10,7 +10,9 @@ import {
 import { copyText, RightClickMenu, type MenuEntry } from '../components/ActionMenu'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { EmptyState, ErrorCallout, LoadingState, PageBody, PageHeader } from '../components/Page'
+import { PageSizeSelect, Pager } from '../components/Pager'
 import { formatTime } from '../format'
+import { PAGE_SIZES, pageAfterResize, rangeText, usePageSize } from '../paging'
 import { AddEntryDialog, EditEntryDialog } from './EntryDialog'
 import { ALL_FLOWS, scopeLabel, storesApi, templatePath, timeLeft, type StoreSummary } from './storesApi'
 import './stores.css'
@@ -151,18 +153,19 @@ export function StoresPage() {
 function StoreEntries({ store, live, onChanged, onClear }: { store: StoreSummary; live: boolean; onChanged: () => void; onClear: () => void }) {
   const [text, setText] = useState('')
   const [search, setSearch] = useState('')
+  const [wantedPage, setPage] = useState(1)
+  const [pageSize, setPageSize] = usePageSize()
   const [editing, setEditing] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
   useEffect(() => {
-    const timer = window.setTimeout(() => setSearch(text.trim()), 250)
+    // Another search starts again from its first page.
+    const timer = window.setTimeout(() => { if (text.trim() !== search) { setSearch(text.trim()); setPage(1) } }, 250)
     return () => window.clearTimeout(timer)
-  }, [text])
+  }, [text, search])
 
-  const entries = useInfiniteQuery({
-    queryKey: ['store-entries', store.scope, store.storeName, search],
-    queryFn: ({ pageParam }) => storesApi.entries(store.scope, store.storeName, search, pageParam),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => last.nextAfterKey ?? undefined,
+  const entries = useQuery({
+    queryKey: ['store-entries', store.scope, store.storeName, search, wantedPage, pageSize],
+    queryFn: () => storesApi.entries(store.scope, store.storeName, search, wantedPage, pageSize),
     placeholderData: keepPreviousData,
     refetchInterval: live ? 3000 : false,
   })
@@ -180,8 +183,10 @@ function StoreEntries({ store, live, onChanged, onClear }: { store: StoreSummary
     { label: 'Delete', icon: <TrashIcon />, color: 'red', onSelect: () => askDelete(key) },
   ]
 
-  const rows = entries.data?.pages.flatMap((p) => p.items) ?? []
-  const total = entries.data?.pages[0]?.total ?? 0
+  const rows = entries.data?.items ?? []
+  const total = entries.data?.total ?? 0
+  // The server gives us the last page when entries went and ours is past the end.
+  const page = entries.isPlaceholderData ? wantedPage : entries.data?.page ?? wantedPage
 
   return (
     <Box minWidth="0">
@@ -254,10 +259,12 @@ function StoreEntries({ store, live, onChanged, onClear }: { store: StoreSummary
           </Table.Body>
         </Table.Root>
       )}
-      {entries.hasNextPage && (
-        <Flex justify="center" mt="4">
-          <Button variant="soft" color="gray" onClick={() => entries.fetchNextPage()} loading={entries.isFetchingNextPage}>Load more</Button>
-        </Flex>
+      {total > PAGE_SIZES[0] && (
+        <Box mt="4">
+          <Pager page={page} pageCount={Math.max(1, Math.ceil(total / pageSize))} onPage={setPage} label={rangeText(entries.data, pageSize)}>
+            <PageSizeSelect size={pageSize} onSize={(size) => { setPageSize(size); setPage(pageAfterResize(page, pageSize, size)) }} />
+          </Pager>
+        </Box>
       )}
 
       {editing !== null && (

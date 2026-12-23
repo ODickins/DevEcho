@@ -8,39 +8,17 @@ import {
   CopyIcon, Cross2Icon, CounterClockwiseClockIcon, MagnifyingGlassIcon, MixerHorizontalIcon, PlusIcon, ReloadIcon, Share1Icon, TrashIcon,
 } from '@radix-ui/react-icons'
 import { EmptyState, ErrorCallout, LoadingState, PageBody, PageHeader } from '../components/Page'
-import { Pager } from '../components/Pager'
+import { PageSizeSelect, Pager } from '../components/Pager'
 import { copyText, RightClickMenu, type MenuEntry } from '../components/ActionMenu'
 import { HistoryFlowDialog } from '../components/HistoryFlowDialog'
 import { api, type HistoryFilter, type HistorySummary } from '../api'
+import { pageAfterResize, usePageAddress, usePageSize, usePaging } from '../paging'
 import { formatTime, formatTimeSpan, methodColor, statusColor } from '../format'
 
 const ALL = 'all'
 const UNMATCHED = 'unmatched'
 
 const STATUSES = ['2', '3', '4', '5']
-const PAGE_SIZES = [10, 15, 25, 50, 100]
-const PAGE_SIZE_KEY = 'devecho-history-page-size'
-
-/** How many requests a page holds, remembered in this browser. */
-function usePageSize() {
-  const [size, setSize] = useState(() => {
-    try {
-      const stored = Number(localStorage.getItem(PAGE_SIZE_KEY))
-      return PAGE_SIZES.includes(stored) ? stored : PAGE_SIZES[0]
-    } catch {
-      return PAGE_SIZES[0]
-    }
-  })
-  const change = (next: number) => {
-    setSize(next)
-    try {
-      localStorage.setItem(PAGE_SIZE_KEY, String(next))
-    } catch {
-      // Storage is blocked: the choice lasts until the page is closed.
-    }
-  }
-  return [size, change] as const
-}
 
 export function HistoryPage() {
   const queryClient = useQueryClient()
@@ -57,9 +35,7 @@ export function HistoryPage() {
   const search = params.get('q')?.trim() ?? ''
   const statusClass = STATUSES.includes(params.get('status') ?? '') ? params.get('status')! : ALL
   const errorsOnly = params.get('errors') === 'true'
-  const wantedPage = Math.max(1, Math.min(1_000_000, Math.trunc(Number(params.get('page'))) || 1))
-  // The newest request when we left page 1. Later pages count from it, so they hold still while requests arrive.
-  const upTo = wantedPage > 1 ? params.get('upTo') ?? undefined : undefined
+  const { wantedPage, upTo } = usePageAddress()
 
   /** Changes one or more filters, which starts again from page 1. */
   const setFilters = useCallback((changes: Record<string, string | undefined>, options?: { replace: boolean }) => {
@@ -104,30 +80,17 @@ export function HistoryPage() {
     refetchInterval: autoRefresh && wantedPage === 1 ? 3000 : false,
   })
 
-  const total = history.data?.total ?? 0
-  const pageCount = Math.max(1, Math.ceil(total / pageSize))
-  // The server gives us the last page when the address asks for one past the end.
-  const page = history.isPlaceholderData ? wantedPage : history.data?.page ?? wantedPage
-  // The rows on screen, which are still the old page's while the next one loads.
-  const from = ((history.data?.page ?? 1) - 1) * pageSize
+  const paging = usePaging(history, pageSize)
   const listTop = useRef<HTMLDivElement>(null)
   const goToPage = (next: number) => {
-    const query = new URLSearchParams(params)
-    query.delete('page')
-    query.delete('upTo')
-    if (next > 1) {
-      query.set('page', String(next))
-      const newest = page === 1 ? rows[0]?.id : upTo
-      if (newest) query.set('upTo', newest)
-    }
-    setParams(query)
+    paging.goToPage(next)
     // The buttons sit under the table, so on a small screen its top can be out of view.
     if (listTop.current && listTop.current.getBoundingClientRect().top < 0) listTop.current.scrollIntoView()
   }
   // Keeps the first request of this page in view.
   const changePageSize = (next: number) => {
     setPageSize(next)
-    goToPage(Math.floor(((page - 1) * pageSize) / next) + 1)
+    goToPage(pageAfterResize(paging.page, pageSize, next))
   }
 
   const clear = useMutation({
@@ -140,6 +103,9 @@ export function HistoryPage() {
 
   // Passed to the detail page so its Newer/Older buttons stay within this flow filter.
   const detailScope = flowParam === ALL ? '' : flowParam === UNMATCHED ? '?unmatched=true' : `?flowId=${flowParam}`
+
+  // And the list as it is, for its way back here.
+  const linkState = { listQuery: params.size > 0 ? `?${params}` : '' }
 
   const rows = history.data?.items ?? []
   const rowMenu = (row: HistorySummary): MenuEntry[] => {
@@ -274,7 +240,7 @@ export function HistoryPage() {
             </Table.Header>
             <Table.Body>
               {rows.map((row) => (
-                <RightClickMenu key={row.id} to={`/history/${row.id}${detailScope}`} entries={() => rowMenu(row)}>
+                <RightClickMenu key={row.id} to={`/history/${row.id}${detailScope}`} state={linkState} entries={() => rowMenu(row)}>
                   <Table.Row align="center">
                     <Table.Cell className="hide-sm"><Text size="2" color="gray" style={{ whiteSpace: 'nowrap' }}>{formatTime(row.timestamp)}</Text></Table.Cell>
                     <Table.Cell>
@@ -327,7 +293,7 @@ export function HistoryPage() {
                           </Tooltip>
                         )}
                         <Button size="2" variant="soft" asChild>
-                          <Link to={`/history/${row.id}${detailScope}`} state={{ listQuery: params.size > 0 ? `?${params}` : '' }}>View</Link>
+                          <Link to={`/history/${row.id}${detailScope}`} state={linkState}>View</Link>
                         </Button>
                       </Flex>
                     </Table.Cell>
@@ -336,17 +302,10 @@ export function HistoryPage() {
               ))}
             </Table.Body>
           </Table.Root>
-          <Pager page={page} pageCount={pageCount} onPage={goToPage}
-            // On page 1 the rows on screen decide where later pages count from, so wait for the right ones.
-            disabled={history.isPlaceholderData && wantedPage === 1}
-            label={`${(from + 1).toLocaleString()}–${(from + rows.length).toLocaleString()} of ${total.toLocaleString()} requests`}>
-            <Select.Root value={String(pageSize)} onValueChange={(v) => changePageSize(Number(v))}>
-              <Select.Trigger aria-label="Requests per page" />
-              <Select.Content position="popper">
-                {PAGE_SIZES.map((size) => <Select.Item key={size} value={String(size)}>{size} per page</Select.Item>)}
-              </Select.Content>
-            </Select.Root>
-            {autoRefresh && page > 1 && <Text size="2" color="gray">New requests show up on page 1</Text>}
+          <Pager page={paging.page} pageCount={paging.pageCount} onPage={goToPage} disabled={paging.disabled}
+            label={`${paging.range} requests`}>
+            <PageSizeSelect size={pageSize} onSize={changePageSize} />
+            {autoRefresh && paging.page > 1 && <Text size="2" color="gray">New requests show up on page 1</Text>}
           </Pager>
         </Flex>
       )}

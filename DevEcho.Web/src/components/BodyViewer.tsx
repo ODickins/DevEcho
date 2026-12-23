@@ -33,7 +33,7 @@ interface Props {
   /** Server URL for the raw body; used for Download when given. */
   downloadUrl?: string
   fileName?: string
-  /** Height of the scroll box. Default 360. */
+  /** Most the scroll box may grow to. Default 360; "none" fills the parent. */
   maxHeight?: number | string
   /** Title for the "Open in a dialog" button; leave out to hide the button. */
   expandTitle?: string
@@ -111,7 +111,7 @@ export function BodyViewer({ bytes, size, contentType, truncated, downloadUrl, f
       <Box flexGrow="1" style={{
         minHeight: 160, maxHeight, overflow: 'auto', minWidth: 0, maxWidth: '100%', background: 'var(--gray-a2)', borderRadius: 'var(--radius-3)',
       }}>
-        <Box p="3">
+        <Box p="3" height={kind === 'html' && mode === 'Preview' ? '100%' : undefined}>
           <BodyContent kind={kind} mode={mode} bytes={bytes} text={text} parts={parts} blobUrl={blobUrl} />
         </Box>
       </Box>
@@ -146,7 +146,7 @@ function BodyContent({ kind, mode, bytes, text, parts, blobUrl }: {
         // Empty sandbox: no scripts, forms, popups or same-origin access.
         // White in both themes: pages that set no background assume a white one (black default text).
         return <iframe title="HTML preview" sandbox="" srcDoc={text}
-          style={{ width: '100%', height: 320, border: 0, background: 'white', borderRadius: 'var(--radius-2)' }} />
+          style={{ display: 'block', width: '100%', height: '100%', minHeight: 320, border: 0, background: 'white', borderRadius: 'var(--radius-2)' }} />
       }
       return <Pre>{mode === 'Pretty' ? prettyMarkup(text) : text}</Pre>
     case 'form': {

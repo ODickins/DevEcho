@@ -1,5 +1,6 @@
 // Client for the Inbox API at {AdminPath}/api/mail. Kept apart from ../api.ts so the inbox is self-contained.
 import { ApiError, basePath, UNREACHABLE_MESSAGE } from '../api'
+import { PANE_PAGE_SIZE } from '../paging'
 
 const API = (import.meta.env.VITE_API_BASE as string | undefined) ?? `${basePath}/api`
 const BASE = API + '/mail'
@@ -25,6 +26,8 @@ export interface MailPage {
   nextBeforeId: string | null
   total: number
   unread: number
+  /** The page these are from; null unless a page number was asked for. */
+  page: number | null
 }
 
 export interface MailAttachment {
@@ -132,8 +135,8 @@ export function filterParams(filter: MailFilter): Record<string, string | undefi
 export const mailApi = {
   info: () => call<MailInfo>('/info'),
   unread: () => call<{ unread: number }>('/unread'),
-  list: (filter: MailFilter, beforeId?: string) =>
-    call<MailPage>('/' + query({ ...filterParams(filter), beforeId, take: 50 })),
+  list: (filter: MailFilter, page: number, upToId?: string) =>
+    call<MailPage>('/' + query({ ...filterParams(filter), page, upToId, take: PANE_PAGE_SIZE })),
   message: (id: string, filter: MailFilter) => call<MailDetail>(`/${id}${query(filterParams(filter))}`),
   raw: (id: string) => call<string>(`/${id}/raw`),
   markUnread: (id: string) => call<void>(`/${id}/unread`, { method: 'POST' }),

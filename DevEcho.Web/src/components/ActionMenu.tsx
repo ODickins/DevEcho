@@ -11,6 +11,8 @@ export interface MenuAction {
   onSelect?: () => void
   /** Opens a page of ours instead of running onSelect. */
   to?: To
+  /** Passed to that page, as with a link's state. */
+  state?: unknown
   /** Saves this address as a file instead of running onSelect. */
   download?: string
 }
@@ -30,9 +32,9 @@ function Entries({ parts: Menu, entries }: { parts: MenuParts; entries: MenuEntr
   return tidy(entries).map((entry, i) => {
     if (entry === 'separator') return <Menu.Separator key={i} />
     if ('note' in entry) return <Menu.Label key={i}>{entry.note}</Menu.Label>
-    const { label, icon, color, disabled, onSelect, to, download } = entry
+    const { label, icon, color, disabled, onSelect, to, state, download } = entry
     const content = <>{icon} {label}</>
-    const link = to !== undefined ? <Link to={to}>{content}</Link> : download ? <a href={download} download>{content}</a> : null
+    const link = to !== undefined ? <Link to={to} state={state}>{content}</Link> : download ? <a href={download} download>{content}</a> : null
     return (
       <Menu.Item key={label} color={color} disabled={disabled} onSelect={onSelect} asChild={!!link}>
         {link ?? content}
@@ -71,10 +73,11 @@ function onSelectedText(target: Element) {
  * reachable another way too. The browser's own menu stays on text boxes, selected text and links that go somewhere else,
  * and Shift + right-click always opens it.
  */
-export function RightClickMenu({ entries, to, hideOpen, children }: {
+export function RightClickMenu({ entries, to, state, hideOpen, children }: {
   entries: () => MenuEntry[]
   /** The page the child opens. Adds "Open in new tab", and links to it get our menu instead of the browser's. */
   to?: To
+  state?: unknown
   /** Leaves "Open" and "Open in new tab" out, for when clicking the child does something else. */
   hideOpen?: boolean
   /** One element that takes a ref and passes on the props it's given. */
@@ -114,7 +117,7 @@ export function RightClickMenu({ entries, to, hideOpen, children }: {
       </ContextMenu.Trigger>
       <ContextMenu.Content>
         <LazyEntries entries={() => (to === undefined || hideOpen ? entries() : [
-          { label: 'Open', icon: <EnterIcon />, to },
+          { label: 'Open', icon: <EnterIcon />, to, state },
           { label: 'Open in new tab', icon: <OpenInNewWindowIcon />, onSelect: () => { window.open(href, '_blank', 'noopener') } },
           'separator',
           ...entries(),

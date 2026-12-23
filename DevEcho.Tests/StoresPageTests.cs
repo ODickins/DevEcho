@@ -68,6 +68,13 @@ public sealed class StoresPageTests : IDisposable
         Assert.Equal(["order-3", "order-4"], second.Items.Select(e => e.Key));
         Assert.Equal((5, 5, null), (first.Total, second.Total, second.NextAfterKey));
 
+        var numbered = (await _client.GetFromJsonAsync<StoreEntryPageDto>("/admin/api/stores/entries?scope=*&name=orders&take=2&page=2", Ct))!;
+        Assert.Equal(["order-2", "order-3"], numbered.Items.Select(e => e.Key));
+        Assert.Equal((5, 2, "order-3"), (numbered.Total, numbered.Page, numbered.NextAfterKey));
+        var past = (await _client.GetFromJsonAsync<StoreEntryPageDto>("/admin/api/stores/entries?scope=*&name=orders&take=2&page=9", Ct))!;
+        Assert.Equal(["order-4"], past.Items.Select(e => e.Key));
+        Assert.Equal((3, null), (past.Page, past.NextAfterKey));
+
         var byValue = (await _client.GetFromJsonAsync<StoreEntryPageDto>("/admin/api/stores/entries?scope=*&name=orders&search=z%C3%BCRICH", Ct))!;
         Assert.Equal(["order-3"], byValue.Items.Select(e => e.Key));
         var byKey = (await _client.GetFromJsonAsync<StoreEntryPageDto>("/admin/api/stores/entries?scope=*&name=orders&search=ORDER-4", Ct))!;

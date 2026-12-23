@@ -111,7 +111,7 @@ Secrets (SMTP passwords, JWT secrets) are encrypted with ASP.NET Data Protection
 
 The flow editor's **Debug** button steps through the branch one processor at a time (`{AdminPath}/api/debug`), shows `vars`, `response`, `request`, `steps` and `store` and each step's settings between steps, lets you edit the state and set breakpoints, and can fake outside calls. Otherwise it behaves like a real request too, and is recorded once the last step has run.
 
-The **Dashboard** reads `{AdminPath}/api/stats?range=1h|24h|7d&flowId=`. The **Guides** are the Markdown files in `docs/guides`, bundled into the UI at build time; add a file with `title` and `group` front matter to add a page.
+The **Dashboard** reads `{AdminPath}/api/stats?range=1h|24h|7d&flowId=`. The **Guides** are the Markdown files in `docs/guides`, bundled into the UI at build time; add a file with `title` and `group` front matter to add a page. Worked examples ("how do I…?") go in the `Usage examples` group: add a file named like `20-example-inject-fake-data.md`, and nothing else needs to change.
 
 The flow editor's **Test** button opens an API-client dialog that sends a request you build through the same path as a real one, with the flow as it is in the editor (unsaved changes included), via `POST {AdminPath}/api/flows/test`. Outside calls go out, and it is recorded in history like any other request.
 

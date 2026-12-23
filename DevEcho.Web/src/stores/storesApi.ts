@@ -31,6 +31,8 @@ export interface StoreEntryPage {
   items: StoreEntryRow[]
   total: number
   nextAfterKey: string | null
+  /** The page these are from; null unless a page number was asked for. */
+  page: number | null
 }
 
 export interface StoreEntryValue {
@@ -68,8 +70,8 @@ function changeBody({ json, forgetAfter, ...rest }: StoreEntryChange) {
 
 export const storesApi = {
   overview: () => request<StoreOverview>('/stores/overview'),
-  entries: (scope: string, name: string, search: string, afterKey?: string) =>
-    request<StoreEntryPage>(`/stores/entries?${query({ scope, name, search: search || undefined, afterKey })}`),
+  entries: (scope: string, name: string, search: string, page: number, take: number) =>
+    request<StoreEntryPage>(`/stores/entries?${query({ scope, name, search: search || undefined, page: String(page), take: String(take) })}`),
   entry: (scope: string, name: string, key: string) => request<StoreEntryValue>(`/stores/entry?${query({ scope, name, key })}`),
   add: (change: StoreEntryChange) => request<StoreEntryValue>('/stores/entry', { method: 'POST', body: changeBody(change) }),
   save: (change: StoreEntryChange) => request<StoreEntryValue>('/stores/entry', { method: 'PUT', body: changeBody(change) }),

@@ -31,4 +31,4 @@ We give developers an easy way to mock the upstream APIs their app depends on, s
 
 Text boxes, code editors, selected text and links to other places keep your browser's own menu. To get it anywhere else, hold **Shift** while you right-click.
 
-Next, [run DevEcho](/guides/running), [build your first flow](/guides/first-flow) and [catch your app's email](/guides/inbox).
+Next, [run DevEcho](/guides/running), [build your first flow](/guides/first-flow) and [catch your app's email](/guides/inbox). For step-by-step answers to "how do I…?", see **Usage examples** in this manual.

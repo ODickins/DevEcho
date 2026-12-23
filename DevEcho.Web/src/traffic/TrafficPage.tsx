@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useLiveHead } from '../liveList'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Badge, Box, Button, Callout, Code, Dialog, Flex, Heading, IconButton, Spinner, Switch, Text, TextField, Tooltip,
 } from '@radix-ui/themes'
@@ -11,6 +10,8 @@ import {
 } from '@radix-ui/react-icons'
 import { copyText, RightClickMenu, type MenuEntry } from '../components/ActionMenu'
 import { ErrorCallout } from '../components/Page'
+import { Pager } from '../components/Pager'
+import { PANE_PAGE_SIZE, usePageAddress, usePaging } from '../paging'
 import { methodColor, statusColor } from '../format'
 import { ConnectionPopover, ConnectionSettings, DecryptControl, formatCountdown, HostsDialog, ListenerBadge, useRemaining } from './TrafficControls'
 import { SessionView } from './SessionView'
@@ -47,14 +48,15 @@ export function TrafficPage() {
   const filtered = FILTERS.some((f) => !!filter[f.key]?.trim())
 
   const info = useQuery({ queryKey: ['traffic-info'], queryFn: trafficApi.info, refetchInterval: 10000 })
-  const sessions = useInfiniteQuery({
-    queryKey: ['traffic', filter],
-    queryFn: ({ pageParam }) => trafficApi.list(filter, pageParam),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => last.nextBeforeId ?? undefined,
+  // Live polls the page on screen, and only that page is ever loaded.
+  const { wantedPage, upTo } = usePageAddress()
+  const sessions = useQuery({
+    queryKey: ['traffic', filter, wantedPage, upTo],
+    queryFn: () => trafficApi.list(filter, wantedPage, upTo),
+    placeholderData: keepPreviousData,
+    refetchInterval: live ? 2000 : false,
   })
-  // Live: poll the first page only and merge it in, however far down the list has been scrolled.
-  useLiveHead(['traffic', filter], () => trafficApi.list(filter), live ? 2000 : false)
+  const paging = usePaging(sessions, PANE_PAGE_SIZE)
   const clear = useMutation({
     mutationFn: trafficApi.clear,
     onSuccess: () => {
@@ -79,8 +81,8 @@ export function TrafficPage() {
     { label: 'Copy host', icon: <CopyIcon />, onSelect: () => copyText(row.host) },
   ]
 
-  const rows = sessions.data?.pages.flatMap((p) => p.items) ?? []
-  const first = sessions.data?.pages[0]
+  const rows = sessions.data?.items ?? []
+  const first = sessions.data
   const empty = !!first && first.total === 0 && !filtered
 
   return (
@@ -160,22 +162,20 @@ export function TrafficPage() {
         </div>
 
         <div className="inbox-panes traffic-panes" data-has-selection={id ? '' : undefined}>
-          <div className="inbox-list-pane" role="list" aria-label="Recorded calls">
-            {sessions.isPending ? (
-              <Flex justify="center" p="6"><Spinner size="3" /></Flex>
-            ) : rows.length === 0 ? (
-              <ListPlaceholder filtered={filtered} onClear={() => setParams({})} />
-            ) : (
-              <>
-                {rows.map((row) => <Row key={row.id} row={row} selected={row.id === id} keep={keep} menu={() => rowMenu(row)} />)}
-                {sessions.hasNextPage && (
-                  <Flex justify="center" p="3">
-                    <Button variant="soft" color="gray" onClick={() => sessions.fetchNextPage()} loading={sessions.isFetchingNextPage}>
-                      Load older calls
-                    </Button>
-                  </Flex>
-                )}
-              </>
+          <div className="inbox-list-side">
+            <div key={paging.page} className="inbox-list-pane" role="list" aria-label="Recorded calls">
+              {sessions.isPending ? (
+                <Flex justify="center" p="6"><Spinner size="3" /></Flex>
+              ) : rows.length === 0 ? (
+                <ListPlaceholder filtered={filtered} onClear={() => setParams({})} />
+              ) : (
+                rows.map((row) => <Row key={row.id} row={row} selected={row.id === id} keep={keep} menu={() => rowMenu(row)} />)
+              )}
+            </div>
+            {paging.pageCount > 1 && (
+              <div className="inbox-pager">
+                <Pager compact page={paging.page} pageCount={paging.pageCount} onPage={paging.goToPage} disabled={paging.disabled} label={paging.range} />
+              </div>
             )}
           </div>
 

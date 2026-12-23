@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useLiveHead } from '../liveList'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Avatar, Badge, Box, Button, Callout, Code, DataList, Dialog, Flex, Heading, IconButton, Popover, Select, Spinner,
   Switch, Text, TextField, Tooltip,
@@ -13,6 +12,8 @@ import {
 import { copyText, RightClickMenu, type MenuEntry } from '../components/ActionMenu'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { ErrorCallout } from '../components/Page'
+import { Pager } from '../components/Pager'
+import { PANE_PAGE_SIZE, usePageAddress, usePaging } from '../paging'
 import {
   addressOf, displayName, initials, mailApi, mailUrls, shortTime, type MailFilter, type MailInfo, type MailSummary, type SearchField,
 } from './mailApi'
@@ -51,14 +52,15 @@ export function InboxPage() {
   const keep = params.toString() ? `?${params.toString()}` : ''
 
   const info = useQuery({ queryKey: ['mail-info'], queryFn: mailApi.info, refetchInterval: 15000 })
-  const mail = useInfiniteQuery({
-    queryKey: ['mail', filter],
-    queryFn: ({ pageParam }) => mailApi.list(filter, pageParam),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => last.nextBeforeId ?? undefined,
+  // Live polls the page on screen, and only that page is ever loaded.
+  const { wantedPage, upTo } = usePageAddress()
+  const mail = useQuery({
+    queryKey: ['mail', filter, wantedPage, upTo],
+    queryFn: () => mailApi.list(filter, wantedPage, upTo),
+    placeholderData: keepPreviousData,
+    refetchInterval: live ? 2000 : false,
   })
-  // Live: poll the first page only and merge it in, however far down the list has been scrolled.
-  useLiveHead(['mail', filter], () => mailApi.list(filter), live ? 2000 : false)
+  const paging = usePaging(mail, PANE_PAGE_SIZE)
 
   // The list and the unread badge; never the open message itself (opening it calls this).
   const refresh = () => {
@@ -98,8 +100,8 @@ export function InboxPage() {
     },
   })
 
-  const rows = mail.data?.pages.flatMap((p) => p.items) ?? []
-  const first = mail.data?.pages[0]
+  const rows = mail.data?.items ?? []
+  const first = mail.data
   const filtered = !!search.trim()
   const empty = !!first && first.total === 0 && !filtered
   const fieldInfo = FIELDS.find((f) => f.value === field)!
@@ -197,14 +199,14 @@ export function InboxPage() {
         </div>
 
         <div className="inbox-panes" data-has-selection={id ? '' : undefined}>
-          <div className="inbox-list-pane" role="list" aria-label="Messages">
-            {mail.isPending ? (
-              <Flex justify="center" p="6"><Spinner size="3" /></Flex>
-            ) : rows.length === 0 ? (
-              <ListPlaceholder filtered={filtered} field={field} onClear={() => setParams({})} />
-            ) : (
-              <>
-                {rows.map((row) => (
+          <div className="inbox-list-side">
+            <div key={paging.page} className="inbox-list-pane" role="list" aria-label="Messages">
+              {mail.isPending ? (
+                <Flex justify="center" p="6"><Spinner size="3" /></Flex>
+              ) : rows.length === 0 ? (
+                <ListPlaceholder filtered={filtered} field={field} onClear={() => setParams({})} />
+              ) : (
+                rows.map((row) => (
                   <RightClickMenu key={row.id} to={`/inbox/${row.id}${keep}`} entries={() => rowMenu(row)}>
                     <Link to={`/inbox/${row.id}${keep}`} className="inbox-row" role="listitem"
                       data-selected={row.id === id ? '' : undefined} aria-current={row.id === id ? 'true' : undefined}>
@@ -229,15 +231,13 @@ export function InboxPage() {
                       </div>
                     </Link>
                   </RightClickMenu>
-                ))}
-                {mail.hasNextPage && (
-                  <Flex justify="center" p="3">
-                    <Button variant="soft" color="gray" onClick={() => mail.fetchNextPage()} loading={mail.isFetchingNextPage}>
-                      Load older mail
-                    </Button>
-                  </Flex>
-                )}
-              </>
+                ))
+              )}
+            </div>
+            {paging.pageCount > 1 && (
+              <div className="inbox-pager">
+                <Pager compact page={paging.page} pageCount={paging.pageCount} onPage={paging.goToPage} disabled={paging.disabled} label={paging.range} />
+              </div>
             )}
           </div>
 
