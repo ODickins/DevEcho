@@ -407,7 +407,10 @@ function SettingsTab({ provider, draft, onChange, onDelete, deleting }: {
         <Flex justify="between" align="center" gap="4" wrap="wrap">
           <Flex direction="column" gap="1">
             <Text weight="medium">Export or delete</Text>
-            <Text size="2" color="gray">Export saves this provider as JSON, which Import and DevEcho__IdentitySeedFile read.</Text>
+            <Text size="2" color="gray">
+              Export saves this provider as JSON, which Import and DevEcho__IdentitySeedFile read.
+              {provider.config.apps.some((a) => a.clientSecret) && ' Client secrets are in the file as plain text.'}
+            </Text>
           </Flex>
           <Flex gap="3">
             <Button size="2" variant="soft" color="gray" asChild>
