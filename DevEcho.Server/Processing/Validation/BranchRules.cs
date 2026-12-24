@@ -29,6 +29,7 @@ public static partial class BranchRules
     {
         ResponseSetupFirstAndOnce(steps, prefix, errors);
         OneBodyWriter(steps, errors);
+        LastStepsLast(steps, errors);
         SavedNames(steps, errors);
         VarsReadBeforeSaved(steps, errors);
     }
@@ -60,6 +61,22 @@ public static partial class BranchRules
             }
 
             writer = step;
+        }
+    }
+
+    /// <summary>A step that looks at the finished response goes after every step that can still change it.</summary>
+    private static void LastStepsLast(IReadOnlyList<BranchStep> steps, ValidationErrors errors)
+    {
+        foreach (var step in steps.Where(s => s.Processor?.RunsLast == true))
+        {
+            if (steps.Take(step.Index).FirstOrDefault(s => s.Is(step.Type)) is { } first)
+            {
+                errors.TryAdd($"{step.Path}.type", $"{first.Label} already does this. A branch needs only one.");
+            }
+            else if (steps.Skip(step.Index + 1).FirstOrDefault(s => s.Processor is { RunsLast: false } p && p.Category != ProcessorCategories.Other) is { } later)
+            {
+                errors.TryAdd($"{step.Path}.type", $"Move this step to the end. {later.Label} comes after it and could still change the answer.");
+            }
         }
     }
 
@@ -111,6 +128,11 @@ public static partial class BranchRules
         var saves = steps.Select(SavedVars).ToList();
         for (var i = 0; i < steps.Count; i++)
         {
+            if (i > 0 && steps[i - 1].Is(CallFlowProcessor.TypeName))
+            {
+                break; // From here on, a name can also come from the called flow.
+            }
+
             var earlier = saves.Take(i).SelectMany(s => s).ToHashSet(StringComparer.OrdinalIgnoreCase);
             foreach (var (path, text) in Strings(steps[i].Settings, steps[i].Path))
             {
@@ -152,7 +174,7 @@ public static partial class BranchRules
             names.AddRange(fixedNames);
         }
 
-        if (step.Is(SetVariablesProcessor.TypeName) && step.Settings["variables"] is JsonArray rows)
+        if ((step.Is(SetVariablesProcessor.TypeName) ? step.Settings["variables"] : step.Is(CallFlowProcessor.TypeName) ? step.Settings["values"] : null) is JsonArray rows)
         {
             names.AddRange(rows.OfType<JsonObject>().Select(r => SettingsScope.AsText(r["name"])?.Trim()).OfType<string>().Where(n => n.Length > 0));
         }

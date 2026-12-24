@@ -143,6 +143,28 @@ public sealed class MessagesTests : IDisposable
     }
 
     [Fact]
+    public async Task Numbered_pages_hold_still_while_messages_arrive()
+    {
+        for (var i = 0; i < 5; i++)
+        {
+            await PostAsync("SMS", $"n{i}");
+        }
+
+        var first = await ListAsync("?page=1&take=2");
+        Assert.Equal(["n4", "n3"], first.Items.Select(m => m.Preview));
+        await PostAsync("SMS", "later");
+
+        var second = await ListAsync($"?page=2&take=2&upToId={first.Items[0].Id}");
+        Assert.Equal(["n2", "n1"], second.Items.Select(m => m.Preview));
+        Assert.Equal((5, 2), (second.Total, second.Page));
+
+        var past = await ListAsync("?page=99&take=4");
+        Assert.Equal(["n1", "n0"], past.Items.Select(m => m.Preview));
+        Assert.Equal(2, past.Page);
+        Assert.Null((await ListAsync()).Page);
+    }
+
+    [Fact]
     public async Task Deletes_one_or_all_and_leaves_mail_alone()
     {
         await _client.PostAsync("/admin/api/mail/sample", null, Token);

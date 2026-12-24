@@ -8,15 +8,24 @@ public sealed record CompiledBranch(FlowBranch Branch, IReadOnlyList<BranchCondi
 
 public sealed record CompiledFlow(Flow Flow, TemplateMatcher Matcher, int ParameterCount, IReadOnlyList<CompiledBranch> Branches);
 
+/// <summary>Every flow as it was at one moment, switched off ones too, for Call flow steps. A run keeps the one it started with.</summary>
+public sealed class FlowLookup(IReadOnlyDictionary<Guid, Lazy<CompiledFlow?>> flows)
+{
+    public static readonly FlowLookup Empty = new(new Dictionary<Guid, Lazy<CompiledFlow?>>());
+
+    /// <summary>Null when we don't have the flow, or can't read it.</summary>
+    public CompiledFlow? Find(Guid id) => flows.GetValueOrDefault(id)?.Value;
+}
+
 public sealed record FlowMatch(CompiledFlow Flow, IReadOnlyDictionary<string, string?> RouteValues);
 
 /// <summary>
-/// Keeps the enabled flows in memory, compiled into route matchers. The admin API calls
+/// Keeps the flows in memory: the enabled ones (in groups that are on) compiled into route matchers. The admin API calls
 /// <see cref="Invalidate"/> after every change so the next request reloads them.
 /// </summary>
 public sealed class FlowCache(IDbContextFactory<DevEchoDbContext> dbFactory, ILogger<FlowCache>? logger = null)
 {
-    private sealed record Snapshot(long Version, IReadOnlyList<CompiledFlow> Flows);
+    private sealed record Snapshot(long Version, IReadOnlyList<CompiledFlow> Flows, IReadOnlyList<Flow> All, IReadOnlyDictionary<Guid, Lazy<CompiledFlow?>> ById);
 
     private readonly SemaphoreSlim _loadLock = new(1, 1);
     private volatile Snapshot? _snapshot;
@@ -28,11 +37,21 @@ public sealed class FlowCache(IDbContextFactory<DevEchoDbContext> dbFactory, ILo
     /// </summary>
     public void Invalidate() => Interlocked.Increment(ref _version);
 
-    public async Task<IReadOnlyList<CompiledFlow>> GetFlowsAsync(CancellationToken cancellationToken)
+    /// <summary>The flows requests can reach, in the order they are tried.</summary>
+    public async Task<IReadOnlyList<CompiledFlow>> GetFlowsAsync(CancellationToken cancellationToken) => (await LoadAsync(cancellationToken)).Flows;
+
+    /// <summary>Every flow, switched off ones too. Shared, so don't change them.</summary>
+    public async Task<IReadOnlyList<Flow>> GetAllAsync(CancellationToken cancellationToken) => (await LoadAsync(cancellationToken)).All;
+
+    /// <summary>The flows Call flow steps can run.</summary>
+    public async Task<FlowLookup> LookupAsync(CancellationToken cancellationToken) =>
+        new((await LoadAsync(cancellationToken)).ById);
+
+    private async Task<Snapshot> LoadAsync(CancellationToken cancellationToken)
     {
         if (_snapshot is { } cached && cached.Version == Interlocked.Read(ref _version))
         {
-            return cached.Flows;
+            return cached;
         }
 
         await _loadLock.WaitAsync(cancellationToken);
@@ -40,25 +59,27 @@ public sealed class FlowCache(IDbContextFactory<DevEchoDbContext> dbFactory, ILo
         {
             if (_snapshot is { } loaded && loaded.Version == Interlocked.Read(ref _version))
             {
-                return loaded.Flows;
+                return loaded;
             }
 
             var version = Interlocked.Read(ref _version);
             await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
             var flows = await db.Flows
                 .AsNoTracking()
-                .Where(f => f.Enabled)
+                .Include(f => f.Group)
                 .Include(f => f.Branches.OrderBy(b => b.Order))
                 .ThenInclude(b => b.Processors.OrderBy(p => p.Order))
                 .AsSplitQuery()
                 .ToListAsync(cancellationToken);
 
-            var compiled = BestFirst(flows.Select(TryCompile).OfType<CompiledFlow>());
+            // The switched off ones are only compiled when something calls them.
+            var byId = flows.ToDictionary(f => f.Id, f => new Lazy<CompiledFlow?>(() => TryCompile(f)));
+            var compiled = BestFirst(flows.Where(f => f.Enabled && (f.Group is null or { Enabled: true })).Select(f => byId[f.Id].Value).OfType<CompiledFlow>());
 
             // Tagged with the version read before loading: if the flows changed meanwhile, the next call loads again.
-            _snapshot = new Snapshot(version, compiled);
-
-            return compiled;
+            var snapshot = new Snapshot(version, compiled, flows, byId);
+            _snapshot = snapshot;
+            return snapshot;
         }
         finally
         {
@@ -75,23 +96,22 @@ public sealed class FlowCache(IDbContextFactory<DevEchoDbContext> dbFactory, ILo
             .ThenBy(f => f.Flow.Name, StringComparer.OrdinalIgnoreCase),
     ];
 
-    /// <summary>
-    /// The flows as they would be with <paramref name="draft"/> saved. A draft that is switched off goes first instead:
-    /// real requests never reach it, and testing it before switching it on is the point.
-    /// </summary>
-    private static List<CompiledFlow> WithDraft(IReadOnlyList<CompiledFlow> flows, CompiledFlow draft)
+    /// <summary>The flows a request may go to, going by the headers that ask for a flow or a group.</summary>
+    public async Task<FlowPick> PickAsync(IReadOnlyDictionary<string, string> headers, CancellationToken cancellationToken)
     {
-        var others = flows.Where(f => f.Flow.Id != draft.Flow.Id);
-        return draft.Flow.Enabled ? BestFirst(others.Append(draft)) : [draft, .. others];
+        var snapshot = await LoadAsync(cancellationToken);
+        return FlowPick.FromHeaders(headers, snapshot.Flows, snapshot.All);
     }
 
-    /// <summary>All enabled flows whose method and path match, best first.</summary>
-    /// <param name="draft">A flow from the editor (Test and Debug) that takes the place of its saved version.</param>
-    public async Task<IReadOnlyList<FlowMatch>> MatchAsync(string method, PathString path, CancellationToken cancellationToken, CompiledFlow? draft = null)
+    /// <summary>The flows whose method and path match, best first, as they would be with <paramref name="draft"/> saved and switched on.</summary>
+    public async Task<IReadOnlyList<FlowMatch>> MatchWithAsync(CompiledFlow draft, string method, PathString path, CancellationToken cancellationToken) =>
+        Match(BestFirst((await GetFlowsAsync(cancellationToken)).Where(f => f.Flow.Id != draft.Flow.Id).Append(draft)), method, path);
+
+    /// <summary>The ones of <paramref name="flows"/> whose method and path match, in the same order.</summary>
+    public static IReadOnlyList<FlowMatch> Match(IReadOnlyList<CompiledFlow> flows, string method, PathString path)
     {
         var matches = new List<FlowMatch>();
-        var flows = await GetFlowsAsync(cancellationToken);
-        foreach (var candidate in draft is null ? flows : WithDraft(flows, draft))
+        foreach (var candidate in flows)
         {
             if (!MethodMatches(candidate.Flow.Method, method))
             {

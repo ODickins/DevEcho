@@ -36,7 +36,8 @@ public sealed class StoreProcessor(ScribanRenderer renderer) : Processor<StoreSe
         Field.Text("storeName", "Store name", "default", "Read it in any template as store.<name>[key].<field>, and in Template conditions.") with { Required = true },
         Field.Select("scope", "Shared with", ["all=All flows", "flow=This flow"]),
         Field.ScribanLine("key", "Key", "", "Which record to change: a fixed name such as counter, or a template such as {{ request.json.id }} for one record per id.") with { Required = true },
-        Field.Select("forgetAfter", "Forget after", ["01:00:00=1 hour", "00:10:00=10 minutes", "1.00:00:00=1 day", "7.00:00:00=7 days", "=Never"]),
+        Field.Select("forgetAfter", "Forget after", ["01:00:00=1 hour", "00:10:00=10 minutes", "1.00:00:00=1 day", "7.00:00:00=7 days", "=Never"],
+            "Counts from when the record goes quiet: each time this step changes it, the time starts again."),
         new("actions", "Do this", ProcessorFieldKinds.Rows, new JsonArray(),
             "Put this step after the body writer to save response.body or response.json. Values that render as JSON numbers, objects or lists are stored as such.",
             Columns:

@@ -1,21 +1,23 @@
-import { useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { useMemo, useState, type CSSProperties } from 'react'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import {
-  Badge, Box, Button, Callout, Card, Code, Flex, Grid, Heading, ScrollArea, Text, Tooltip,
+  Badge, Box, Button, Callout, Card, Code, Flex, Grid, Heading, Link as RadixLink, ScrollArea, Text, Tooltip,
 } from '@radix-ui/themes'
 import * as Collapsible from '@radix-ui/react-collapsible'
 import {
   CheckCircledIcon, ReloadIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CrossCircledIcon,
-  CounterClockwiseClockIcon, ExclamationTriangleIcon,
+  CounterClockwiseClockIcon, ExclamationTriangleIcon, PlusIcon,
 } from '@radix-ui/react-icons'
 import { api, flowToInput, historyBodyUrl, type StepLog, type StoredBody } from '../api'
 import { base64ToBytes } from '../body'
 import { BodyViewer } from '../components/BodyViewer'
+import { HistoryFlowDialog } from '../components/HistoryFlowDialog'
 import { TestDialog } from '../components/TestDialog'
 import { HeaderTable } from '../components/HeaderTable'
+import { SpecMismatch, StepIcon } from '../components/StepOutcome'
 import { formatTime, methodColor, prettyBody, statusColor } from '../format'
-import { useMemo } from 'react'
+import { stepNumbers } from '../flowCalls'
 import { EmptyState, LoadingState, PageBody, PageHeader, SectionLabel } from '../components/Page'
 
 /** The flow id of a request sent from the editor of a flow that has not been saved yet. */
@@ -26,18 +28,22 @@ export function HistoryDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const [params] = useSearchParams()
+  const location = useLocation()
   const scope = {
     flowId: params.get('flowId') ?? undefined,
     unmatched: params.get('unmatched') === 'true' || undefined,
   }
   const scopeQuery = params.toString() ? `?${params.toString()}` : ''
-  const listUrl = scope.flowId ? `/history?flowId=${scope.flowId}` : '/history'
+  // Opened from the list: go back to the same page and filters, also after a few Newer/Older clicks.
+  const listQuery = (location.state as { listQuery?: string } | null)?.listQuery
+  const listUrl = listQuery !== undefined ? `/history${listQuery}` : scope.flowId ? `/history?flowId=${scope.flowId}` : '/history'
 
   const entry = useQuery({
     queryKey: ['history-entry', id, scope.flowId, scope.unmatched],
     queryFn: () => api.historyEntry(id!, scope),
   })
   const data = entry.data
+  const numbers = useMemo(() => stepNumbers(data?.steps ?? []), [data?.steps])
   // Test and Debug can run a flow that was never saved: it has a name but no page.
   const flowId = data?.flowId === UNSAVED_FLOW ? undefined : data?.flowId
   const flow = useQuery({
@@ -50,7 +56,7 @@ export function HistoryDetailPage() {
   const replay = data && flow.data ? (
     <TestDialog
       key={data.id}
-      flow={flowToInput(flow.data)}
+      flow={{ ...flowToInput(flow.data), group: undefined }}
       initial={data}
       trigger={<Button variant="soft"><ReloadIcon /> Replay</Button>}
     />
@@ -60,19 +66,31 @@ export function HistoryDetailPage() {
     </Tooltip>
   )
 
+  const [creating, setCreating] = useState(false)
+  const callback = data?.kind === 'callback'
+  const createFlow = (
+    <Tooltip content={callback ? 'We made this call ourselves, so there is no incoming request to answer' : 'Make a flow that answers this request'}>
+      <Button color="green" variant={data && !data.flowId ? 'solid' : 'soft'} disabled={!data || callback} onClick={() => setCreating(true)}>
+        <PlusIcon /> Create flow from this
+      </Button>
+    </Tooltip>
+  )
+
   const actions = (
     <>
       <Flex gap="1">
         <Button variant="outline" color="gray" highContrast disabled={!data?.newerId}
-          onClick={() => navigate(`/history/${data!.newerId}${scopeQuery}`)}>
+          onClick={() => navigate(`/history/${data!.newerId}${scopeQuery}`, { state: location.state })}>
           <ChevronLeftIcon /> Newer
         </Button>
         <Button variant="outline" color="gray" highContrast disabled={!data?.olderId}
-          onClick={() => navigate(`/history/${data!.olderId}${scopeQuery}`)}>
+          onClick={() => navigate(`/history/${data!.olderId}${scopeQuery}`, { state: location.state })}>
           Older <ChevronRightIcon />
         </Button>
       </Flex>
       {replay}
+      {createFlow}
+      {data && <HistoryFlowDialog key={data.id} id={data.id} matched={!!data.flowId} open={creating} onOpenChange={setCreating} />}
     </>
   )
 
@@ -165,6 +183,7 @@ export function HistoryDetailPage() {
             )}
 
             {data.error && <ErrorDetails error={data.error} />}
+            <SpecMismatch steps={data.steps ?? []} />
 
             {/* Request above response, full width, so wide bodies have room. */}
             <Grid columns="1" gap="4">
@@ -182,7 +201,7 @@ export function HistoryDetailPage() {
               <Flex direction="column" gap="2">
                 <TraceRow ok label="Matched flow" detail={data.flowName ?? 'No flow matched, so we returned the 404 echo'} />
                 {data.flowName && <TraceRow ok label="Chose branch" detail={data.branchName ?? 'None'} />}
-                {(data.steps ?? []).map((step, i) => <StepRow key={i} index={i} step={step} />)}
+                {(data.steps ?? []).map((step, i) => <StepRow key={i} number={numbers[i]} step={step} />)}
               </Flex>
             </Card>
           </Flex>
@@ -228,16 +247,16 @@ function TraceRow({ ok, label, detail }: { ok: boolean; label: string; detail: s
   )
 }
 
-function StepRow({ index, step }: { index: number; step: StepLog }) {
-  const hasOutput = step.success && step.statusCode !== null
+function StepRow({ number, step }: { number: string; step: StepLog }) {
+  const hasOutput = step.success && !step.skipped && step.statusCode !== null
   return (
     <Collapsible.Root>
-      <Box style={{ border: '1px solid var(--gray-a4)', borderRadius: 'var(--radius-3)' }}>
+      <Box className="nested-step" style={{ '--depth': step.depth ?? 0, border: '1px solid var(--gray-a4)', borderRadius: 'var(--radius-3)' } as CSSProperties}>
         <Collapsible.Trigger asChild disabled={!hasOutput}>
           <Flex gap="3" align="center" px="4" py="3" className={hasOutput ? 'clickable-row' : undefined}
             style={{ borderRadius: 'var(--radius-3)' }}>
-            {step.success ? <CheckCircledIcon color="var(--green-9)" /> : <CrossCircledIcon color="var(--red-9)" />}
-            <Text size="2" weight="medium" className="trace-label">Step {index + 1}</Text>
+            <StepIcon step={step} />
+            <Text size="2" weight="medium" className="trace-label">Step {number}</Text>
             <Text size="2" style={{ flexGrow: 1 }}>
               {step.name}
               {step.note && <Text color="gray"> · {step.note}</Text>}
@@ -250,13 +269,15 @@ function StepRow({ index, step }: { index: number; step: StepLog }) {
         </Collapsible.Trigger>
         {hasOutput && (
           <Collapsible.Content>
-            <Box px="4" pb="4">
+            <Box p="4" style={{ borderTop: '1px solid var(--gray-a4)' }}>
               <Text as="div" size="2" weight="medium" color="gray" mb="2">Output, which the next step sees as <Code size="1">previous</Code></Text>
               {step.contentType && <Text as="p" size="1" color="gray" mb="1">Content type: {step.contentType}</Text>}
               {step.headers && Object.keys(step.headers).length > 0 && (
                 <Box mb="2"><HeaderTable headers={step.headers} maxHeight={200} /></Box>
               )}
-              <BodyBlock body={step.body} />
+              {step.calledFlowId
+                ? <CalledFlow step={step} />
+                : <BodyBlock body={step.body} />}
               {step.snapshot && (
                 <>
                   <Text as="div" size="2" weight="medium" color="gray" mt="4" mb="2">
@@ -270,6 +291,15 @@ function StepRow({ index, step }: { index: number; step: StepLog }) {
         )}
       </Box>
     </Collapsible.Root>
+  )
+}
+
+/** The flow a Call flow step ran. Its steps, listed below it, hold the bodies. */
+function CalledFlow({ step }: { step: StepLog }) {
+  return (
+    <Text as="p" size="2">
+      Called <RadixLink asChild><Link to={`/flows/${step.calledFlowId}`}>{step.calledFlow}</Link></RadixLink>. The steps below it show the body as each one left it.
+    </Text>
   )
 }
 

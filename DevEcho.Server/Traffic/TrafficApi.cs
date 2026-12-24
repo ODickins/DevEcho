@@ -1,3 +1,4 @@
+using DevEcho.Server.Admin;
 using System.IO.Compression;
 using System.Text.Json;
 using DevEcho.Server.Data;
@@ -23,7 +24,8 @@ public sealed record TrafficSummaryDto(
     string? Method, string? Url, int? StatusCode, string? Upgrade, string? ResponseContentType,
     long RequestBodySize, long ResponseBodySize, long BytesSent, long BytesReceived, double? DurationMs, int FrameCount, string? Error);
 
-public sealed record TrafficPageDto(IReadOnlyList<TrafficSummaryDto> Items, Guid? NextBeforeId, int Total);
+/// <param name="Page">The page these are from, when a page number was asked for: the last one when that is past the end.</param>
+public sealed record TrafficPageDto(IReadOnlyList<TrafficSummaryDto> Items, Guid? NextBeforeId, int Total, int? Page = null);
 
 public sealed record TrafficHeaderDto(string Name, string Value);
 
@@ -129,11 +131,18 @@ public static class TrafficApi
             });
         });
 
-        traffic.MapGet("/sessions", async (TrafficDbContext db, string? host, string? clientIp, string? serverIp, Guid? beforeId, int? take, CancellationToken ct) =>
+        traffic.MapGet("/sessions", async (TrafficDbContext db, string? host, string? clientIp, string? serverIp, Guid? beforeId, Guid? upToId, int? page, int? take, CancellationToken ct) =>
         {
             var pageSize = Math.Clamp(take ?? 100, 1, 500);
             var query = Filter(db.Sessions.AsNoTracking(), host, clientIp, serverIp);
+            // Numbered pages shift down with every new arrival, so whoever pages through them can pin the newest one.
+            if (upToId is { } upTo)
+            {
+                query = query.Where(s => s.Id <= upTo);
+            }
+
             var total = await query.CountAsync(ct);
+            var (shownPage, skip) = PageNumbers.Locate(page, total, pageSize);
             if (beforeId is { } before)
             {
                 query = query.Where(s => s.Id < before);
@@ -141,6 +150,7 @@ public static class TrafficApi
 
             var items = await query
                 .OrderByDescending(s => s.Id)
+                .Skip(skip)
                 .Take(pageSize + 1)
                 .Select(s => new TrafficSummaryDto(
                     s.Id, s.StartedAt, s.Kind, s.State, s.ClientIp, s.Host, s.Port, s.ServerIp, s.Method, s.Url, s.StatusCode,
@@ -154,7 +164,7 @@ public static class TrafficApi
                 items.RemoveAt(items.Count - 1);
             }
 
-            return new TrafficPageDto(items, hasMore ? items[^1].Id : null, total);
+            return new TrafficPageDto(items, hasMore ? items[^1].Id : null, total, shownPage);
         });
 
         traffic.MapGet("/sessions/{id:guid}", async (Guid id, string? host, string? clientIp, string? serverIp, TrafficDbContext db, CancellationToken ct) =>

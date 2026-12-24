@@ -38,19 +38,24 @@ public static partial class AdminApi
 
         // Creates a flow per endpoint, through the same checks and conflict choices as Import.
         openApi.MapPost("/import", async (OpenApiImportInput input, DevEchoDbContext db, ProcessorRegistry registry, FlowValidator validator,
-            SecretProtector secrets, FileStore files, FlowCache cache, TimeProvider time, CancellationToken ct) =>
+            SecretProtector secrets, FileStore files, FlowVersions versions, FlowCache cache, TimeProvider time, CancellationToken ct) =>
         {
             try
             {
                 var spec = OpenApiSpec.Parse(input.Text);
                 var wanted = input.Endpoints?.ToHashSet(StringComparer.Ordinal);
                 var endpoints = spec.Endpoints.Where(e => wanted is null || wanted.Contains(e.Id)).ToList();
+                if (GroupNameProblem(input.Group) is { } groupProblem)
+                {
+                    return ValidationProblem(new Dictionary<string, string[]> { ["group"] = [groupProblem] });
+                }
+
                 if (endpoints.Count == 0)
                 {
                     return SpecProblem("Pick at least one endpoint to import.");
                 }
 
-                var builder = new OpenApiFlowBuilder(spec, input.PathPrefix ?? spec.BasePath, input.UseExamples);
+                var builder = new OpenApiFlowBuilder(spec, input.PathPrefix ?? spec.BasePath, input.UseExamples, input.CheckAnswers ? OpenApiContract.ParseLarge(input.Text!) : null);
 
                 // Specs can list one route twice (AWS ones tell operations apart after a # or ?). A flow has only
                 // method and path to go by, so the first one is imported and the others are reported.
@@ -61,7 +66,7 @@ public static partial class AdminApi
                 {
                     if (routes.TryAdd(RouteKey(endpoint.Method, builder.PathOf(endpoint)), endpoint.Id))
                     {
-                        flows.Add(builder.Build(endpoint));
+                        flows.Add(builder.Build(endpoint) with { Group = input.Group });
                         continue;
                     }
 
@@ -69,7 +74,7 @@ public static partial class AdminApi
                     repeated.Add(new FlowImportProblem(-1, endpoint.Id, new Dictionary<string, string[]> { ["pathTemplate"] = [message] }, message));
                 }
 
-                var result = await ImportAsync(flows, input.OnConflict ?? "skip", db, registry, validator, secrets, files, paths, time.GetUtcNow().UtcDateTime, ct);
+                var result = await ImportAsync(flows, input.OnConflict ?? "skip", db, registry, validator, secrets, files, versions, paths, time.GetUtcNow().UtcDateTime, ct, keepGroups: true);
                 cache.Invalidate();
                 return Results.Ok(result with
                 {
@@ -187,4 +192,6 @@ public sealed record OpenApiEndpointDto(string Id, string Method, string Path, s
 /// <param name="PathPrefix">In front of every path; null uses the spec's own base path and "" uses none.</param>
 /// <param name="UseExamples">Answer with the spec's examples where it has them, instead of fake data.</param>
 /// <param name="OnConflict">skip | replace | keep, as for Import.</param>
-public sealed record OpenApiImportInput(string? Text, IReadOnlyList<string>? Endpoints = null, string? PathPrefix = null, bool UseExamples = false, string? OnConflict = null);
+/// <param name="Group">Group to put the flows in, made if it doesn't exist. Empty for none. Flows that are replaced stay in the group they're in.</param>
+public sealed record OpenApiImportInput(string? Text, IReadOnlyList<string>? Endpoints = null, string? PathPrefix = null, bool UseExamples = false, string? OnConflict = null,
+    bool CheckAnswers = false, string? Group = null);

@@ -1,5 +1,5 @@
 import { Badge, Box, Button, Callout, Code, Dialog, Flex, IconButton, ScrollArea, Text } from '@radix-ui/themes'
-import { CheckCircledIcon, Cross2Icon, DownloadIcon, ExclamationTriangleIcon, TrashIcon } from '@radix-ui/react-icons'
+import { ArchiveIcon, CheckCircledIcon, Cross2Icon, DownloadIcon, ExclamationTriangleIcon, TrashIcon } from '@radix-ui/react-icons'
 import type { Flow } from '../api'
 import { methodColor } from '../format'
 
@@ -15,13 +15,14 @@ export function saveFile(text: string, fileName: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-/** The bar over the table while selecting: count, select all, export, delete, and always a way out. */
-export function SelectionBar({ count, matching, allMatchingSelected, onSelectAll, onClear, onExport, exporting, onDelete, onDone }: {
+/** The bar over the table while selecting: count, select all, move, export, delete, and always a way out. */
+export function SelectionBar({ count, matching, allMatchingSelected, onSelectAll, onClear, onMove, onExport, exporting, onDelete, onDone }: {
   count: number
   matching: number
   allMatchingSelected: boolean
   onSelectAll: () => void
   onClear: () => void
+  onMove: () => void
   onExport: () => void
   exporting: boolean
   onDelete: () => void
@@ -38,6 +39,9 @@ export function SelectionBar({ count, matching, allMatchingSelected, onSelectAll
           {count > 0 && <Button variant="ghost" size="2" color="gray" onClick={onClear}>Deselect all</Button>}
         </Flex>
         <Flex gap="2" align="center" wrap="wrap">
+          <Button variant="soft" disabled={count === 0} onClick={onMove}>
+            <ArchiveIcon /> Move to group
+          </Button>
           <Button variant="soft" disabled={count === 0} loading={exporting} onClick={onExport}>
             <DownloadIcon /> Export selected
           </Button>
@@ -52,14 +56,21 @@ export function SelectionBar({ count, matching, allMatchingSelected, onSelectAll
 }
 
 /** After an export: where the file went, and which environment variables its secrets need. */
-export function ExportedCallout({ count, fileName, envNames, onClose }: { count: number; fileName: string; envNames: string[]; onClose: () => void }) {
+export function ExportedCallout({ count, called, fileName, envNames, onClose }: {
+  count: number
+  /** How many more came along because the picked ones call them. */
+  called: number
+  fileName: string
+  envNames: string[]
+  onClose: () => void
+}) {
   return (
     <Callout.Root color={envNames.length ? 'amber' : 'green'} variant="surface">
       <Callout.Icon>{envNames.length ? <ExclamationTriangleIcon /> : <CheckCircledIcon />}</Callout.Icon>
       <Flex direction="column" gap="2" style={{ gridColumn: '2' }}>
         <Flex justify="between" align="start" gap="3">
           <Callout.Text>
-            Exported {count} flow{count === 1 ? '' : 's'} to <Code>{fileName}</Code>. Load it with Import, or point{' '}
+            Exported {count} flow{count === 1 ? '' : 's'}{called > 0 && `, and ${called} more they call,`} to <Code>{fileName}</Code>. Load it with Import, or point{' '}
             <Code>DevEcho__SeedFile</Code> at it to add the flows when the server starts.
           </Callout.Text>
           <IconButton size="1" variant="ghost" color="gray" aria-label="Close" onClick={onClose}><Cross2Icon /></IconButton>

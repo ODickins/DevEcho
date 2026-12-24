@@ -19,6 +19,14 @@ public sealed class EchoExchange(HttpContext http, RequestData request, long sta
     /// <summary>How many flows matched the method and path, whether or not one of their branches applied.</summary>
     public int PathMatches { get; set; }
 
+    /// <summary>The flows the request could go to.</summary>
+    public FlowPick? Pick { get; set; }
+
+    /// <summary>
+    /// Test and Debug: the flow that answers this request when it doesn't ask for one by id, when that is another than the one tested.
+    /// </summary>
+    public string? UsualFlowName { get; set; }
+
     /// <summary>The flow that answered; null when none did.</summary>
     public Flow? Flow { get; private set; }
     public FlowRunResult? Result { get; private set; }

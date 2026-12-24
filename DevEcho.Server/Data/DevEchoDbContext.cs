@@ -6,8 +6,10 @@ namespace DevEcho.Server.Data;
 public sealed class DevEchoDbContext(DbContextOptions<DevEchoDbContext> options) : DbContext(options)
 {
     public DbSet<Flow> Flows => Set<Flow>();
+    public DbSet<FlowGroup> FlowGroups => Set<FlowGroup>();
     public DbSet<FlowBranch> FlowBranches => Set<FlowBranch>();
     public DbSet<FlowProcessor> FlowProcessors => Set<FlowProcessor>();
+    public DbSet<FlowVersion> FlowVersions => Set<FlowVersion>();
     public DbSet<HistoryEntry> History => Set<HistoryEntry>();
     public DbSet<HistoryTag> HistoryTags => Set<HistoryTag>();
     public DbSet<StoredFile> Files => Set<StoredFile>();
@@ -33,6 +35,18 @@ public sealed class DevEchoDbContext(DbContextOptions<DevEchoDbContext> options)
                 .WithOne()
                 .HasForeignKey(b => b.FlowId)
                 .OnDelete(DeleteBehavior.Cascade);
+            // Deleting a group keeps its flows.
+            e.HasOne(x => x.Group)
+                .WithMany()
+                .HasForeignKey(x => x.GroupId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<FlowGroup>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(FlowGroup.MaxNameLength).IsRequired().UseCollation("NOCASE");
+            e.HasIndex(x => x.Name).IsUnique();
         });
 
         modelBuilder.Entity<FlowBranch>(e =>
@@ -52,6 +66,26 @@ public sealed class DevEchoDbContext(DbContextOptions<DevEchoDbContext> options)
             e.Property(x => x.Type).HasMaxLength(100).IsRequired();
             e.Property(x => x.Name).HasMaxLength(FlowProcessorLimits.NameLength);
             e.HasIndex(x => new { x.BranchId, x.Order });
+        });
+
+        modelBuilder.Entity<FlowVersion>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.ReplacedBy).HasMaxLength(16).IsRequired();
+            e.Property(x => x.Summary).HasMaxLength(FlowVersion.MaxSummaryLength).IsRequired();
+            e.HasOne<Flow>().WithMany().HasForeignKey(x => x.FlowId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.FlowId, x.Id });
+
+            // The content goes last, so listing versions never walks its overflow pages (see History).
+            var order = 0;
+            e.Property(x => x.Id).HasColumnOrder(order++);
+            e.Property(x => x.FlowId).HasColumnOrder(order++);
+            e.Property(x => x.ReplacedAt).HasColumnOrder(order++);
+            e.Property(x => x.ReplacedBy).HasColumnOrder(order++);
+            e.Property(x => x.Summary).HasColumnOrder(order++);
+            e.Property(x => x.Size).HasColumnOrder(order++);
+            e.Property(x => x.Content).HasColumnOrder(order);
         });
 
         modelBuilder.Entity<HistoryTag>(e =>

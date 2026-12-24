@@ -73,7 +73,10 @@ internal sealed class SchemaShape
     public bool IsScalar => Type is JsonSchemaType.String or JsonSchemaType.Integer or JsonSchemaType.Number or JsonSchemaType.Boolean;
 
     /// <summary>The same kind of value with nothing in it, for a schema that would otherwise never end.</summary>
-    public SchemaShape Emptied() => new() { _types = Type, MaxItems = 0, Xml = Xml };
+    public SchemaShape Emptied() => new() { _types = Type, MaxItems = 0, Xml = Xml, IsLeftOut = _types.HasFlag(JsonSchemaType.Null) };
+
+    /// <summary>Emptied, and null is allowed: that fits the schema where an object with nothing in it may not.</summary>
+    public bool IsLeftOut { get; private init; }
 
     public static SchemaShape? From(IOpenApiSchema? schema)
     {

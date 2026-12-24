@@ -1,19 +1,21 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useLiveHead } from '../liveList'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Badge, Box, Button, Callout, Code, Dialog, Flex, Heading, IconButton, Spinner, Switch, Text, TextField, Tooltip,
 } from '@radix-ui/themes'
 import {
-  ArrowRightIcon, Cross2Icon, ExclamationTriangleIcon, GlobeIcon, LightningBoltIcon, LockClosedIcon, LockOpen1Icon,
-  MagnifyingGlassIcon, ReloadIcon, TrashIcon,
+  ArrowRightIcon, CopyIcon, Cross2Icon, ExclamationTriangleIcon, GlobeIcon, LightningBoltIcon, LockClosedIcon, LockOpen1Icon,
+  MagnifyingGlassIcon, MixerHorizontalIcon, ReloadIcon, TrashIcon,
 } from '@radix-ui/react-icons'
+import { copyText, RightClickMenu, type MenuEntry } from '../components/ActionMenu'
 import { ErrorCallout } from '../components/Page'
+import { Pager } from '../components/Pager'
+import { PANE_PAGE_SIZE, usePageAddress, usePaging } from '../paging'
 import { methodColor, statusColor } from '../format'
 import { ConnectionPopover, ConnectionSettings, DecryptControl, formatCountdown, HostsDialog, ListenerBadge, useRemaining } from './TrafficControls'
 import { SessionView } from './SessionView'
-import { formatBytes, formatDuration, pathOf, trafficApi, type TrafficFilter, type TrafficInfo, type TrafficSummary } from './trafficApi'
+import { canReplay, formatBytes, formatDuration, pathOf, trafficApi, type TrafficFilter, type TrafficInfo, type TrafficSummary } from './trafficApi'
 import '../mail/inbox.css'
 import './traffic.css'
 
@@ -46,14 +48,15 @@ export function TrafficPage() {
   const filtered = FILTERS.some((f) => !!filter[f.key]?.trim())
 
   const info = useQuery({ queryKey: ['traffic-info'], queryFn: trafficApi.info, refetchInterval: 10000 })
-  const sessions = useInfiniteQuery({
-    queryKey: ['traffic', filter],
-    queryFn: ({ pageParam }) => trafficApi.list(filter, pageParam),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => last.nextBeforeId ?? undefined,
+  // Live polls the page on screen, and only that page is ever loaded.
+  const { wantedPage, upTo } = usePageAddress()
+  const sessions = useQuery({
+    queryKey: ['traffic', filter, wantedPage, upTo],
+    queryFn: () => trafficApi.list(filter, wantedPage, upTo),
+    placeholderData: keepPreviousData,
+    refetchInterval: live ? 2000 : false,
   })
-  // Live: poll the first page only and merge it in, however far down the list has been scrolled.
-  useLiveHead(['traffic', filter], () => trafficApi.list(filter), live ? 2000 : false)
+  const paging = usePaging(sessions, PANE_PAGE_SIZE)
   const clear = useMutation({
     mutationFn: trafficApi.clear,
     onSuccess: () => {
@@ -62,8 +65,24 @@ export function TrafficPage() {
     },
   })
 
-  const rows = sessions.data?.pages.flatMap((p) => p.items) ?? []
-  const first = sessions.data?.pages[0]
+  const replay = useMutation({
+    mutationFn: trafficApi.replay,
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: ['traffic'] })
+      navigate(`/traffic/${result.id}`)
+    },
+  })
+  const rowMenu = (row: TrafficSummary): MenuEntry[] => [
+    { label: 'Replay', icon: <ReloadIcon />, disabled: !canReplay(row), onSelect: () => replay.mutate(row.id) },
+    row.host !== filter.host
+      && { label: 'Only show this host', icon: <MixerHorizontalIcon />, onSelect: () => setParams(toParams({ ...text, host: row.host }), { replace: true }) },
+    'separator',
+    { label: 'Copy URL', icon: <CopyIcon />, disabled: !row.url, onSelect: () => copyText(row.url ?? '') },
+    { label: 'Copy host', icon: <CopyIcon />, onSelect: () => copyText(row.host) },
+  ]
+
+  const rows = sessions.data?.items ?? []
+  const first = sessions.data
   const empty = !!first && first.total === 0 && !filtered
 
   return (
@@ -89,6 +108,7 @@ export function TrafficPage() {
       {info.data?.error && <ErrorCallout>{info.data.error}</ErrorCallout>}
       {sessions.isError && <ErrorCallout>{sessions.error.message}</ErrorCallout>}
       {clear.error && <ErrorCallout>{clear.error.message}</ErrorCallout>}
+      {replay.error && <ErrorCallout>{replay.error.message}</ErrorCallout>}
 
       <div className="inbox-client">
         <div className="inbox-toolbar">
@@ -142,22 +162,20 @@ export function TrafficPage() {
         </div>
 
         <div className="inbox-panes traffic-panes" data-has-selection={id ? '' : undefined}>
-          <div className="inbox-list-pane" role="list" aria-label="Recorded calls">
-            {sessions.isPending ? (
-              <Flex justify="center" p="6"><Spinner size="3" /></Flex>
-            ) : rows.length === 0 ? (
-              <ListPlaceholder filtered={filtered} onClear={() => setParams({})} />
-            ) : (
-              <>
-                {rows.map((row) => <Row key={row.id} row={row} selected={row.id === id} keep={keep} />)}
-                {sessions.hasNextPage && (
-                  <Flex justify="center" p="3">
-                    <Button variant="soft" color="gray" onClick={() => sessions.fetchNextPage()} loading={sessions.isFetchingNextPage}>
-                      Load older calls
-                    </Button>
-                  </Flex>
-                )}
-              </>
+          <div className="inbox-list-side">
+            <div key={paging.page} className="inbox-list-pane" role="list" aria-label="Recorded calls">
+              {sessions.isPending ? (
+                <Flex justify="center" p="6"><Spinner size="3" /></Flex>
+              ) : rows.length === 0 ? (
+                <ListPlaceholder filtered={filtered} onClear={() => setParams({})} />
+              ) : (
+                rows.map((row) => <Row key={row.id} row={row} selected={row.id === id} keep={keep} menu={() => rowMenu(row)} />)
+              )}
+            </div>
+            {paging.pageCount > 1 && (
+              <div className="inbox-pager">
+                <Pager compact page={paging.page} pageCount={paging.pageCount} onPage={paging.goToPage} disabled={paging.disabled} label={paging.range} />
+              </div>
             )}
           </div>
 
@@ -198,44 +216,46 @@ function shortTime(iso: string): string {
   return new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
 }
 
-function Row({ row, selected, keep }: { row: TrafficSummary; selected: boolean; keep: string }) {
+function Row({ row, selected, keep, menu }: { row: TrafficSummary; selected: boolean; keep: string; menu: () => MenuEntry[] }) {
   const tunnel = row.kind === 'tunnel'
   return (
-    <Link to={`/traffic/${row.id}${keep}`} className="inbox-row traffic-row" role="listitem"
-      data-selected={selected ? '' : undefined} aria-current={selected ? 'true' : undefined} data-state={row.state}>
-      <div className="inbox-row-body">
-        <Flex justify="between" align="center" gap="2">
-          <Flex align="center" gap="2" style={{ minWidth: 0 }}>
-            {tunnel
-              ? <Badge size="1" color="gray" variant="soft"><LockClosedIcon /> Tunnel</Badge>
-              : row.method && <Badge size="1" color={methodColor(row.method)} variant="soft">{row.method}</Badge>}
-            {row.state === 'open'
-              ? <Spinner size="1" />
-              : row.statusCode !== null && !tunnel && <Badge size="1" color={statusColor(row.statusCode)} variant="soft">{row.statusCode}</Badge>}
-            {row.state === 'failed' && <ExclamationTriangleIcon color="var(--red-9)" aria-label="Failed" />}
-            <Text size="2" weight="medium" truncate>{row.host}</Text>
+    <RightClickMenu to={`/traffic/${row.id}${keep}`} entries={menu}>
+      <Link to={`/traffic/${row.id}${keep}`} className="inbox-row traffic-row" role="listitem"
+        data-selected={selected ? '' : undefined} aria-current={selected ? 'true' : undefined} data-state={row.state}>
+        <div className="inbox-row-body">
+          <Flex justify="between" align="center" gap="2">
+            <Flex align="center" gap="2" style={{ minWidth: 0 }}>
+              {tunnel
+                ? <Badge size="1" color="gray" variant="soft"><LockClosedIcon /> Tunnel</Badge>
+                : row.method && <Badge size="1" color={methodColor(row.method)} variant="soft">{row.method}</Badge>}
+              {row.state === 'open'
+                ? <Spinner size="1" />
+                : row.statusCode !== null && !tunnel && <Badge size="1" color={statusColor(row.statusCode)} variant="soft">{row.statusCode}</Badge>}
+              {row.state === 'failed' && <ExclamationTriangleIcon color="var(--red-9)" aria-label="Failed" />}
+              <Text size="2" weight="medium" truncate>{row.host}</Text>
+            </Flex>
+            <Text size="1" color="gray" style={{ whiteSpace: 'nowrap' }}>{formatDuration(row.durationMs)}</Text>
           </Flex>
-          <Text size="1" color="gray" style={{ whiteSpace: 'nowrap' }}>{formatDuration(row.durationMs)}</Text>
-        </Flex>
-        <Flex align="center" gap="2" mt="1">
-          {row.kind === 'https' && <LockOpen1Icon color="var(--amber-10)" aria-label="Decrypted" />}
-          {row.kind === 'replay' && <ReloadIcon color="var(--indigo-10)" aria-label="Replay" />}
-          {row.upgrade && <LightningBoltIcon color="var(--violet-10)" aria-label={row.upgrade} />}
-          <Text size="2" truncate className="traffic-path">{tunnel ? `${row.host}:${row.port}` : pathOf(row.url)}</Text>
-        </Flex>
-        <Flex align="center" gap="1" mt="1" className="traffic-row-meta">
-          <Text size="1" color="gray">{shortTime(row.startedAt)}</Text>
-          <Text size="1" color="gray" aria-hidden>·</Text>
-          <Text size="1" color="gray" truncate>
-            {row.clientIp ?? '?'} <ArrowRightIcon style={{ verticalAlign: 'middle' }} aria-label="to" /> {row.serverIp ?? '?'}
-          </Text>
-          <Box flexGrow="1" />
-          <Text size="1" color="gray" style={{ whiteSpace: 'nowrap' }}>
-            {formatBytes(tunnel ? row.bytesSent + row.bytesReceived : row.responseBodySize)}
-          </Text>
-        </Flex>
-      </div>
-    </Link>
+          <Flex align="center" gap="2" mt="1">
+            {row.kind === 'https' && <LockOpen1Icon color="var(--amber-10)" aria-label="Decrypted" />}
+            {row.kind === 'replay' && <ReloadIcon color="var(--indigo-10)" aria-label="Replay" />}
+            {row.upgrade && <LightningBoltIcon color="var(--violet-10)" aria-label={row.upgrade} />}
+            <Text size="2" truncate className="traffic-path">{tunnel ? `${row.host}:${row.port}` : pathOf(row.url)}</Text>
+          </Flex>
+          <Flex align="center" gap="1" mt="1" className="traffic-row-meta">
+            <Text size="1" color="gray">{shortTime(row.startedAt)}</Text>
+            <Text size="1" color="gray" aria-hidden>·</Text>
+            <Text size="1" color="gray" truncate>
+              {row.clientIp ?? '?'} <ArrowRightIcon style={{ verticalAlign: 'middle' }} aria-label="to" /> {row.serverIp ?? '?'}
+            </Text>
+            <Box flexGrow="1" />
+            <Text size="1" color="gray" style={{ whiteSpace: 'nowrap' }}>
+              {formatBytes(tunnel ? row.bytesSent + row.bytesReceived : row.responseBodySize)}
+            </Text>
+          </Flex>
+        </div>
+      </Link>
+    </RightClickMenu>
   )
 }
 

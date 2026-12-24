@@ -1,0 +1,46 @@
+[
+  {
+    "name": "Sample tests: place order",
+    "description": "Used by samples/DevEcho.Sample.Tests. Records the call, remembers the order and posts a fake SMS to the Inbox.",
+    "method": "POST",
+    "pathTemplate": "/sample-tests/orders",
+    "priority": 0,
+    "enabled": true,
+    "branches": [
+      {
+        "name": "Catch-all",
+        "enabled": true,
+        "isCatchAll": true,
+        "conditions": [],
+        "processors": [
+          { "type": "response-setup", "enabled": true, "settings": { "statusCode": 201 } },
+          {
+            "type": "scriban-body",
+            "enabled": true,
+            "settings": {
+              "contentType": "application/json",
+              "template": "{ \"id\": \"{{ request.json.id }}\", \"status\": \"placed\" }"
+            }
+          },
+          { "type": "expectations", "enabled": true, "settings": { "name": "sample-place-order", "value": "{{ request.json.id }}" } },
+          {
+            "type": "store",
+            "enabled": true,
+            "settings": {
+              "storeName": "sample_orders",
+              "scope": "all",
+              "key": "{{ request.json.id }}",
+              "forgetAfter": "01:00:00",
+              "actions": [ { "action": "set", "field": "quantity", "value": "{{ request.json.quantity }}" } ]
+            }
+          },
+          {
+            "type": "post-to-inbox",
+            "enabled": true,
+            "settings": { "channel": "SMS", "to": "{{ request.json.phone }}", "body": "Order {{ request.json.id }} is on its way." }
+          }
+        ]
+      }
+    ]
+  }
+]

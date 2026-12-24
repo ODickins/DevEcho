@@ -5,6 +5,7 @@ import { ExclamationTriangleIcon, MagnifyingGlassIcon, UploadIcon } from '@radix
 import { api, type ImportConflict, type OpenApiEndpoint, type OpenApiSpec } from '../api'
 import { buildTree, type EndpointGroup, type TreeKind } from '../endpointTree'
 import { checkedState, EndpointTree } from './EndpointTree'
+import { GroupField, MAX_GROUP_NAME } from './GroupField'
 import { ConflictPicker, ImportSummary } from './ImportParts'
 
 export interface SpecFile {
@@ -91,7 +92,9 @@ function EndpointPicker({ source, spec, text }: { source: string; spec: OpenApiS
   const [open, setOpen] = useState(() => new Set(
     endpoints.length > OPEN_UP_TO ? [] : [...keysOf(buildTree(endpoints, 'tag')), ...keysOf(buildTree(endpoints, 'path'))]))
   const [prefix, setPrefix] = useState(spec.basePath)
+  const [group, setGroup] = useState<string | null>(() => spec.title.replace(/[\s\p{Cc}]+/gu, ' ').trim().slice(0, MAX_GROUP_NAME))
   const [useExamples, setUseExamples] = useState(false)
+  const [checkAnswers, setCheckAnswers] = useState(false)
   const [conflict, setConflict] = useState<ImportConflict>('skip')
 
   const term = search.trim().toLowerCase()
@@ -107,7 +110,7 @@ function EndpointPicker({ source, spec, text }: { source: string; spec: OpenApiS
   const clashes = picked.filter(taken).length
 
   const run = useMutation({
-    mutationFn: () => api.importOpenApi({ text, endpoints: [...selected], pathPrefix: prefix, useExamples, onConflict: conflict }),
+    mutationFn: () => api.importOpenApi({ text, endpoints: [...selected], pathPrefix: prefix, useExamples, checkAnswers, onConflict: conflict, group: group ?? '' }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['flows'] }),
   })
 
@@ -190,6 +193,15 @@ function EndpointPicker({ source, spec, text }: { source: string; spec: OpenApiS
           <TextField.Root id="openapi-prefix" mt="1" placeholder="/api" value={prefix} onChange={(e) => setPrefix(e.target.value)} />
           <Text as="div" size="1" color="gray" mt="1">Goes in front of every path. We start with the one in the spec's server address.</Text>
         </Box>
+        <Box flexGrow="1" flexBasis="0" minWidth="0">
+          <Text as="label" size="2" weight="medium" htmlFor="openapi-group">Group</Text>
+          <Box mt="1"><GroupField id="openapi-group" value={group} onChange={setGroup} /></Box>
+          <Text as="div" size="1" color="gray" mt="1">
+            {clashes > 0 && conflict === 'replace'
+              ? 'For new flows. The ones you replace stay in the group they’re in.'
+              : 'Keeps these flows together, to switch on, off or export as one.'}
+          </Text>
+        </Box>
         <Box flexGrow="1" flexBasis="0">
           <Text as="label" size="2" weight="medium" htmlFor="openapi-examples">Use the spec's examples</Text>
           <Flex align="center" height="32px" mt="1">
@@ -197,6 +209,15 @@ function EndpointPicker({ source, spec, text }: { source: string; spec: OpenApiS
           </Flex>
           <Text as="div" size="1" color="gray" mt="1">
             {useExamples ? 'Answers are the same every time, where the spec has an example.' : 'Off: every answer has new fake data.'}
+          </Text>
+        </Box>
+        <Box flexGrow="1" flexBasis="0">
+          <Text as="label" size="2" weight="medium" htmlFor="openapi-check">Check answers against the spec</Text>
+          <Flex align="center" height="32px" mt="1">
+            <Switch id="openapi-check" checked={checkAnswers} onCheckedChange={setCheckAnswers} />
+          </Flex>
+          <Text as="div" size="1" color="gray" mt="1">
+            {checkAnswers ? 'History flags any answer that stops matching the spec, for example after you edit a flow.' : 'Off: we don\'t notice when an edited flow stops matching the spec.'}
           </Text>
         </Box>
       </Flex>
@@ -208,7 +229,7 @@ function EndpointPicker({ source, spec, text }: { source: string; spec: OpenApiS
         <Text size="1" color="gray">Every answer waits 80 ms, give or take 25%, so it feels real.</Text>
         <Flex gap="3" ml="auto">
           <Dialog.Close><Button variant="soft" color="gray">Cancel</Button></Dialog.Close>
-          <Button disabled={count === 0} loading={run.isPending} onClick={() => run.mutate()}>
+          <Button disabled={count === 0 || group === null} loading={run.isPending} onClick={() => run.mutate()}>
             Import {count === 0 ? '' : `${count} `}flow{count === 1 ? '' : 's'}
           </Button>
         </Flex>

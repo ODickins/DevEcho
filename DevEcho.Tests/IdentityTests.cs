@@ -548,6 +548,66 @@ public sealed partial class IdentityTests : IDisposable
         Assert.Equal("keycloak-2", (string?)created["slug"]);
         Assert.Equal(4, (int)created["users"]!);
     }
+
+    private async Task<JsonArray> ExportAsync(params string[] ids)
+    {
+        var response = await _client.PostAsJsonAsync("/admin/api/identity/providers/export", new { ids }, Ct);
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync(Ct));
+        return (await response.Content.ReadFromJsonAsync<JsonArray>(Ct))!;
+    }
+
+    [Fact]
+    public async Task Export_takes_the_picked_providers_or_all_of_them()
+    {
+        var entra = await CreateProviderAsync("entra-id");
+        var okta = await CreateProviderAsync("okta");
+        await CreateProviderAsync("auth0");
+
+        var picked = await ExportAsync((string)entra["id"]!, (string)okta["id"]!);
+        Assert.Equal(["entra", "okta"], picked.Select(p => (string)p!["slug"]!).Order());
+        Assert.Equal(3, (await ExportAsync()).Count);
+
+        var gone = await _client.PostAsJsonAsync("/admin/api/identity/providers/export", new { ids = new[] { Guid.NewGuid() } }, Ct);
+        Assert.Equal(HttpStatusCode.NotFound, gone.StatusCode);
+    }
+
+    [Fact]
+    public async Task Exported_providers_come_back_the_same_after_an_import()
+    {
+        var entra = await CreateProviderAsync("entra-id");
+        entra["config"]!["apps"]![0]!["clientSecret"] = "made-up-secret";
+        var saved = await _client.PutAsJsonAsync($"/admin/api/identity/providers/{entra["id"]}",
+            new { name = "Staff", slug = "entra", enabled = false, config = entra["config"] }, Ct);
+        Assert.True(saved.IsSuccessStatusCode, await saved.Content.ReadAsStringAsync(Ct));
+        var saml = await CreateProviderAsync("generic-saml");
+
+        var before = await ExportAsync();
+        Assert.Contains("made-up-secret", before.ToJsonString());
+        foreach (var id in new[] { entra["id"], saml["id"] })
+        {
+            Assert.Equal(HttpStatusCode.NoContent, (await _client.DeleteAsync($"/admin/api/identity/providers/{id}", Ct)).StatusCode);
+        }
+
+        var imported = await _client.PostAsJsonAsync("/admin/api/identity/providers/import", before, Ct);
+        Assert.True(imported.IsSuccessStatusCode, await imported.Content.ReadAsStringAsync(Ct));
+        Assert.True(JsonNode.DeepEquals(before, await ExportAsync()));
+    }
+
+    [Fact]
+    public async Task Import_gives_every_provider_in_the_file_its_own_address()
+    {
+        await CreateProviderAsync("entra-id");
+        await CreateProviderAsync("entra-id");
+        var file = await ExportAsync();
+        var second = (await _client.GetFromJsonAsync<JsonArray>("/admin/api/identity/providers", Ct))!.Single(p => (string?)p!["slug"] == "entra-2")!;
+        await _client.DeleteAsync($"/admin/api/identity/providers/{second["id"]}", Ct);
+
+        // "entra" is taken and becomes "entra-2", which the file's own "entra-2" must not get as well.
+        var imported = await _client.PostAsJsonAsync("/admin/api/identity/providers/import", file, Ct);
+        Assert.True(imported.IsSuccessStatusCode, await imported.Content.ReadAsStringAsync(Ct));
+        var slugs = (await imported.Content.ReadFromJsonAsync<JsonArray>(Ct))!.Select(p => (string)p!["slug"]!).ToList();
+        Assert.Equal(["entra-2", "entra-2-2"], slugs.Order());
+    }
 }
 
 public sealed class IdentitySeedTests : IDisposable

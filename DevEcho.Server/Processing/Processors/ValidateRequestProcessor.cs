@@ -4,10 +4,9 @@ using System.Text.Json.Nodes;
 using System.Xml;
 using System.Xml.Linq;
 using System.Xml.Schema;
-using DevEcho.Server.Flows;
+using DevEcho.Server.OpenApi;
 using DevEcho.Server.Processing.Xml;
 using Json.Schema;
-using Microsoft.AspNetCore.Routing.Template;
 using Scriban.Runtime;
 
 namespace DevEcho.Server.Processing.Processors;
@@ -32,7 +31,6 @@ public sealed class ValidateRequestProcessor(ScribanRenderer renderer) : Process
 {
     public const string TypeName = "validate-request";
     private static readonly ConcurrentDictionary<string, JsonSchema> Schemas = new();
-    private static readonly ConcurrentDictionary<string, JsonObject> OpenApiDocs = new();
     private static readonly ConcurrentDictionary<string, XmlSchemaSet> XmlSchemas = new();
 
     public override string Type => TypeName;
@@ -280,125 +278,35 @@ public sealed class ValidateRequestProcessor(ScribanRenderer renderer) : Process
     /// <summary>Reads an OpenAPI description the way a request is checked against it; returns what's wrong, or null.</summary>
     public static string? CheckOpenApi(string openApi) => CheckSettings("openApi", null, openApi);
 
-    private static JsonObject GetOpenApi(string text) => OpenApiDocs.GetOrAdd(text, t =>
+    private static OpenApiContract GetOpenApi(string text)
     {
-        JsonNode? node;
         try
         {
-            var trimmed = t.TrimStart();
-            if (trimmed.StartsWith('{'))
-            {
-                node = JsonNode.Parse(t);
-            }
-            else
-            {
-                var stream = new YamlDotNet.RepresentationModel.YamlStream();
-                stream.Load(new StringReader(t));
-                node = stream.Documents.Count == 0 ? null : FromYaml(stream.Documents[0].RootNode);
-            }
+            return OpenApiContract.Parse(text);
         }
-        catch (Exception ex)
+        catch (OpenApiSpecException ex)
         {
-            throw new ProcessorException($"The OpenAPI description could not be read: {ex.Message}");
-        }
-
-        if (node is not JsonObject doc || doc["paths"] is not JsonObject)
-        {
-            throw new ProcessorException("The OpenAPI description has no paths.");
-        }
-
-        return doc;
-    });
-
-    /// <summary>YAML to JSON, giving plain scalars their natural type (true, 42, null) as YAML does.</summary>
-    private static JsonNode? FromYaml(YamlDotNet.RepresentationModel.YamlNode node)
-    {
-        switch (node)
-        {
-            case YamlDotNet.RepresentationModel.YamlMappingNode map:
-                var obj = new JsonObject();
-                foreach (var (key, value) in map.Children)
-                {
-                    obj[((YamlDotNet.RepresentationModel.YamlScalarNode)key).Value ?? ""] = FromYaml(value);
-                }
-
-                return obj;
-            case YamlDotNet.RepresentationModel.YamlSequenceNode list:
-                return new JsonArray(list.Children.Select(FromYaml).ToArray());
-            case YamlDotNet.RepresentationModel.YamlScalarNode scalar:
-                var text = scalar.Value ?? string.Empty;
-                if (scalar.Style != YamlDotNet.Core.ScalarStyle.Plain)
-                {
-                    return JsonValue.Create(text);
-                }
-
-                if (text is "" or "~" or "null" or "Null" or "NULL")
-                {
-                    return null;
-                }
-
-                if (text is "true" or "True" or "TRUE" or "false" or "False" or "FALSE")
-                {
-                    return JsonValue.Create(text.Equals("true", StringComparison.OrdinalIgnoreCase));
-                }
-
-                if (long.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var l))
-                {
-                    return JsonValue.Create(l);
-                }
-
-                if (double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d))
-                {
-                    return JsonValue.Create(d);
-                }
-
-                return JsonValue.Create(text);
-            default:
-                return null;
+            throw new ProcessorException(ex.Message);
         }
     }
 
     private static void ValidateOpenApi(ProcessorContext context, string text, List<string> errors)
     {
-        var doc = GetOpenApi(text);
+        var contract = GetOpenApi(text);
         var request = context.Request;
-        JsonObject? operation = null;
-        JsonObject? pathItem = null;
-        foreach (var (template, item) in doc["paths"]!.AsObject())
+        if (contract.Find(request.Method, request.Path, null, out var problem) is not { } found)
         {
-            if (item is not JsonObject candidate)
-            {
-                continue;
-            }
-
-            var matcher = new TemplateMatcher(FlowCache.ParseTemplate("/" + template.TrimStart('/')), new RouteValueDictionary());
-            if (matcher.TryMatch(request.Path, new RouteValueDictionary()) && candidate[request.Method.ToLowerInvariant()] is JsonObject op)
-            {
-                operation = op;
-                pathItem = candidate;
-                break;
-            }
-        }
-
-        if (operation is null)
-        {
-            errors.Add($"The OpenAPI description has no operation for {request.Method} {request.Path}.");
+            errors.Add(problem);
             return;
         }
 
         // Required query and header parameters (path parameters are already satisfied by the match).
-        var parameters = new List<JsonNode?>();
-        parameters.AddRange(pathItem?["parameters"]?.AsArray() ?? []);
-        parameters.AddRange(operation["parameters"]?.AsArray() ?? []);
-        foreach (var parameter in parameters.Select(p => Resolve(doc, p, 0)).OfType<JsonObject>())
+        var parameters = (found.PathItem["parameters"] as JsonArray ?? []).Concat(found.Operation["parameters"] as JsonArray ?? []);
+        foreach (var parameter in parameters.Select(contract.Resolve).OfType<JsonObject>())
         {
-            if (parameter["required"]?.GetValue<bool>() != true)
-            {
-                continue;
-            }
-
-            var name = parameter["name"]?.GetValue<string>() ?? string.Empty;
-            var missing = parameter["in"]?.GetValue<string>() switch
+            var name = OpenApiContract.Text(parameter["name"]) ?? string.Empty;
+            var place = OpenApiContract.Text(parameter["in"]);
+            var missing = OpenApiContract.IsTrue(parameter["required"]) && place switch
             {
                 "query" => !request.Query.ContainsKey(name),
                 "header" => !request.Headers.ContainsKey(name.ToLowerInvariant()),
@@ -406,19 +314,18 @@ public sealed class ValidateRequestProcessor(ScribanRenderer renderer) : Process
             };
             if (missing)
             {
-                errors.Add($"Missing {parameter["in"]} parameter {name}");
+                errors.Add($"Missing {place} parameter {name}");
             }
         }
 
-        if (Resolve(doc, operation["requestBody"], 0) is not JsonObject requestBody)
+        if (contract.Resolve(found.Operation["requestBody"]) is not JsonObject requestBody)
         {
             return;
         }
 
-        var hasBody = !string.IsNullOrWhiteSpace(request.Body);
-        if (!hasBody)
+        if (string.IsNullOrWhiteSpace(request.Body))
         {
-            if (requestBody["required"]?.GetValue<bool>() == true)
+            if (OpenApiContract.IsTrue(requestBody["required"]))
             {
                 errors.Add("A request body is required.");
             }
@@ -426,67 +333,19 @@ public sealed class ValidateRequestProcessor(ScribanRenderer renderer) : Process
             return;
         }
 
-        var content = requestBody["content"]?.AsObject();
-        var media = content?.FirstOrDefault(kv => kv.Key.Contains("json", StringComparison.OrdinalIgnoreCase)).Value as JsonObject;
-        if (media?["schema"] is not JsonNode schemaNode)
+        var media = (requestBody["content"] as JsonObject)?.FirstOrDefault(kv => kv.Key.Contains("json", StringComparison.OrdinalIgnoreCase)).Value;
+        if ((contract.Resolve(media) as JsonObject)?["schema"] is not { } schema)
         {
             return;
         }
 
-        var schema = Inline(doc, schemaNode, 0);
-        ValidateBody(context, Schemas.GetOrAdd("openapi:" + schema.ToJsonString(), _ => JsonSchema.FromText(schema.ToJsonString())), errors);
-    }
-
-    private static JsonNode? Resolve(JsonObject doc, JsonNode? node, int depth) =>
-        node is JsonObject obj && obj["$ref"]?.GetValue<string>() is { } reference && depth < 32
-            ? Resolve(doc, Pointer(doc, reference), depth + 1)
-            : node;
-
-    /// <summary>Copies a schema with every local $ref replaced by what it points to, dropping OpenAPI-only keywords.</summary>
-    private static JsonNode Inline(JsonObject doc, JsonNode node, int depth)
-    {
-        if (depth > 32)
+        try
         {
-            return new JsonObject();
+            errors.AddRange(contract.Schema(schema, forResponse: false).Check(request.Body, "body", formats: false));
         }
-
-        switch (node)
+        catch (OpenApiSpecException ex)
         {
-            case JsonObject obj when obj["$ref"]?.GetValue<string>() is { } reference:
-                return Pointer(doc, reference) is { } target ? Inline(doc, target, depth + 1) : new JsonObject();
-            case JsonObject obj:
-                var copy = new JsonObject();
-                foreach (var (key, value) in obj)
-                {
-                    if (key is "nullable" or "example" or "discriminator" or "xml" or "externalDocs" or "readOnly" or "writeOnly")
-                    {
-                        continue;
-                    }
-
-                    copy[key] = value is null ? null : Inline(doc, value, depth + 1);
-                }
-
-                return copy;
-            case JsonArray array:
-                return new JsonArray(array.Select(item => item is null ? null : Inline(doc, item, depth + 1)).ToArray());
-            default:
-                return node.DeepClone();
+            throw new ProcessorException(ex.Message);
         }
-    }
-
-    private static JsonNode? Pointer(JsonObject doc, string reference)
-    {
-        if (!reference.StartsWith("#/", StringComparison.Ordinal))
-        {
-            return null;
-        }
-
-        JsonNode? current = doc;
-        foreach (var part in reference[2..].Split('/'))
-        {
-            current = current?[part.Replace("~1", "/").Replace("~0", "~")];
-        }
-
-        return current;
     }
 }

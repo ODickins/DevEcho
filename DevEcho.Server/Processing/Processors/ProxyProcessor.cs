@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using DevEcho.Server.Calls;
+using DevEcho.Server.Flows;
 using DevEcho.Server.Telemetry;
 
 namespace DevEcho.Server.Processing.Processors;
@@ -11,12 +12,13 @@ public sealed class ProxySettings
     public string? Path { get; set; }
     public int TimeoutMs { get; set; } = 30_000;
     public string? DropHeaders { get; set; } = "Host, Cookie";
+    public List<HeaderSetting> Headers { get; set; } = [];
     public bool UseUpstreamStatus { get; set; } = true;
     public bool RecordReplies { get; set; }
 }
 
 /// <summary>Forwards the request to a real service and sends back its reply.</summary>
-public sealed class ProxyProcessor(ScribanRenderer renderer, IHttpClientFactory clients, ProxyRecorder recorder) : Processor<ProxySettings>
+public sealed class ProxyProcessor(ScribanRenderer renderer, SecretProtector protector, IHttpClientFactory clients, ProxyRecorder recorder) : Processor<ProxySettings>
 {
     public const string TypeName = "proxy";
 
@@ -38,6 +40,7 @@ public sealed class ProxyProcessor(ScribanRenderer renderer, IHttpClientFactory 
         Field.ScribanLine("path", "Rewritten path", "{{ request.path }}", "Scriban. The query string is always passed on.", "pathMode=rewrite"),
         Field.Number("timeoutMs", "Timeout (ms)", 30_000, 1, 600000),
         Field.Text("dropHeaders", "Drop these headers", "Host, Cookie", "Comma separated. Hop-by-hop headers are always dropped."),
+        Field.SentHeaders("headers", "Add or replace headers", "Sent on top of the caller's own, such as an API key the real service wants. Values are templates. A secret one is used as written and never shown again."),
         Field.Switch("useUpstreamStatus", "Use the upstream status and headers", true,
             "On: the upstream's status and headers win over Response setup. Off: only the body is used."),
         Field.Switch("recordReplies", "Record replies", false,
@@ -66,6 +69,8 @@ public sealed class ProxyProcessor(ScribanRenderer renderer, IHttpClientFactory 
         return full.AbsoluteUri;
     }
 
+    protected override string SecretDestination(ProxySettings settings) => OutgoingSecrets.UrlDestination(settings.BaseUrl);
+
     protected override async Task ExecuteAsync(ProcessorContext context, ProxySettings settings, CancellationToken cancellationToken)
     {
         var request = context.Request;
@@ -89,11 +94,14 @@ public sealed class ProxyProcessor(ScribanRenderer renderer, IHttpClientFactory 
         // spans show up under this Proxy step in the same trace instead of skipping past DevEcho.
         var traced = Activity.Current is not null;
         var headers = request.Headers
-            .Where(h => !HopByHop.Contains(h.Key) && !dropped.Contains(h.Key))
+            .Where(h => !HopByHop.Contains(h.Key) && !dropped.Contains(h.Key) && !FlowPick.IsHeader(h.Key))
             .Where(h => !traced || !DevEchoTelemetry.IsTraceContextHeader(h.Key))
             .Select(h => new KeyValuePair<string, string>(h.Key, h.Value));
 
-        using var message = OutboundHttp.Build(request.Method, url, headers, request.BodyBytes.Length > 0 ? request.BodyBytes : null);
+        // Ours come last, so they win over the caller's.
+        var secrets = new OutgoingSecrets(protector, SecretDestination(settings));
+        var added = secrets.Headers(settings.Headers, renderer, context);
+        using var message = OutboundHttp.Build(request.Method, url, headers.Concat(secrets.Fill(added)), request.BodyBytes.Length > 0 ? request.BodyBytes : null);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         cts.CancelAfter(TimeSpan.FromMilliseconds(Math.Clamp(settings.TimeoutMs, 100, 300_000)));
 
@@ -109,21 +117,21 @@ public sealed class ProxyProcessor(ScribanRenderer renderer, IHttpClientFactory 
         }
         catch (HttpRequestException ex)
         {
-            ProcessorResults.StopWith502(context, Name, ex.Message);
+            ProcessorResults.StopWith502(context, Name, secrets.Clean(ex.Message));
             return;
         }
 
         using (response)
         {
-            var body = await response.Content.ReadAsByteArrayAsync(cts.Token);
             var contentType = response.Content.Headers.ContentType?.ToString();
+            var body = secrets.CleanReply(await response.Content.ReadAsByteArrayAsync(cts.Token), contentType);
             var status = (int)response.StatusCode;
             context.Response.SetBody(body, contentType);
             if (settings.UseUpstreamStatus)
             {
                 context.Response.StatusCode = status;
                 context.Response.ContentType = contentType;
-                foreach (var (name, value) in OutboundHttp.Headers(response))
+                foreach (var (name, value) in secrets.CleanReply(OutboundHttp.Headers(response)))
                 {
                     if (!HopByHop.Contains(name) && !name.Equals("Content-Type", StringComparison.OrdinalIgnoreCase))
                     {

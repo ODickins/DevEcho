@@ -13,8 +13,8 @@ A branch runs its processors from top to bottom. Each one can change the respons
 | Body writers | Scriban body, Static body, File download, Proxy to real upstream, Record and replay, Sequence, Static file, Redirect, Slow stream, Server-sent events, Async job, Multipart response |
 | Protocols | GraphQL, SOAP / XML, WebSocket, gRPC, OAuth / OIDC server |
 | Response tweaks | Set cookie, Compress |
-| Calls | Webhook, Webhook signature, Send email (SMTP), Post to inbox, Publish message, Callback later |
-| Checks | Validate request, Auth check, Verify signature, Idempotency key, Weighted random, Rate limit, CORS, Fault injection, Conditional response |
+| Calls | [Call flow](/guides/call-flow), Webhook, Webhook signature, Send email (SMTP), Post to inbox, Publish message, Callback later |
+| Checks | Validate request, Check response, Auth check, Verify signature, Idempotency key, Weighted random, Rate limit, CORS, Fault injection, Conditional response |
 | Data | Set variables, Fake data, Transform JSON, Log, Paginate, Issue token, Stateful store, Store transaction, Capture upload, Expectations |
 | Timing | Delay, Latency profile, Cold start, Load latency, Time window, Freeze clock |
 | Other | Note, To do, Link, Section, Breakpoint, Tag request, Snapshot |
@@ -29,7 +29,7 @@ A branch runs its processors from top to bottom. Each one can change the respons
 
 - `previous` is what the step before produced, so Scriban bodies can build on each other.
 - Steps with **Save result as** keep their result in `vars.<name>`. Each needs its own name inside a branch, so two webhooks can be `vars.carrier` and `vars.crm`.
-- A check that fails (Auth check, Verify signature, Validate request, Rate limit, Fault injection) stops the branch; the steps after it don't run. Conditional response stops it too, with 304 Not Modified.
+- A check that fails (Auth check, Verify signature, Validate request, Rate limit, Fault injection) stops the branch; the steps after it don't run. Conditional response stops it too, with 304 Not Modified. Check response is the exception: it always runs, so it can hold any answer against the spec.
 - If a step hits an error, we answer `500` with `{ "errorMessage": "...", "flow": "...", "processor": "..." }` and an `X-DevEcho-Error` header, and History shows which step failed.
 - If something fails outside a step (say, while sending the response), we still answer `500` when nothing was sent yet, and History keeps the request with the error. **Show technical details** on the request shows the stack trace.
 - Response setup takes status codes 200 to 599. A 204 or 304 never carries a body, even if a body writer made one.
@@ -49,3 +49,5 @@ The **Other** group holds steps that help you work on a flow rather than shape t
 ## Secrets
 
 Passwords and secrets (SMTP, JWT) are encrypted when you save and never shown again; the card shows **Saved (encrypted)**. You can also write `{{ env.SMTP_PASSWORD }}` to read an environment variable.
+
+Headers and values you send to other systems can be secret too: see [Keeping secrets out of sight](/guides/calls).

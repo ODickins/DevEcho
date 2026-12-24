@@ -4,6 +4,8 @@ group: Processors
 ---
 # Calling other systems
 
+To run the steps of another flow here, see [Reusing steps with Call flow](/guides/call-flow).
+
 ## Webhook
 Calls a URL while the request is being answered. The reply is saved as `vars.<name>` with `status_code`, `headers`, `body` and `json`, so a later Scriban body can use it:
 
@@ -11,7 +13,9 @@ Calls a URL while the request is being answered. The reply is saved as `vars.<na
 { "carrier": "{{ vars.carrier.json.name }}", "status": {{ vars.carrier.status_code }} }
 ```
 
-**If it fails** can carry on (the error is saved) or stop with a 502. Turn off **Wait for response** to fire and forget.
+**If it fails** can carry on (the error is saved) or stop with a 502. It covers no connection and no reply in time; an error status such as 500 is still a reply, so check `status_code` for those. Turn off **Wait for response** to fire and forget.
+
+For a worked example, see [Add fake data to a real API's reply](/guides/example-inject-fake-data).
 
 ## Send email (SMTP)
 Sends a message. **Deliver to** picks where it goes:
@@ -68,6 +72,24 @@ In the debugger, **Fake outside calls** skips publishing to a broker and saves `
 
 ## Callback later
 Calls another system **after** the response has gone out, for example a delivery receipt a few seconds after an SMS is accepted. Set the delay, a random margin, and retries (1 s, 2 s, 4 s…). Each callback appears on History marked **Callback**, with a link to the request that caused it.
+
+## Keeping secrets out of sight
+
+Webhook, Callback later, Publish message, Proxy and Record and replay can send values nobody should see again, such as an API key for the real service. There are two ways:
+
+- **A whole header:** switch on **Secret** beside it. The value is used exactly as you typed it, so `{{ }}` isn't filled in.
+- **Part of a URL, header or body** (Webhook, Callback later and Publish message): add it under **Secret values** and write its name in the template, such as `https://api.example.com/hooks/{{ secrets.path }}` or `Bearer {{ secrets.token }}`. We escape it for the URL, JSON, XML or form it goes into. Functions such as `string.upcase` or `base64` don't work on it, because templates only get a stand-in.
+
+Once saved, a secret is encrypted and can only be replaced. It shows as dots (`••••••`) in Test, Debug, History, the Inbox and logs, and exports carry `{{ env.DEVECHO_<FLOW>_<NAME> }}` in its place. You can type `{{ env.NAME }}` as the value yourself, to read it from an environment variable.
+
+Good to know:
+
+- **A secret stays with the host it was saved for.** Point the step at another host or broker and you're asked to enter it again, so a hidden value can't be sent somewhere new. When a template decides the host, such as `{{ request.json.callbackUrl }}`, the secret goes wherever that request says. Avoid secrets there.
+- If the other side sends a secret of 8 characters or more back in its reply, we hide it there too.
+- When you mark an existing header secret, we hide it in the flow's earlier versions as well. Requests already in History keep what they recorded until they expire.
+- A system that receives the secret can show it. That includes other flows here: a flow you call through its URL records the headers it got.
+
+This keeps secrets out of view. It isn't a vault: anyone with the database and its `keys` folder can decrypt them.
 
 ## Webhook signature
 

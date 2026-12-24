@@ -62,6 +62,7 @@ Images are built for `linux/amd64` and `linux/arm64` and published to `ghcr.io/o
 No flow can use a path under the admin path. With `RedirectRootToAdmin` on, `/` redirects to the admin UI and no flow can use `/` either.
 - `DevEcho.Tests`: xUnit integration tests against the real server in memory.
 - `DevEcho.Aspire.Hosting`: the .NET Aspire integration (NuGet package), with its build-time template generator and tests. `samples/` has an example AppHost.
+- `DevEcho.Testing`: the client for automated .NET tests (NuGet package) and its tests. `samples/DevEcho.Sample.Tests` shows it in use.
 
 ## Run it from source
 
@@ -90,7 +91,7 @@ While working on the UI, `npm run dev` in `DevEcho.Web` gives hot reload on http
 
 ## How a request is handled
 
-1. **Flows** match on HTTP method (including `QUERY`, or `ANY`) and a path template such as `/api/sms/{provider}/send` or `/files/{**rest}`. Higher priority flows are tried first.
+1. **Flows** match on HTTP method (including `QUERY`, or `ANY`) and a path template such as `/api/sms/{provider}/send` or `/files/{**rest}`. Higher priority flows are tried first. A caller can ask for one group with the `X-DevEcho-Group-Name` header, or for one flow with `X-DevEcho-Flow-Id`; then no other flow answers.
 2. Each flow has **branches**, checked top to bottom. A branch runs when all its **conditions** pass (header, query, route value, JSON body path, form field, raw body, or a Scriban template that renders `true`).
 3. Every flow ends with a permanent **Catch-all** branch for everything else. Switch it off to let unmatched requests fall through to the next flow.
 4. The branch runs its **processors** in order. The first is always **Response Setup** (status code and headers), which cannot be removed. After that you can add:
@@ -98,25 +99,25 @@ While working on the UI, `npm run dev` in `DevEcho.Web` gives hot reload on http
    | Group | Processors |
    | --- | --- |
    | Body writer (one per branch) | Scriban body, File download, Proxy to real upstream (can record replies as draft branches), Sequence, Static file (from `FixturesPath`) |
-   | Calls | Webhook (reply saved as `vars.<saveAs>`), Send email (SMTP), Post to inbox (fake SMS, push or any event), Publish message (RabbitMQ, Kafka, Azure Service Bus, Amazon SQS, or our Inbox), Callback later (after the response, shown in History linked to its request) |
-   | Checks | Validate request (JSON schema / OpenAPI), Auth check (JWT / Basic / API key), Rate limit, CORS, Fault injection |
+   | Calls | Call flow (runs another flow's steps, so an auth check or error body lives in one place), Webhook (reply saved as `vars.<saveAs>`), Send email (SMTP), Post to inbox (fake SMS, push or any event), Publish message (RabbitMQ, Kafka, Azure Service Bus, Amazon SQS, or our Inbox), Callback later (after the response, shown in History linked to its request) |
+   | Checks | Validate request (JSON schema / OpenAPI), Check response (flags mocks that drift from the OpenAPI spec), Auth check (JWT / Basic / API key), Rate limit, CORS, Fault injection |
    | Data | Set variables, Fake data, Stateful store (`store.<name>[key].<field>`, persisted in SQLite), Store transaction |
    | Timing | Delay (with random margin %) |
 
-   A **Store transaction** step with *Begin* locks the stores and reads them fresh; changes are held until a *Commit* or *Rollback* step, or the default chosen at *Begin* when the request ends. No other request can change a store while a transaction holds it, so read-then-increment is safe.
+   A **Store transaction** step with *Begin* locks the stores and reads them fresh; changes are held until a *Commit* or *Rollback* step, or the default chosen at *Begin* when the request ends. No other request can change a store while a transaction holds it, so read-then-increment is safe. The **Stores** page (`{AdminPath}/api/stores`) shows what every store holds and lets you add, change and delete entries; those changes wait for an open transaction too.
 5. If nothing matches, DevEcho returns 404 with the request echoed back as JSON.
 
 Secrets (SMTP passwords, JWT secrets) are encrypted with ASP.NET Data Protection when saved; the keys live in a `keys` folder next to the database.
 
 The flow editor's **Debug** button steps through the branch one processor at a time (`{AdminPath}/api/debug`), shows `vars`, `response`, `request`, `steps` and `store` and each step's settings between steps, lets you edit the state and set breakpoints, and can fake outside calls. Otherwise it behaves like a real request too, and is recorded once the last step has run.
 
-The **Dashboard** reads `{AdminPath}/api/stats?range=1h|24h|7d&flowId=`. The **Guides** are the Markdown files in `docs/guides`, bundled into the UI at build time; add a file with `title` and `group` front matter to add a page.
+The **Dashboard** reads `{AdminPath}/api/stats?range=1h|24h|7d&flowId=`. The **Guides** are the Markdown files in `docs/guides`, bundled into the UI at build time; add a file with `title` and `group` front matter to add a page. Worked examples ("how do I…?") go in the `Usage examples` group: add a file named like `20-example-inject-fake-data.md`, and nothing else needs to change.
 
 The flow editor's **Test** button opens an API-client dialog that sends a request you build through the same path as a real one, with the flow as it is in the editor (unsaved changes included), via `POST {AdminPath}/api/flows/test`. Outside calls go out, and it is recorded in history like any other request.
 
 The editor checks a flow as you leave each field and before saving, via `POST {AdminPath}/api/flows/validate` (same body as saving a flow). It always answers `200` with `{ "valid": bool, "errorMessage": string|null, "errors": { "<field path>": ["message"] } }`, e.g. `"branches[0].processors[2].url"`. Save, Test, Debug and import run the same checks and answer `400` with the same `errors` and `errorMessage`. Each processor has its own validator in `DevEcho.Server/Processing/Validation/Validators`; see the *How we check a flow* guide.
 
-Every request is recorded in **history** (request, response, which flow and branch, each processor step). A background worker deletes entries older than the retention period.
+Every request is recorded in **history** (request, response, which flow and branch, each processor step). A background worker deletes entries older than the retention period. **Create flow from this** turns a recorded request into a flow, above all one that nothing matched yet; secrets in the request are left out of it.
 
 ### Templates
 
@@ -166,6 +167,24 @@ builder.Build().Run();
 ```
 
 `DevEchoTemplates` is generated from `seeds/` when the package builds, so every flow template is a typed property. The mock, SMTP and proxy endpoints are on `devEcho.Resource`. See the [package readme](DevEcho.Aspire.Hosting/README.md) and the "Seed flows and use with Aspire" guide (docs/guides/02-seed-and-aspire.md).
+
+## In automated tests
+
+The `DevEcho.Testing` package checks what your app did, from any .NET test framework:
+
+```csharp
+using DevEcho.Testing;
+
+using var devEcho = new DevEchoClient("http://localhost:5080");
+await devEcho.ResetAsync();                                         // a clean slate; flows stay
+
+// ... run your app ...
+
+await devEcho.VerifyCalledAsync("send-sms", times: 1);              // an Expectations step
+var email = await devEcho.WaitForEmailAsync(recipient: "sam@example.com", subject: "Receipt");
+```
+
+It also reads messages, stores and history, and loads flows. See the [package readme](DevEcho.Testing/README.md) and the "Automated tests" guide (docs/guides/06-automated-tests.md).
 
 ## Mock sign-in (Identity page)
 
@@ -248,6 +267,8 @@ Set in `appsettings.json` under `DevEcho`, or as environment variables such as `
 | `HistoryRetention` | `7.00:00:00` | How long history is kept. `00:00:00` keeps it forever. |
 | `HistoryCleanupInterval` | `01:00:00` | How often the cleanup worker runs |
 | `MaxCapturedBodyLength` | `1048576` | Bytes of each request and response body kept in history (raw bytes, so files and binary bodies can be downloaded later). Longer bodies are truncated |
+| `MaxFlowVersions` | `50` | How many earlier versions of each flow are kept, to compare with and go back to. `0` keeps none, and removes the ones there are when DevEcho starts. |
+| `MaxFlowVersionBytes` | `20971520` | Most bytes the earlier versions of one flow take up together. The oldest go first; the latest one always stays. `0` means no limit. |
 | `DiagnosticHeaders` | `true` | Adds `X-DevEcho-Flow`, `X-DevEcho-Branch` and `X-DevEcho-Error` to responses |
 | `CorsOrigins` | none | Origins allowed to call the admin API directly from a browser, or `*` |
 | `SeedFile` | none | JSON file of flows (the format Export makes) added at every start. See the "Seed flows and use with Aspire" guide (docs/guides/02-seed-and-aspire.md). |

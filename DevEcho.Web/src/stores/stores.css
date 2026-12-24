@@ -1,0 +1,45 @@
+/* Stores: the stores beside the open one's entries. Tablets and phones pick the store from a dropdown instead. */
+.stores-layout {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+.stores-picker { display: none; }
+.stores-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 70vh;
+  overflow: auto;
+}
+.stores-item {
+  flex-shrink: 0;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--radius-3);
+  background: none;
+  color: var(--gray-12);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.stores-item:hover { background: var(--gray-a3); }
+.stores-item[aria-current] { background: var(--accent-a3); }
+.stores-item:focus-visible { outline: 2px solid var(--focus-8); outline-offset: -2px; }
+
+/* Long keys and values are cut off instead of widening the table. */
+.stores-key { max-width: 240px; }
+.stores-value { width: 100%; max-width: 0; }
+.stores-key .rt-Code, .stores-value .rt-Code { display: block; }
+
+@media (max-width: 1024px) {
+  .stores-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .stores-list { display: none; }
+  .stores-picker { display: block; max-width: 420px; }
+}
+@media (max-width: 720px) {
+  .stores-key { width: 100%; max-width: 0; }
+  .stores-phone-value { display: block !important; margin-top: 4px; }
+}

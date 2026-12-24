@@ -169,7 +169,7 @@ export function countErrors(errors: Errors): number {
 }
 
 /** Values the user picks in one go (choices, switches, uploads), so they're checked right away instead of on blur. */
-const PICKED = new Set(['select', 'groupedSelect', 'switch', 'file'])
+const PICKED = new Set(['select', 'groupedSelect', 'switch', 'file', 'flow'])
 
 /**
  * True when a settings change should be checked straight away: a picked value, a row added or removed,
@@ -181,7 +181,7 @@ export function checksNow(field: ProcessorField, before: unknown, after: unknown
   const a = Array.isArray(before) ? before : []
   const b = Array.isArray(after) ? after : []
   if (a.length !== b.length) return true
-  if (field.kind === 'headers') return false
+  if (field.kind === 'headers') return b.some((row, i) => row?.secret !== a[i]?.secret)
   for (let i = 0; i < b.length; i++) {
     if (a[i] === b[i]) continue
     const oldRow = (a[i] ?? {}) as Record<string, unknown>

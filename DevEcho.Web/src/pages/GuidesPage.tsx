@@ -23,7 +23,8 @@ const components: Components = {
   blockquote: ({ children }) => <Blockquote mb="3">{children}</Blockquote>,
   hr: () => <Separator size="4" my="4" />,
   ul: ({ children }) => <Box asChild mb="3" pl="5"><ul style={{ lineHeight: 1.65 }}>{children}</ul></Box>,
-  ol: ({ children }) => <Box asChild mb="3" pl="5"><ol style={{ lineHeight: 1.65 }}>{children}</ol></Box>,
+  // A code block between two steps splits the list, so the second part says which number it starts at.
+  ol: ({ start, children }) => <Box asChild mb="3" pl="5"><ol start={start} style={{ lineHeight: 1.65 }}>{children}</ol></Box>,
   li: ({ children }) => <li><Text size="3">{children}</Text></li>,
   pre: ({ children }) => (
     <Box mb="4" px="4" py="3" style={{ background: 'var(--gray-2)', border: '1px solid var(--gray-a4)', borderRadius: 'var(--radius-3)', overflowX: 'auto' }}>

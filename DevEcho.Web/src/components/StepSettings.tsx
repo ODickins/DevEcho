@@ -5,6 +5,7 @@ import { LockClosedIcon } from '@radix-ui/react-icons'
 import { api, type DebugProcessor, type JsonObject, type ProcessorField } from '../api'
 import { CodeEditor, guessLanguage } from './code/CodeEditor'
 import { templateLanguage } from './code/languages'
+import { FlowName } from './FlowSelect'
 import { isFieldVisible } from './ProcessorFieldEditor'
 
 /** How a step is configured, laid out like its form in the flow editor but read-only. */
@@ -49,8 +50,10 @@ function Value({ field, value, settings }: { field: ProcessorField; value: unkno
     }
     case 'file':
       return <FileName id={String(value)} />
+    case 'flow':
+      return <FlowName id={String(value)} />
     case 'headers':
-      return <Rows columns={HEADER_COLUMNS} rows={value as JsonObject[]} />
+      return <Rows columns={HEADER_COLUMNS} rows={value as JsonObject[]} hidden={(row) => row.secret === true ? 'value' : null} />
     case 'rows':
       return <Rows columns={field.columns ?? []} rows={value as JsonObject[]} />
     default:
@@ -65,7 +68,12 @@ const HEADER_COLUMNS = [
   { key: 'value', label: 'Value', kind: 'text', scriban: 'line' },
 ] as ProcessorField[]
 
-function Rows({ columns, rows }: { columns: ProcessorField[]; rows: JsonObject[] }) {
+function Rows({ columns, rows, hidden }: {
+  columns: ProcessorField[]
+  rows: JsonObject[]
+  /** The column of a row that holds a secret. */
+  hidden?: (row: JsonObject) => string | null
+}) {
   return (
     <Table.Root size="1" variant="surface">
       <Table.Header>
@@ -76,7 +84,7 @@ function Rows({ columns, rows }: { columns: ProcessorField[]; rows: JsonObject[]
           <Table.Row key={i}>
             {columns.map((c) => (
               <Table.Cell key={c.key}>
-                {isFieldVisible(c, row) ? <Value field={c} value={row[c.key]} settings={row} /> : <Text size="2" color="gray">n/a</Text>}
+                {isFieldVisible(c, row) ? <Value field={hidden?.(row) === c.key ? { ...c, kind: 'password' } : c} value={row[c.key]} settings={row} /> : <Text size="2" color="gray">n/a</Text>}
               </Table.Cell>
             ))}
           </Table.Row>

@@ -137,13 +137,19 @@ public enum RunMode
 }
 
 /// <summary>An HTTP call to make after the response has been sent (Callback later).</summary>
+/// <param name="Secrets">Fills in the secrets the URL, headers and body have stand-ins for, as the call goes out.</param>
 public sealed record ScheduledCallback(
     string Method,
     string Url,
     IReadOnlyDictionary<string, string> Headers,
     string? Body,
     TimeSpan Delay,
-    int Retries);
+    int Retries,
+    Calls.OutgoingSecrets Secrets);
+
+/// <summary>What a Call flow step asks the runner to do next.</summary>
+/// <param name="KeepStatus">Leave out the status code of the called flow's Response setup.</param>
+public sealed record FlowCallRequest(Guid FlowId, bool KeepStatus);
 
 /// <summary>Everything a processor can see and change while a branch runs.</summary>
 public sealed class ProcessorContext
@@ -152,7 +158,12 @@ public sealed class ProcessorContext
     private bool _requestJsonParsed;
 
     public required RequestData Request { get; init; }
-    public required Flow Flow { get; init; }
+
+    /// <summary>The flow whose steps are running: while a Call flow step runs another flow, that one.</summary>
+    public required Flow Flow { get; set; }
+
+    /// <summary>The flow that gives the request its answer, whatever flows it calls. For what belongs to that answer, such as a kept copy of it.</summary>
+    public Flow AnsweringFlow { get => field ?? Flow; init; }
 
     /// <summary>Application services (singletons; create scopes for scoped services).</summary>
     public required IServiceProvider Services { get; init; }
@@ -170,8 +181,11 @@ public sealed class ProcessorContext
 
     public ResponseData Response { get; } = new();
 
-    /// <summary>Outputs of the processors that already ran, in order.</summary>
-    public List<StepOutput> Steps { get; } = [];
+    /// <summary>Outputs of the processors that already ran, in order. A called flow only sees its own.</summary>
+    public List<StepOutput> Steps { get; set; } = [];
+
+    /// <summary>Set by Call flow: the flow to run before the branch goes on.</summary>
+    public FlowCallRequest? Call { get; set; }
 
     /// <summary>Output of the processor that ran just before the current one.</summary>
     public StepOutput? Previous => Steps.Count > 0 ? Steps[^1] : null;
@@ -201,6 +215,9 @@ public sealed class ProcessorContext
 
     /// <summary>State saved by the current step (Snapshot), kept with that step in History.</summary>
     public JsonObject? StepSnapshot { get; set; }
+
+    /// <summary>What the current step found wrong without failing (Check response), kept with that step in History.</summary>
+    public IReadOnlyList<string>? StepProblems { get; set; }
 
     /// <summary>Labels for the request's History entry (Tag request), in the order they were added, without repeats.</summary>
     public List<string> Tags { get; } = [];
@@ -267,12 +284,16 @@ public sealed class ProcessorContext
 }
 
 /// <summary>A failure a processor reports on purpose; the message is shown to the caller and in history.</summary>
-public sealed class ProcessorException(string message) : Exception(message);
+public class ProcessorException(string message) : Exception(message);
 
 /// <summary>
 /// What happened in one processor step, kept in history. On success it carries the response as it
 /// stood after the step, which is what the next step saw as <c>previous</c>.
 /// </summary>
+/// <param name="Problems">What the step found wrong with the response (Check response).</param>
+/// <param name="Skipped">The step didn't run, because an earlier one answered; a later step that always runs did.</param>
+/// <param name="Depth">0 for the flow that answered, 1 for the steps of a flow it called, and so on. A called flow's steps come right after the step that called it.</param>
+/// <param name="CalledFlowId">For Call flow: the flow it ran.</param>
 public sealed record StepLog(
     string Type,
     string Name,
@@ -284,4 +305,9 @@ public sealed record StepLog(
     string? ContentType = null,
     string? Body = null,
     string? Note = null,
-    JsonObject? Snapshot = null);
+    JsonObject? Snapshot = null,
+    IReadOnlyList<string>? Problems = null,
+    bool Skipped = false,
+    int Depth = 0,
+    Guid? CalledFlowId = null,
+    string? CalledFlow = null);

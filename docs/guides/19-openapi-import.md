@@ -11,9 +11,11 @@ Have a spec for the API you want to mock? We can make the flows for you: one per
 1. On **Flows**, press **Import** and pick the **OpenAPI spec** tab.
 2. Choose a file, or paste the spec's address and press **Read**. Swagger 2.0 and OpenAPI 3.0, 3.1 and 3.2 all work, as JSON or YAML, up to 25 MB.
 3. Tick the endpoints you want. They're grouped **by tag** or **by path**, ticking a folder ticks everything in it, and search narrows the list. Specs with up to 40 endpoints start with everything ticked.
-4. Check the **Path prefix**, then press **Import**.
+4. Check the **Path prefix** and **Group**, then press **Import**.
 
 The path prefix goes in front of every path. It starts as the path of the spec's first server, so `https://example.com/api/v3` gives `/api/v3`. Clear it if your app's base URL doesn't have it.
+
+**Group** keeps the new flows together on the Flows page, so you can switch them off or export them as one. It starts as the spec's title; pick another, or **No group**. Flows you replace stay in the group they're in.
 
 Endpoints marked **Already a flow** have a flow with the same method and path. If you tick any, we ask whether to keep yours, replace it, or add both.
 
@@ -31,6 +33,8 @@ Each flow takes any request to its method and path, without checking it, and:
 The body is an ordinary Scriban template in a Scriban body step. Open the flow and change anything you like.
 
 **Use the spec's examples** answers with the examples written in the spec, where it has them, instead of new fake data every time.
+
+**Check answers against the spec** ends every branch with a [Check response](/guides/checks) step that holds that endpoint's part of the spec. From then on History flags any answer that stops matching, for example after you edit the body or add a step. If a flow is flagged straight away, our fake data doesn't meet something in the spec, such as a pattern the id in your request doesn't follow. Very large schemas are cut off deep inside to keep the flows small, and we accept anything there.
 
 ## Ask for an error
 
@@ -60,6 +64,7 @@ $body = @{
     text = Get-Content .\openapi.yaml -Raw
     endpoints = @("GET /pet/{petId}", "POST /pet")
     onConflict = "skip" # or replace, keep
+    checkAnswers = $true # end each branch with a Check response step
 } | ConvertTo-Json
 Invoke-RestMethod http://localhost:5080/admin/api/openapi/import -Method Post -Body $body -ContentType "application/json"
 ```

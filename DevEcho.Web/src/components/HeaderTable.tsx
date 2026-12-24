@@ -4,7 +4,7 @@ import { Box, Code, Table, Text } from '@radix-ui/themes'
  * Header list with a capped height and its own scroll bar, so a request with many
  * headers never pushes the page out. The column titles stay visible while scrolling.
  */
-export function HeaderTable({ headers, maxHeight = 240 }: { headers: Record<string, string> | null; maxHeight?: number }) {
+export function HeaderTable({ headers, maxHeight = 240 }: { headers: Record<string, string> | null; maxHeight?: number | string }) {
   const entries = Object.entries(headers ?? {})
   if (entries.length === 0) return <Text as="p" size="2" color="gray">No headers.</Text>
   return (

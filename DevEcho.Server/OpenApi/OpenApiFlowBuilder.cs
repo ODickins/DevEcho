@@ -20,7 +20,8 @@ namespace DevEcho.Server.OpenApi;
 /// <param name="spec">The spec the endpoints come from.</param>
 /// <param name="pathPrefix">Goes in front of every path, e.g. "/api/v3".</param>
 /// <param name="preferExamples">Answer with the spec's own examples where it has them, instead of new fake data each time.</param>
-public sealed class OpenApiFlowBuilder(OpenApiSpec spec, string pathPrefix, bool preferExamples)
+/// <param name="contract">The same spec, to give every flow a Check response step with its own part of it; null for no such step.</param>
+internal sealed class OpenApiFlowBuilder(OpenApiSpec spec, string pathPrefix, bool preferExamples, OpenApiContract? contract = null)
 {
     /// <summary>The delay every imported answer gets: 80 ms, give or take 25%.</summary>
     public const int DelayMilliseconds = 80;
@@ -43,6 +44,7 @@ public sealed class OpenApiFlowBuilder(OpenApiSpec spec, string pathPrefix, bool
 
     public FlowInput Build(OpenApiEndpoint endpoint)
     {
+        var check = contract?.AnswersOf(endpoint.RawPath, endpoint.Method, spec.Title, _prefix);
         var answers = Answers(endpoint.Operation);
         var success = answers.FirstOrDefault(a => a.Status is >= 200 and < 300 && !a.IsDefault)
             ?? answers.FirstOrDefault(a => a.Status is < 400 && !a.IsDefault);
@@ -58,18 +60,18 @@ public sealed class OpenApiFlowBuilder(OpenApiSpec spec, string pathPrefix, bool
         var branches = new List<BranchDto>();
         if (others.Count == 0 && standard is null)
         {
-            branches.Add(new BranchDto(FlowBranch.CatchAllName, true, true, [], Steps(endpoint, success, echo: true)));
+            branches.Add(new BranchDto(FlowBranch.CatchAllName, true, true, [], Checked(Steps(endpoint, success, echo: true), check)));
         }
         else
         {
             branches.Add(new BranchDto(Label(success.Status), true, false,
                 [new BranchCondition { Source = ConditionSources.Template, Operator = ConditionOperators.Equals, Value = "{{ !((request.headers.prefer ?? '') | string.contains 'code=') }}" }],
-                Steps(endpoint, success, echo: true)));
+                Checked(Steps(endpoint, success, echo: true), check)));
             branches.AddRange(others.Select(answer => new BranchDto(Label(answer.Status), true, false,
                 [new BranchCondition { Source = ConditionSources.Header, Key = "Prefer", Operator = ConditionOperators.Regex, Value = $"code=\"?{answer.Status}\\b", IgnoreCase = true }],
-                Steps(endpoint, answer, echo: false))));
+                Checked(Steps(endpoint, answer, echo: false), check))));
             branches.Add(new BranchDto(FlowBranch.CatchAllName, true, true, [], standard is not null
-                ? Steps(endpoint, standard with { Status = 500 }, echo: false)
+                ? Checked(Steps(endpoint, standard with { Status = 500 }, echo: false), check)
                 : [
                     Setup(404, []),
                     Delay(),
@@ -137,6 +139,17 @@ public sealed class OpenApiFlowBuilder(OpenApiSpec spec, string pathPrefix, bool
         if (answer.Status is not (204 or 205 or 304) && endpoint.Method != "HEAD" && PickContent(answer.Response?.Content) is var (contentType, media))
         {
             steps.Add(Body(ResponseBody(endpoint, contentType, media, echo), contentType));
+        }
+
+        return steps;
+    }
+
+    /// <summary>The steps, with the answer held against the spec at the end.</summary>
+    private static List<ProcessorStepDto> Checked(List<ProcessorStepDto> steps, string? spec)
+    {
+        if (spec is { Length: <= OpenApiContract.MaxLength })
+        {
+            steps.Add(new ProcessorStepDto(CheckResponseProcessor.TypeName, true, new JsonObject { ["openApi"] = spec }));
         }
 
         return steps;

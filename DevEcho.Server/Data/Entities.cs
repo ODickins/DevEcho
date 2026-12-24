@@ -27,11 +27,31 @@ public sealed class Flow
     /// </summary>
     public string? ExampleRequest { get; set; }
 
+    /// <summary>The group the flow is listed under, if any. Switching the group off stops all its flows.</summary>
+    public Guid? GroupId { get; set; }
+    public FlowGroup? Group { get; set; }
+
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
     public List<FlowBranch> Branches { get; set; } = [];
 
     public const string AnyMethod = "ANY";
+}
+
+/// <summary>
+/// A named set of flows, for organising the list. A flow answers only while both it and its group are on,
+/// so switching a group off and on again leaves each flow's own switch as it was.
+/// </summary>
+public sealed class FlowGroup
+{
+    public Guid Id { get; set; }
+
+    /// <summary>Unique, ignoring case.</summary>
+    public string Name { get; set; } = string.Empty;
+    public bool Enabled { get; set; } = true;
+    public DateTime CreatedAt { get; set; }
+
+    public const int MaxNameLength = 100;
 }
 
 /// <summary>
@@ -81,6 +101,35 @@ public sealed class FlowProcessor
 
     /// <summary>Processor settings as a JSON object; the shape depends on <see cref="Type"/>.</summary>
     public string Settings { get; set; } = "{}";
+}
+
+/// <summary>What a flow looked like before it was changed.</summary>
+public sealed class FlowVersion
+{
+    /// <summary>From <see cref="OrderedId"/>: sorting by id is sorting by when it was replaced.</summary>
+    public Guid Id { get; set; } = OrderedId.New();
+    public Guid FlowId { get; set; }
+
+    /// <summary>When a newer version took its place.</summary>
+    public DateTime ReplacedAt { get; set; }
+
+    /// <summary>What did that: one of the By constants.</summary>
+    public string ReplacedBy { get; set; } = ByEdit;
+
+    /// <summary>What that change touched, never its values.</summary>
+    public string Summary { get; set; } = string.Empty;
+
+    /// <summary>Length of <see cref="Content"/>, so the size limit never reads it.</summary>
+    public long Size { get; set; }
+
+    /// <summary>JSON of a <see cref="DevEcho.Server.Flows.FlowContent"/>. Passwords in it are encrypted, as in the flow.</summary>
+    public byte[] Content { get; set; } = [];
+
+    public const string ByEdit = "edit";
+    public const string ByImport = "import";
+    public const string BySeed = "seed";
+    public const string ByRestore = "restore";
+    public const int MaxSummaryLength = 200;
 }
 
 /// <summary>A recorded request and the response DevEcho sent back.</summary>

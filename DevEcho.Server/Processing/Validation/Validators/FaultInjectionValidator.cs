@@ -20,7 +20,7 @@ public sealed class FaultInjectionValidator : IProcessorValidator
         }
 
         // Cut the body short sends half of the body; with no body writer in the branch there is nothing to cut.
-        if (step.Step.Enabled && s.Text("fault") == "truncate" && !step.Branch.Any(b => b.IsBodyWriter && b.Enabled))
+        if (step.Step.Enabled && s.Text("fault") == "truncate" && !step.Branch.Any(b => (b.IsBodyWriter || b.Is(CallFlowProcessor.TypeName)) && b.Enabled))
         {
             s.Error("fault", "Cut the body short needs a body. Add a body writer to this branch, or pick another fault.");
         }

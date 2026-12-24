@@ -101,6 +101,13 @@ public static class FieldRules
                     }
 
                     break;
+                case ProcessorFieldKinds.Flow:
+                    if (!Guid.TryParse(scope.Text(key), out _))
+                    {
+                        scope.Error(key, "Pick the flow again: this isn't one of ours.");
+                    }
+
+                    break;
                 case ProcessorFieldKinds.File:
                     var id = scope.Text(key);
                     if (!string.IsNullOrWhiteSpace(id) && !Guid.TryParse(id, out _))
@@ -176,6 +183,11 @@ public static class FieldRules
             else
             {
                 seen[name] = i;
+            }
+
+            if (SecretFields.IsSecret(row))
+            {
+                continue; // SecretRules checks these: they aren't templates.
             }
 
             if (ValueChecks.IsTemplate(value))

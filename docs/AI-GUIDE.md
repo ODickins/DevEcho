@@ -35,21 +35,27 @@ Useful admin endpoints (all under the admin path):
 | --- | --- |
 | `GET /admin/api/processors` | Every processor type with its settings, defaults, options and which are required. The source of truth for `settings`. |
 | `POST /admin/api/flows/validate` | Checks one flow (body = one flow object). Always `200` with `{ valid, errorMessage, errors }`. |
-| `POST /admin/api/flows/test` | Sends a request you describe through the server like a real one, with the flow you pass in place of its saved version (`flowId`). Side effects happen, and it is recorded in history (`historyId`). `otherFlow` is true when a different flow answered. |
-| `POST /admin/api/flows/import?onConflict=replace` | Loads a JSON array of flows into a running server (`skip` by default). |
-| `POST /admin/api/openapi/import` | Makes flows with fake answers from an OpenAPI spec: `{ "text": "<spec>", "endpoints": ["GET /pets/{petId}"], "pathPrefix": "/api", "onConflict": "skip" }`. Leave out `endpoints` for all of them. A quick start when the upstream has a spec. |
-| `POST /admin/api/flows/export` | Exports flows in the seed format. |
+| `POST /admin/api/flows/test` | Sends a request you describe through the server like a real one, to the flow you pass and no other (`flowId` is its saved version, if it has one). Side effects happen, and it is recorded in history (`historyId`). `usualFlowName` names the flow that answers such a request when it doesn't ask for this one, if that is another flow. |
+| `POST /admin/api/flows/import?onConflict=replace` | Loads a JSON array of flows into a running server (`skip` by default). Add `&group=Name` to put them all in one group (made if missing); only flows already in it count as existing then. |
+| `POST /admin/api/openapi/import` | Makes flows with fake answers from an OpenAPI spec: `{ "text": "<spec>", "endpoints": ["GET /pets/{petId}"], "pathPrefix": "/api", "group": "Pets", "onConflict": "skip" }`. Leave out `endpoints` for all of them. A quick start when the upstream has a spec. |
+| `POST /admin/api/flows/export` | Exports flows in the seed format: all of them, or `{ "ids": [...] }`, or `{ "groupId": "..." }`. |
+| `GET /admin/api/flow-groups` | Groups, with their `id`, `enabled` and number of `flows`. `POST` makes one (`{ "name": "Payments" }`), `PATCH .../{id}` with `{ "enabled": false }` or `{ "name": "..." }` changes one, and `DELETE .../{id}` removes it but keeps its flows. |
+| `GET /admin/api/flows/{id}/versions` | What the flow looked like before each change, newest first: `{ items: [{ id, replacedAt, replacedBy, summary }], limit }`. `GET .../versions/{versionId}/changes` lists what differs from the flow as it is now (or from another version, with `?to=`). `POST .../versions/{versionId}/restore` goes back to it. `DELETE .../versions/{versionId}` or `.../versions` removes one or all. |
+| `POST /admin/api/flows/group` | Moves flows into a group: `{ "ids": [...], "group": "Payments" }`. An empty `group` takes them out. |
 | `GET /admin/health/startup` | Reports `Degraded` with the rejected flows when the seed file had problems. |
 | `GET /admin/api/expectations/{name}/verify?times=N` | Call-count assertions (`200` or `417`). |
-| `GET /admin/api/mail?search=...&field=recipient` | Mail the SMTP inbox caught. |
-| `GET /admin/api/messages?channel=...&search=...` | Messages flows posted to the Inbox (`post-to-inbox`, or `publish-message` with `deliverTo` `inbox`). `GET /admin/api/messages/{id}` has the full `body` and `details`. |
-| `GET /admin/api/history` | Recorded requests and responses. |
+| `GET /admin/api/mail?search=...&field=recipient` | Mail the SMTP inbox caught. Pages like history: `page`, `take` and `upToId`. |
+| `GET /admin/api/messages?channel=...&search=...` | Messages flows posted to the Inbox (`post-to-inbox`, or `publish-message` with `deliverTo` `inbox`). `GET /admin/api/messages/{id}` has the full `body` and `details`. Pages like history. |
+| `GET /admin/api/stores?name=...` | What stores hold now. `POST` (add) or `PUT` (replace) `/admin/api/stores/entry` with `{ "storeName", "key", "data": { } }` sets up a record before a test; `DELETE /admin/api/stores?name=...` resets a store. |
+| `GET /admin/api/history` | Recorded requests, newest first. `?page=2&take=25` gives a numbered page with the `total`; add `upToId` (the newest id you saw) so pages hold still while requests arrive. Or walk back with `beforeId` from `nextBeforeId`. |
+| `GET /admin/api/history/{id}/flow` | A flow made from a recorded request (`?unmatched=true` on the list finds those no flow answered). Nothing is saved: send `flow` from the answer to `POST /admin/api/flows`. `?anyId=true` turns ids in the path into route values; `?copyAnswer=true` copies the recorded answer when a flow gave one. Secrets are left out of the path and example request, and named in `hiddenInRequest`. |
 | `GET /admin/api/identity/providers` | Mock identity providers; each answers at `/admin/idp/<slug>`. |
 
 ## The flow model
 
 - A **flow** matches on **method + path only**. Methods: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`, `QUERY`, and `ANY` (also written `*`). Paths are ASP.NET-style route templates: `/v1/orders/{id}` puts `42` in `request.route.id`; `/files/{**rest}` catches everything below `/files/`.
-- When two flows match the same request, the lower `priority` number wins.
+- When two flows match the same request, the higher `priority` number wins.
+- A request can ask for the flows of one group with `X-DevEcho-Group-Name: Payments`, or for one flow with `X-DevEcho-Flow-Id: <id>` (which wins over the group). No other flow answers then: if the one asked for is missing, off or doesn't match, the answer is a 404 whose `message` and `X-DevEcho-Error` header say why. Ids change when flows are imported, so prefer group names in shared setups.
 - A flow has an ordered list of **branches**. The first **enabled** branch whose **conditions all pass** answers the request.
 - Every flow ends with exactly one **Catch-all** branch: no conditions, always last, answers whatever the branches above it didn't. If you leave it out, DevEcho adds one that answers `200` with an empty body. Switch it off (`"enabled": false`) only if unmatched requests should fall through to another flow.
 - A branch runs its **processors** in order. The first is always **Response setup** (status code and headers). Each later step can write the body, check the request, call out, wait, or save values for later steps.
@@ -125,12 +131,14 @@ A seed file is a **JSON array of flow objects**, the same shape Export writes an
 
 | Property | Type | Notes |
 | --- | --- | --- |
-| `name` | string | Required, up to 200 characters. Prefix it with the upstream's name (`"Payments: create payment"`) so flows group in the UI. |
+| `name` | string | Required, up to 200 characters. Say what the call does (`"Create payment"`); use `group` for the upstream's name. |
 | `description` | string | Optional. |
 | `method` | string | See the list above. |
 | `pathTemplate` | string | Required. Must not start with the admin path. `/` is reserved too while `DevEcho__RedirectRootToAdmin` is on (the default). |
-| `priority` | int | Lower wins when two flows match. Use `0` unless you need ordering. |
+| `priority` | int | Higher wins when two flows match. Use `0` unless you need ordering. |
 | `enabled` | bool | |
+| `group` | string | Optional, up to 100 characters. The heading the flow is listed under, such as the upstream's name (`"Payments"`). Made if it doesn't exist; names ignore case. `""` is no group; left out of a `PUT` or a replacing import, the flow stays where it is. |
+| `groupEnabled` | bool | Optional. `false` makes a new group switched off, so none of its flows answer. An existing group keeps its state, except when an import or seed replaces flows. |
 | `branches` | array | Ordered. The Catch-all goes last. |
 
 Seeding and import identify a flow by **method + path**, not by name.
@@ -171,6 +179,8 @@ Numbers can be JSON numbers or strings (`200` or `"200"`). Rows (headers, action
 ### Secrets
 
 Never put real secrets in a seed file. Any password or secret setting (Send email password, Publish message connection strings, Auth check / Issue token / Verify signature secrets) can be written as `{{ env.NAME }}`, and DevEcho reads that environment variable when the step runs. Set the variable on the DevEcho container, for example from an Aspire secret parameter. Export writes secrets this way as `{{ env.DEVECHO_<FLOW>_<FIELD> }}`.
+
+For what a step sends to another system, mark the header (`webhook`, `callback-later`, `proxy`, `record-replay` `headers`; `publish-message` `properties`): `{ "name": "X-Api-Key", "value": "{{ env.CARRIER_KEY }}", "secret": true }`. A secret header is the whole value, not a template. For part of a URL, header or body, `webhook`, `callback-later` and `publish-message` take `"secrets": [ { "name": "token", "value": "{{ env.CARRIER_TOKEN }}" } ]`, used as `{{ secrets.token }}`. Both show as dots everywhere. A saved one comes back as `enc:...`; send it back unchanged to keep it. It only works for the host it was saved for, so send the value again when the URL's host changes.
 
 ## Rules every flow must follow
 
@@ -230,24 +240,26 @@ The ones you will use most when mocking an upstream:
 | `static-body` | Body exactly as written. | `body`, `contentType` (one of the listed types) |
 | `sequence` | Next response from a list on each call (polling, retries). | `mode` `cycle`/`stopAtLast`/`random`, `key` (template, one sequence per value), `responses` rows `{ status, contentType, body }` |
 | `validate-request` | JSON Schema, OpenAPI or required headers. Stops with an error on failure. | `mode` `jsonSchema`/`openApi`/`headers`, `schema`, `openApi`, `requiredHeaders`, `onFailure` `stop`/`continue`, `failureStatus`, `failureBody` (reads `validation.errors`) |
+| `check-response` | Compares the final answer with an OpenAPI spec (status, headers, content type, JSON body). Must be the last step; only `note`-like steps may follow. Runs even after a step that already answered. | `openApi` (required, 3.x or Swagger 2.0), `pathPrefix` (start of the request path that the spec doesn't have; empty uses its `servers`), `onMismatch` `report` (History tag `spec mismatch`, `X-DevEcho-Spec-Mismatch` header)/`fail` (500) |
 | `auth-check` | Bearer JWT, Basic or API key. | `mode` `jwt`/`basic`/`apiKey`, `secret`, `headerName`, `apiKeys` (comma separated), `users` rows, `onFailure` `401`/`continue` |
 | `set-variables` | Computes values once into `vars`. | `variables` rows `{ name, value }`; `value` is an expression **without** braces, e.g. `"\"pay_\" + (guid \| string.slice 0 8)"` |
 | `fake-data` | Bogus data into `vars.<saveAs>`. | `values` rows `{ name, kind }` (`person.fullName`, `vehicle.vin`, ...), `shape` `one`/`list`, `count`, `seed` (same seed, same data), `saveAs` |
-| `store` | Remembers values between requests. | `storeName`, `key` (required, template), `scope` `all`/`flow`, `forgetAfter` (`01:00:00`, `1.00:00:00`, ... or empty), `actions` rows `{ action: set/increment/push/remove, field, value }` |
+| `store` | Remembers values between requests. | `storeName`, `key` (required, template), `scope` `all`/`flow`, `forgetAfter` (`01:00:00`, `1.00:00:00`, ... or empty for never; counts from when the record goes quiet, so each change by this step starts it again), `actions` rows `{ action: set/increment/push/remove, field, value }` |
 | `store-transaction` | Atomic read-then-change of stores. | `action` `begin`/`commit`/`rollback`, `atEnd` `commit`/`rollback`/`commitUnlessFailed` |
 | `paginate` | Pages a list from `vars` or `store`. | `source` (expression), `style` `page`/`offset`/`cursor`, `saveAs` (default `page`) |
 | `issue-token` | Signs a JWT for login mocks. | `secret`, `subject`, `claims`, `expiresInSeconds`, `saveAs` (default `token`) |
+| `call-flow` | Runs another flow's first matching branch here, so auth checks and error bodies live in one place. Its answer ends the request when it writes a body, stops or sets a status of 400 or above; otherwise the steps after this one run. | `flow` (method and path, such as `"POST /shared/check-key"`; a flow in the same file or already on the server), `flowName` (optional, tells two flows on one route apart), `values` rows `{ name, value }` set in `vars` first (`value` is an expression without braces), `keepStatus` (switch: ignore the called flow's status) |
 | `delay` | Waits. | `milliseconds`, `randomMarginPercent` |
 | `latency-profile` | Realistic latency percentiles. | `minMs`, `p50Ms`, `p95Ms`, `p99Ms`, `maxMs` |
 | `fault-injection` | Random or every-Nth failures, hangs, dropped connections. | `when` `random`/`nth`/`always`, `chance`, `everyN`, `fault` `error`/`hang`/`drop`/`truncate`, `status`, `body` |
 | `rate-limit` | 429 after N calls per window. | `key`, `limit`, `windowSeconds` |
-| `webhook` | Calls out (now). | `method`, `url`, `headers`, `body`, `saveAs`, `waitForResponse` |
+| `webhook` | Calls out (now). | `method`, `url`, `headers`, `body`, `secrets`, `saveAs`, `waitForResponse` |
 | `post-to-inbox` | Posts a message to the Messages tab of the DevEcho Inbox: fake SMS, push, any event. Nothing is sent on. | `channel` (required, such as `SMS`), `title`, `from`, `to`, `body`, `details` (name/value rows), `saveAs` (default `posted`, has `id`) |
-| `publish-message` | Publishes to a queue or topic, or posts it to the DevEcho Inbox. | `deliverTo` `inbox` (no broker or connection settings needed)/`broker` (the default when left out); `broker` `rabbitmq`/`kafka`/`serviceBus`/`sqs`; RabbitMQ `amqpUri`, `exchange`, `routingKey`; Kafka `bootstrapServers`, `topic`, `key`; Service Bus `connectionString`, `entity`, `subject`; SQS `queueUrl`, `region`, `serviceUrl`, `accessKeyId`, `secretAccessKey`, `messageGroupId`; all: `body`, `properties`, `saveAs` (default `message`) |
-| `callback-later` | Calls out after a delay (async callbacks). | `url`, `body`, `delayMs`, `retries` |
+| `publish-message` | Publishes to a queue or topic, or posts it to the DevEcho Inbox. | `deliverTo` `inbox` (no broker or connection settings needed)/`broker` (the default when left out); `broker` `rabbitmq`/`kafka`/`serviceBus`/`sqs`; RabbitMQ `amqpUri`, `exchange`, `routingKey`; Kafka `bootstrapServers`, `topic`, `key`; Service Bus `connectionString`, `entity`, `subject`; SQS `queueUrl`, `region`, `serviceUrl`, `accessKeyId`, `secretAccessKey`, `messageGroupId`; all: `body`, `properties`, `secrets`, `saveAs` (default `message`) |
+| `callback-later` | Calls out after a delay (async callbacks). | `url`, `headers`, `body`, `secrets`, `delayMs`, `retries` |
 | `send-email` | Sends mail to the DevEcho Inbox or a real SMTP server. | `deliverTo` `inbox`/`smtp`, `from`, `to`, `cc`, `subject`, `bodyFormat` `text`/`html`, `body` |
-| `proxy` | Forwards to the real upstream. | `baseUrl`, `recordReplies` (turns real replies into draft branches) |
-| `record-replay` | Calls the real API once, replays after. | `baseUrl`, `mode`, `matchOn`, `storeName` |
+| `proxy` | Forwards to the real upstream. | `baseUrl`, `headers` (added to the caller's), `recordReplies` (turns real replies into draft branches) |
+| `record-replay` | Calls the real API once, replays after. | `baseUrl`, `headers` (added to the caller's), `mode`, `matchOn`, `storeName` |
 | `expectations` | Counts calls for test assertions. | `name`, `value` (template recorded per call) |
 | `note` | Does nothing; a comment for people reading the branch. Use it to explain why a branch or step exists. | `text` (plain text, up to 4000 characters, never a template) |
 | `todo` | Does nothing; a reminder of unfinished work. The flow gets a "to do" badge on the Flows page. | `text` (plain text, up to 4000 characters) |
@@ -258,6 +270,15 @@ The ones you will use most when mocking an upstream:
 | `snapshot` | Saves `vars`, the response so far and (optionally) the store with this step in History. Changes nothing. | `includeStore` (switch, default on) |
 
 Other types: `async-job`, `capture-upload`, `cold-start`, `compress`, `conditional-response`, `cors`, `file-download`, `freeze-clock`, `graphql`, `grpc`, `idempotency-key`, `load-latency`, `log`, `multipart-response`, `oauth-server`, `redirect`, `server-sent-events`, `set-cookie`, `slow-stream`, `soap-xml`, `static-file`, `time-window`, `transform-json`, `verify-signature`, `webhook-signature`, `websocket`, `weighted-random`. The human guides in [`docs/guides`](guides) explain each one.
+
+### Share steps between flows
+
+When three or more flows start with the same check or end in the same error body, put it in its own flow and call it with `call-flow`:
+
+- Give the shared flow an unused path such as `POST /shared/check-key` and `"enabled": false`. It can still be called, and doesn't answer requests itself.
+- Put `call-flow` before the branch's own body step. If the called flow can write a body, calling it after one is an error.
+- `flow`, `branch` and `steps` in the called flow's templates are its own; `vars`, `request` and `response` are shared.
+- No loops, at most 5 flows deep. Validating a single flow with `POST /admin/api/flows/validate` needs the called flow to be on the server already, so import the shared ones first.
 
 ## Validate before you hand it over
 
@@ -412,7 +433,7 @@ Things that trip agents up:
 - Without `WithStrictApps()`, any client id and redirect URI is accepted, so apps work before they're registered.
 - Tests can get tokens without a browser: the token endpoint takes `grant_type=password` (password ignored) and `client_credentials`.
 - To protect a mocked API with one of these providers, add an `identity-check` step: `{ "type": "identity-check", "settings": { "provider": "entra", "groups": "App Admins", "roles": "Admin", "match": "any", "onFailure": "stop" } }` (401 for a bad token, 403 for missing groups/roles/scopes/claims; result in `vars.identity`).
-- Outside Aspire, providers load from a JSON array at `DevEcho__IdentitySeedFile` (export format from the Identity page).
+- Outside Aspire, providers load from a JSON array at `DevEcho__IdentitySeedFile` (export format from the Identity page, or `POST /admin/api/identity/providers/export`; client secrets are in it as plain text).
 
 ## Assert what happened from tests
 
@@ -421,6 +442,20 @@ DevEcho records everything, so integration tests can check the calls the service
 - **Call counts:** add an `expectations` step (`name`, optional `value` template) to the branch, then `DELETE /admin/api/expectations/{name}` before the test and `GET /admin/api/expectations/{name}/verify?times=1&value=order-42` after it. `200` means it matched, `417` means it didn't; both bodies carry `{ ok, count, expected, message, calls }`. Also `?atLeast=1`, `?atMost=2`.
 - **Mail:** `GET /admin/api/mail?search=buyer@example.test&field=recipient` (`field` is `all`, `recipient`, `sender`, `subject` or `body`) lists what arrived; `GET /admin/api/mail/{id}` has the full message.
 - **History:** `GET /admin/api/history` lists requests with the flow and branch that answered.
+
+- **Reset:** `DELETE` on `/admin/api/expectations`, `/admin/api/stores`, `/admin/api/mail`, `/admin/api/messages`, `/admin/api/uploads` and `/admin/api/history` empties each one. `POST /admin/api/steps/reset` starts sequences, rate limits, idempotency keys, async jobs, "every Nth" faults and cold starts again.
+
+In .NET tests, use the `DevEcho.Testing` package ([readme](../DevEcho.Testing/README.md)) instead of calling these by hand:
+
+```csharp
+using var devEcho = new DevEchoClient("http://localhost:5080");
+await devEcho.ResetAsync();
+// ... run the service under test ...
+await devEcho.VerifyCalledAsync("payment-created", times: 1, value: "order-42");
+var receipt = await devEcho.WaitForEmailAsync(recipient: "buyer@example.test", subject: "Receipt");
+```
+
+With plain HTTP:
 
 ```csharp
 // After the service under test has run:

@@ -10,6 +10,7 @@ public sealed class WebhookSettings
     public string Url { get; set; } = string.Empty;
     public List<HeaderSetting> Headers { get; set; } = [];
     public string? Body { get; set; }
+    public List<SecretValueSetting> Secrets { get; set; } = [];
     public string? SaveAs { get; set; } = "webhook";
     public int TimeoutMs { get; set; } = 10_000;
     public string OnFailure { get; set; } = "continue";
@@ -17,7 +18,7 @@ public sealed class WebhookSettings
 }
 
 /// <summary>Calls another system while the request is handled, and keeps its reply in vars for later steps.</summary>
-public sealed class WebhookProcessor(ScribanRenderer renderer, IHttpClientFactory clients, ILogger<WebhookProcessor> logger)
+public sealed class WebhookProcessor(ScribanRenderer renderer, SecretProtector protector, IHttpClientFactory clients, ILogger<WebhookProcessor> logger)
     : Processor<WebhookSettings>
 {
     public const string TypeName = "webhook";
@@ -31,23 +32,26 @@ public sealed class WebhookProcessor(ScribanRenderer renderer, IHttpClientFactor
     [
         Field.Select("method", "Method", [.. Field.HttpMethods], value: "POST"),
         Field.ScribanLine("url", "URL", "", "Scriban allowed, e.g. https://crm.internal/contacts/{{ request.route.id }}") with { Required = true },
-        Field.Headers("headers", "Headers", "Values are templates.", ("Content-Type", "application/json")),
+        Field.SentHeaders("headers", "Headers", "Values are templates. A secret one is used as written and never shown again.", ("Content-Type", "application/json")),
         Field.Template("body", "Body", "{\n  \"received\": {{ to_json request.json }}\n}"),
+        Field.Secrets("the URL, a header or the body"),
         Field.SaveAs("webhook", "Later steps read the reply as vars.<name>: status_code, headers, body and json. Each call in a branch needs its own name."),
         Field.Number("timeoutMs", "Timeout (ms)", 10_000, 1, 600000),
         Field.OnFailure(),
         Field.Switch("waitForResponse", "Wait for response", true, "Turn off to fire and forget."),
     ];
 
+    protected override string SecretDestination(WebhookSettings settings) => OutgoingSecrets.UrlDestination(settings.Url);
+
     protected override async Task ExecuteAsync(ProcessorContext context, WebhookSettings settings, CancellationToken cancellationToken)
     {
         var method = string.IsNullOrWhiteSpace(settings.Method) ? "POST" : settings.Method;
-        var url = renderer.Render(settings.Url, context).Trim();
-        var headers = settings.Headers
-            .Where(h => !string.IsNullOrWhiteSpace(h.Name))
-            .Select(h => new KeyValuePair<string, string>(h.Name.Trim(), renderer.Render(h.Value, context)))
-            .ToList();
-        var body = settings.Body is null ? null : renderer.Render(settings.Body, context);
+        var secrets = new OutgoingSecrets(protector, SecretDestination(settings), settings.Secrets, pretend: context.FakeOutsideCalls);
+        var url = renderer.Render(settings.Url, context, secrets.Globals).Trim();
+        var headers = secrets.Headers(settings.Headers, renderer, context);
+        var body = settings.Body is null ? null : renderer.Render(settings.Body, context, secrets.Globals);
+        // Everything but the request itself uses this: notes, errors and logs.
+        var shownUrl = secrets.Mask(url);
 
         if (context.FakeOutsideCalls)
         {
@@ -55,22 +59,22 @@ public sealed class WebhookProcessor(ScribanRenderer renderer, IHttpClientFactor
             {
                 ["status_code"] = 200, ["headers"] = new ScriptObject(), ["body"] = "", ["json"] = null, ["faked"] = true,
             });
-            context.StepNote = $"Faked {method} {url} (no real request made)";
+            context.StepNote = $"Faked {method} {shownUrl} (no real request made)";
             return;
         }
 
         HttpRequestMessage message;
         try
         {
-            message = OutboundHttp.Build(method, url, headers, OutboundHttp.Utf8(body));
+            message = OutboundHttp.Build(method, url, headers, body, secrets);
         }
         catch (ProcessorException ex)
         {
-            Fail(context, settings, ex.Message);
+            Fail(context, settings, secrets.Clean(ex.Message));
             return;
         }
 
-        var client = clients.CreateClient(OutboundHttp.ClientName);
+        var client = OutboundHttp.Client(clients, secretUrl: secrets.In(url));
         var timeout = TimeSpan.FromMilliseconds(Math.Clamp(settings.TimeoutMs, 100, 300_000));
 
         if (!settings.WaitForResponse)
@@ -86,12 +90,12 @@ public sealed class WebhookProcessor(ScribanRenderer renderer, IHttpClientFactor
                     }
                     catch (Exception ex)
                     {
-                        logger.LogInformation("Fire-and-forget webhook {Url} failed: {Error}", url, ex.Message);
+                        logger.LogInformation("Fire-and-forget webhook {Url} failed: {Error}", shownUrl, secrets.Clean(ex.Message));
                     }
                 }
             }, CancellationToken.None);
             ProcessorResults.Save(context, settings.SaveAs, new ScriptObject { ["sent"] = true, ["waited"] = false });
-            context.StepNote = $"Sent {method} {url} without waiting";
+            context.StepNote = $"Sent {method} {shownUrl} without waiting";
             return;
         }
 
@@ -103,17 +107,17 @@ public sealed class WebhookProcessor(ScribanRenderer renderer, IHttpClientFactor
             {
                 cts.CancelAfter(timeout);
                 using var response = await client.SendAsync(message, cts.Token);
-                var text = await response.Content.ReadAsStringAsync(cts.Token);
+                var text = secrets.CleanReply(await response.Content.ReadAsStringAsync(cts.Token));
                 var status = (int)response.StatusCode;
                 ProcessorResults.Save(context, settings.SaveAs, new ScriptObject
                 {
                     ["status_code"] = status,
-                    ["headers"] = ProcessorResults.Headers(OutboundHttp.Headers(response)),
+                    ["headers"] = ProcessorResults.Headers(secrets.CleanReply(OutboundHttp.Headers(response))),
                     ["body"] = text,
                     ["json"] = ScribanRenderer.ParseJson(text),
                     ["duration_ms"] = Math.Round(stopwatch.Elapsed.TotalMilliseconds, 1),
                 });
-                context.StepNote = $"{method} {message.RequestUri!.Host} → {status}" + SavedAs(settings);
+                context.StepNote = $"{method} {secrets.Clean(message.RequestUri!.Host)} → {status}" + SavedAs(settings);
             }
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -122,7 +126,7 @@ public sealed class WebhookProcessor(ScribanRenderer renderer, IHttpClientFactor
         }
         catch (HttpRequestException ex)
         {
-            Fail(context, settings, ex.Message);
+            Fail(context, settings, secrets.Clean(ex.Message));
         }
     }
 

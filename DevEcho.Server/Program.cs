@@ -30,6 +30,10 @@ if (args.Contains("--healthcheck"))
     return await HealthEndpoints.CheckRunningServerAsync();
 }
 
+// Patterns come from flows, imported specs and schemas. One that backtracks for ages must not hold a request forever.
+// This covers every regex without a time limit of its own, also those inside libraries, and has to be set before the first.
+AppContext.SetData("REGEX_DEFAULT_MATCH_TIMEOUT", TimeSpan.FromSeconds(2));
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOptions<DevEchoOptions>()
@@ -98,6 +102,7 @@ builder.Services.AddSingleton<ProcessorRegistry>();
 // Save-time checks: each processor type has an IProcessorValidator next to the generic field checks (Processing/Validation).
 builder.Services.AddProcessorValidation();
 builder.Services.AddSingleton<FlowRunner>();
+builder.Services.AddSingleton<FlowCalls>();
 builder.Services.AddSingleton<EchoHandler>();
 
 // Calls to other systems, uploads, the Stateful store and the debugger.
@@ -112,10 +117,22 @@ builder.Services.AddHttpClient(OutboundHttp.ClientName, client => client.MaxResp
         ConnectCallback = services.GetRequiredService<NetworkRules>().ConnectCallback,
     })
     .AddHttpMessageHandler<AdminPathGuardHandler>();
+// The same for URLs that hold a secret. Without a propagator HttpClient makes no trace span, which would carry the URL.
+builder.Services.AddHttpClient(OutboundHttp.QuietClientName, client => client.MaxResponseContentBufferSize = OutboundHttp.MaxResponseBytes)
+    .ConfigurePrimaryHttpMessageHandler(services => new SocketsHttpHandler
+    {
+        AllowAutoRedirect = false,
+        ConnectCallback = services.GetRequiredService<NetworkRules>().ConnectCallback,
+        ActivityHeadersPropagator = null,
+    })
+    .AddHttpMessageHandler<AdminPathGuardHandler>()
+    .RemoveAllLoggers();
 builder.Services.AddSingleton<CallbackService>();
 builder.Services.AddSingleton<ProxyRecorder>();
 builder.Services.AddSingleton<FileStore>();
 builder.Services.AddSingleton<SecretProtector>();
+builder.Services.AddSingleton<FlowComparer>();
+builder.Services.AddSingleton<FlowVersions>();
 builder.Services.AddSingleton<StateStore>();
 builder.Services.AddHostedService<StateStoreWriterService>();
 builder.Services.AddSingleton<DebugSessions>();
@@ -176,6 +193,11 @@ using (DevEchoTelemetry.StartRoot("startup"))
     await app.Services.InitializeDatabaseAsync();
     await app.Services.GetRequiredService<StateStore>().LoadAsync(
         app.Services.GetRequiredService<IDbContextFactory<DevEchoDbContext>>(), CancellationToken.None);
+    await using (var scope = app.Services.CreateAsyncScope())
+    {
+        await app.Services.GetRequiredService<FlowVersions>().RemoveWhenOffAsync(scope.ServiceProvider.GetRequiredService<DevEchoDbContext>(), CancellationToken.None);
+    }
+
     await app.Services.SeedFlowsAsync();
     await app.Services.InitializeIdentityAsync();
 }

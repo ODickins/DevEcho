@@ -36,6 +36,7 @@ public sealed class EndToEndTestRunTests : IDisposable
         while (!session.Finished)
         {
             Assert.Null(session.HistoryId); // Recorded once it's done, like a real request.
+            Assert.Null(session.Exchange);
             session = (await (await _client.PostAsync($"/admin/api/debug/{session.SessionId}/step", null, Ct))
                 .Content.ReadFromJsonAsync<DebugSessionDto>(Ct))!;
         }
@@ -55,6 +56,7 @@ public sealed class EndToEndTestRunTests : IDisposable
         var saved = await _client.CreateFlowAsync(flow);
 
         using var real = new HttpRequestMessage(HttpMethod.Post, "/things/7?a=b") { Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json") };
+        real.Headers.Add("X-DevEcho-Flow-Id", saved.Id.ToString()); // Test asks for its flow this way.
         await _client.SendAsync(real, Ct);
         var test = await TestAsync(flow, new
         {
@@ -82,26 +84,26 @@ public sealed class EndToEndTestRunTests : IDisposable
         var saved = await _client.CreateFlowAsync(Flow("Thing", "GET", "/thing", CatchAll(Status("200"), Body("saved"))));
         var test = await TestAsync(Flow("Thing", "GET", "/thing", CatchAll(Status("200"), Body("edited"))), Get, saved.Id);
         Assert.Equal("edited", test.Body);
-        Assert.False(test.OtherFlow);
+        Assert.Null(test.UsualFlowName);
         Assert.Equal("saved", await _client.GetStringAsync("/thing", Ct));
         Assert.All((await _client.WaitForHistoryAsync(2)).Items, i => Assert.Equal(saved.Id, i.FlowId));
     }
 
     [Fact]
-    public async Task Another_flow_answers_when_a_real_request_would_go_there()
+    public async Task The_tested_flow_answers_even_when_real_requests_go_to_another()
     {
         await _client.CreateFlowAsync(Flow("Exact", "GET", "/things/one", CatchAll(Status("200"), Body("exact"))));
         var wide = Flow("Wide", "GET", "/things/{id}", CatchAll(Status("200"), Body("wide")));
 
         var test = await TestAsync(wide, new { method = "GET", path = "/things/one" });
-        Assert.True(test.OtherFlow);
-        Assert.Equal("Exact", test.FlowName);
-        Assert.Equal("exact", test.Body);
+        Assert.Equal("Exact", test.UsualFlowName);
+        Assert.Equal("Wide", test.FlowName);
+        Assert.Equal("wide", test.Body);
 
         var debugged = await DebugToEndAsync(wide, new { method = "GET", path = "/things/one" });
-        Assert.True(debugged.OtherFlow);
-        Assert.Equal("Exact", debugged.FlowName);
-        Assert.Equal("wide", (await TestAsync(wide, new { method = "GET", path = "/things/two" })).Body);
+        Assert.Equal("Exact", debugged.UsualFlowName);
+        Assert.Equal("Wide", debugged.FlowName);
+        Assert.Null((await TestAsync(wide, new { method = "GET", path = "/things/two" })).UsualFlowName);
     }
 
     [Fact]
@@ -115,7 +117,7 @@ public sealed class EndToEndTestRunTests : IDisposable
         }, Ct);
         var test = (await response.Content.ReadFromJsonAsync<FlowTestResultDto>(Ct))!;
         Assert.Equal("off", test.Body);
-        Assert.False(test.OtherFlow);
+        Assert.Null(test.UsualFlowName);
     }
 
     [Theory]
@@ -130,7 +132,8 @@ public sealed class EndToEndTestRunTests : IDisposable
         var id = debug ? (await DebugToEndAsync(flow, Get)).HistoryId : (await TestAsync(flow, Get)).HistoryId;
 
         Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/admin/api/expectations/called/verify?times=1", Ct)).StatusCode);
-        var page = await _client.WaitForHistoryAsync(2);
+        // The test itself, the callback arriving at /back (we answer that too), and the callback we made, recorded last.
+        var page = await _client.WaitForHistoryAsync(3);
         Assert.Contains(page.Items, i => i.Id == id && i.Kind == "request");
         Assert.Contains(page.Items, i => i.Kind == "callback");
     }
@@ -156,6 +159,41 @@ public sealed class EndToEndTestRunTests : IDisposable
         Assert.Equal(session.HistoryId, entry.Id);
         Assert.Null(entry.FlowId);
         Assert.Equal(404, entry.StatusCode);
+        Assert.Equal(404, session.Exchange!.StatusCode);
+        Assert.Equal("/nope", session.Exchange.Path);
+    }
+
+    [Fact]
+    public async Task A_finished_debug_run_shows_the_request_and_the_response()
+    {
+        var flow = Flow("Thing", "POST", "/things/{id}", CatchAll(Status("201"), Body("made {{ request.route.id }}")));
+        var request = new
+        {
+            method = "POST", path = "/things/7", query = new[] { new { name = "a", value = "b" } },
+            headers = new[] { new { name = "Content-Type", value = "application/json" }, new { name = "X-Mine", value = "1" } }, body = "{\"n\":1}",
+        };
+        var exchange = (await DebugToEndAsync(flow, request)).Exchange!;
+
+        Assert.Equal(("POST", "/things/7", "?a=b"), (exchange.Method, exchange.Path, exchange.QueryString));
+        Assert.Equal("1", exchange.RequestHeaders["x-mine"]);
+        Assert.Equal("{\"n\":1}", System.Text.Encoding.UTF8.GetString(exchange.RequestBody.Data!));
+        Assert.Equal("application/json", exchange.RequestBody.ContentType);
+
+        // The same answer Test shows for it.
+        var test = await TestAsync(flow, request);
+        Assert.Equal(test.StatusCode, exchange.StatusCode);
+        Assert.Equal(test.Headers.OrderBy(h => h.Key), exchange.ResponseHeaders.OrderBy(h => h.Key));
+        Assert.Equal("made 7", System.Text.Encoding.UTF8.GetString(exchange.ResponseBody.Data!));
+        Assert.False(exchange.ConnectionClosed);
+    }
+
+    [Fact]
+    public async Task A_finished_debug_run_shows_a_cut_off_response_as_received()
+    {
+        var session = await DebugToEndAsync(Flow("Thing", "GET", "/thing", CatchAll(Status("200"), Body("01234567"),
+            Step("fault-injection", new { when = "always", fault = "truncate" }))), Get);
+        Assert.True(session.Exchange!.ConnectionClosed);
+        Assert.Equal("0123", System.Text.Encoding.UTF8.GetString(session.Exchange.ResponseBody.Data!));
     }
 
     [Theory]

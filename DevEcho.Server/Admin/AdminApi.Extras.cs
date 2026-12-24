@@ -100,21 +100,11 @@ public static partial class AdminApi
 
     private static StoredFileDto ToFileDto(StoredFile f) => new(f.Id, f.FileName, f.ContentType, f.Size, f.CreatedAt);
 
-    private static void MapStores(RouteGroupBuilder stores)
-    {
-        // Current values, optionally for one store.
-        stores.MapGet("/", (string? name, StateStore store) => store.List(string.IsNullOrWhiteSpace(name) ? null : name.Trim()));
-
-        // Resets a store (all scopes), or every store when no name is given.
-        stores.MapDelete("/", (string? name, StateStore store) =>
-            Results.Ok(new { deleted = store.Clear(null, string.IsNullOrWhiteSpace(name) ? null : name.Trim()) }));
-    }
-
     private static void MapDebug(RouteGroupBuilder debug, ReservedPaths paths)
     {
-        // Steps a request through the flow in the editor. Everything else is what a real request gets: other flows can
-        // answer first, outside calls go out (unless faked), and once it finishes it is recorded in history.
-        debug.MapPost("/", async (DebugStartInput input, HttpContext http, ProcessorRegistry registry, FlowValidator validator, EchoHandler echo,
+        // Steps a request through the flow in the editor. Everything else is what a real request that asks for it by id
+        // gets: outside calls go out (unless faked), and once it finishes it is recorded in history.
+        debug.MapPost("/", async (DebugStartInput input, HttpContext http, DevEchoDbContext db, ProcessorRegistry registry, FlowValidator validator, FlowCalls calls, EchoHandler echo,
             DebugSessions sessions, TimeProvider time, CancellationToken ct) =>
         {
             if (input.Flow is null || input.Request is null)
@@ -122,12 +112,13 @@ public static partial class AdminApi
                 return ValidationProblem(new Dictionary<string, string[]> { ["flow"] = ["Send both a flow and a request."] });
             }
 
-            if (Validate(input.Flow, validator, paths) is { } problem)
+            if (Validate(input.Flow, validator, paths, await calls.ForAsync(input.FlowId, ct)) is { } problem)
             {
                 return problem;
             }
 
             var (compiled, request, methodMatched, pathMatched) = PrepareTest(input.Flow, input.Request, input.FlowId, time);
+            await SetTestGroupAsync(compiled.Flow, input.Flow, db, ct);
             if (IsAdminPath(request, paths))
             {
                 return Results.Ok(new DebugSessionDto(null, methodMatched, pathMatched, request.Route, null, null, [], 0, true,
@@ -135,18 +126,17 @@ public static partial class AdminApi
             }
 
             // The session outlives this call, so the simulated request isn't tied to it.
-            var (exchange, candidate, run) = await echo.StartDebugAsync(Simulate(request, input.Request, http, CancellationToken.None), compiled, ct);
+            var (exchange, candidate, run) = await echo.StartDebugAsync(Simulate(request, input.Request, input.FlowId, http, CancellationToken.None), compiled, ct);
             if (run is null || candidate is null)
             {
                 await echo.FinishAsync(exchange);
                 return Results.Ok(new DebugSessionDto(null, methodMatched, pathMatched, exchange.Request.Route, null, null, [], 0, true,
                     methodMatched && pathMatched ? "No branch's conditions passed, and the Catch-all is switched off." : "The request does not match this flow's method and path.",
-                    null, null, input.FakeOutsideCalls, [], new JsonObject(), 0, HistoryId: exchange.Entry?.Id));
+                    null, null, input.FakeOutsideCalls, [], new JsonObject(), 0, HistoryId: exchange.Entry?.Id, Exchange: ToExchangeDto(exchange)));
             }
 
             run.Context.FakeOutsideCalls = input.FakeOutsideCalls;
             var session = sessions.Add(run, exchange, candidate, methodMatched, pathMatched);
-            session.OtherFlow = candidate.Flow != compiled;
             if (run.Finished)
             {
                 await FinishDebugAsync(session, echo);
@@ -293,11 +283,14 @@ public static partial class AdminApi
             context.Request.Route,
             run.Branch?.Branch.Name,
             run.BranchIndex,
-            run.Processors.Select(p => new DebugProcessorDto(
-                p.Type,
-                !string.IsNullOrWhiteSpace(p.Name) ? p.Name : registry.TryGet(p.Type, out var processor) ? processor.Name : p.Type,
-                ParseOrNull(p.Settings) as JsonObject)).ToList(),
-            run.Position,
+            run.AllSteps().Select(s => new DebugProcessorDto(
+                s.Processor.Type,
+                !string.IsNullOrWhiteSpace(s.Processor.Name) ? s.Processor.Name : registry.TryGet(s.Processor.Type, out var processor) ? processor.Name : s.Processor.Type,
+                ParseOrNull(s.Processor.Settings) as JsonObject,
+                s.Key,
+                s.Depth,
+                s.FlowName)).ToList(),
+            run.Steps.Count,
             run.Finished,
             run.Error,
             context.StopReason,
@@ -308,8 +301,40 @@ public static partial class AdminApi
             Math.Round(session.Elapsed.TotalMilliseconds, 2),
             run.Paused,
             session.Exchange.Entry?.Id,
-            context.Flow.Name,
-            session.OtherFlow);
+            run.Flow.Name,
+            session.Exchange.UsualFlowName,
+            ToExchangeDto(session.Exchange));
+    }
+
+    /// <summary>The request and the answer the caller received; null until the run is finished.</summary>
+    private static DebugExchangeDto? ToExchangeDto(EchoExchange exchange)
+    {
+        if (exchange.Response is not { } response)
+        {
+            return null;
+        }
+
+        var http = exchange.Http;
+        var request = exchange.Request;
+        var received = SimulatedRequest.ReceivedBody(http);
+        return new DebugExchangeDto(
+            request.Method,
+            request.Path,
+            string.IsNullOrEmpty(request.QueryString) ? null : request.QueryString,
+            request.Headers,
+            new BodyDto(request.BodyBytes, request.BodyBytes.Length, request.ContentType, false),
+            http.Response.StatusCode,
+            ReceivedHeaders(http, response),
+            new BodyDto(received, received.Length, http.Response.ContentType, false),
+            SimulatedRequest.ConnectionClosed(http));
+    }
+
+    /// <summary>The response headers a simulated caller received.</summary>
+    private static Dictionary<string, string> ReceivedHeaders(HttpContext http, ResponseData response)
+    {
+        var headers = http.Response.Headers.ToDictionary(h => h.Key, h => h.Value.ToString(), StringComparer.OrdinalIgnoreCase);
+        ResponseExtras.AddToHistoryHeaders(headers, response);
+        return headers;
     }
 
     private const string AdminPathAnswer = "This path belongs to the admin UI, so flows never see it.";
@@ -317,11 +342,23 @@ public static partial class AdminApi
     private static bool IsAdminPath(RequestData request, ReservedPaths paths) =>
         new PathString(request.Path).StartsWithSegments(paths.AdminPath);
 
-    /// <summary>The request built in the UI, as the server would receive it.</summary>
-    private static HttpContext Simulate(RequestData request, TestRequestDto input, HttpContext sentBy, CancellationToken ct) =>
-        SimulatedRequest.Create(request.Method, request.Path, request.QueryString,
-            (input.Headers ?? []).Where(h => !string.IsNullOrWhiteSpace(h.Name)).Select(h => KeyValuePair.Create(h.Name!.Trim(), h.Value ?? string.Empty)),
-            input.Body, sentBy, ct);
+    /// <summary>
+    /// The request built in the UI, as the server would receive it: with the header that asks for the flow being tested.
+    /// A flow that was never saved has no id to ask for.
+    /// </summary>
+    private static HttpContext Simulate(RequestData request, TestRequestDto input, Guid? flowId, HttpContext sentBy, CancellationToken ct)
+    {
+        var headers = (input.Headers ?? [])
+            .Where(h => !string.IsNullOrWhiteSpace(h.Name))
+            .Select(h => KeyValuePair.Create(h.Name!.Trim(), h.Value ?? string.Empty))
+            .Where(h => !FlowPick.IsHeader(h.Key));
+        if (flowId is { } id && id != Guid.Empty)
+        {
+            headers = headers.Append(KeyValuePair.Create(FlowPick.FlowIdHeader, id.ToString()));
+        }
+
+        return SimulatedRequest.Create(request.Method, request.Path, request.QueryString, headers, input.Body, sentBy, ct);
+    }
 
     /// <summary>Builds the flow (unsaved changes included) and the request for Test and Debug.</summary>
     private static (CompiledFlow Flow, RequestData Request, bool MethodMatched, bool PathMatched) PrepareTest(
@@ -338,29 +375,48 @@ public static partial class AdminApi
         return (compiled, request, methodMatched, pathMatched);
     }
 
+    /// <summary>
+    /// Gives a flow being tested its group, which decides whether real requests reach it. As on save, not mentioning a group
+    /// means the saved one. A name we don't have yet is a group that would be made, switched on.
+    /// </summary>
+    private static async Task SetTestGroupAsync(Flow flow, FlowInput input, DevEchoDbContext db, CancellationToken ct) =>
+        flow.Group = GroupName(input.Group) is { } name ? await db.FlowGroups.AsNoTracking().FirstOrDefaultAsync(g => g.Name == name, ct)
+            : input.Group is null ? await db.Flows.AsNoTracking().Where(f => f.Id == flow.Id).Select(f => f.Group).FirstOrDefaultAsync(ct)
+            : null;
+
     private static ProcessorFieldDto ToFieldDto(ProcessorField f) => new(
         f.Key, f.Label, f.Kind, f.Default?.DeepClone(), f.Help, f.Options, f.OptionLabels, f.VisibleWhen,
-        f.Columns?.Select(ToFieldDto).ToList(), f.Min, f.Max, f.Required, f.Scriban);
+        f.Columns?.Select(ToFieldDto).ToList(), f.Min, f.Max, f.Required, f.Scriban, f.CanBeSecret);
 
-    /// <summary>Encrypts password fields before a flow is saved.</summary>
-    private static FlowInput ProtectSecrets(FlowInput input, ProcessorRegistry registry, SecretProtector secrets)
+    /// <summary>Encrypts passwords and secrets before a flow is saved.</summary>
+    internal static FlowInput ProtectSecrets(FlowInput input, ProcessorRegistry registry, SecretProtector secrets)
     {
         foreach (var step in (input.Branches ?? []).SelectMany(b => b.Processors ?? []))
         {
-            if (step.Settings is null || !registry.TryGet(step.Type ?? string.Empty, out var processor))
+            if (step.Settings is null || !registry.TryGet((step.Type ?? string.Empty).Trim(), out var processor))
             {
                 continue;
             }
 
-            foreach (var (owner, key, _) in SecretFields.Find(processor, step.Settings).ToList())
+            // Read first: it can depend on a setting that is about to be encrypted.
+            var destination = processor.SecretDestination(step.Settings) ?? string.Empty;
+            foreach (var (owner, key, _, sent) in SecretFields.Find(processor, step.Settings).ToList())
             {
-                if (owner[key] is JsonValue value && value.TryGetValue<string>(out var secret))
+                if (SecretText(owner[key]) is { } secret)
                 {
-                    owner[key] = secrets.Protect(secret);
+                    owner[key] = sent ? secrets.ProtectFor(secret, destination) : secrets.Protect(secret);
                 }
             }
         }
 
         return input;
     }
+
+    /// <summary>A password as text; one sent as a number counts too.</summary>
+    private static string? SecretText(JsonNode? value) => value?.GetValueKind() switch
+    {
+        System.Text.Json.JsonValueKind.String => value.GetValue<string>(),
+        System.Text.Json.JsonValueKind.Number => value.ToJsonString(),
+        _ => null,
+    };
 }

@@ -1,18 +1,21 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useLiveHead } from '../liveList'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Avatar, Badge, Box, Button, Callout, Code, DataList, Dialog, Flex, Heading, IconButton, Popover, Select, Spinner,
   Switch, Text, TextField, Tooltip,
 } from '@radix-ui/themes'
 import {
-  CheckIcon, DownloadIcon, EnvelopeClosedIcon, EnvelopeOpenIcon, ExclamationTriangleIcon, FileIcon, LockClosedIcon,
+  CheckIcon, CopyIcon, DownloadIcon, EnvelopeClosedIcon, EnvelopeOpenIcon, ExclamationTriangleIcon, FileIcon, LockClosedIcon,
   MagnifyingGlassIcon, PaperPlaneIcon, ReloadIcon, TrashIcon,
 } from '@radix-ui/react-icons'
+import { copyText, RightClickMenu, type MenuEntry } from '../components/ActionMenu'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { ErrorCallout } from '../components/Page'
+import { Pager } from '../components/Pager'
+import { PANE_PAGE_SIZE, usePageAddress, usePaging } from '../paging'
 import {
-  displayName, initials, mailApi, mailUrls, shortTime, type MailFilter, type MailInfo, type SearchField,
+  addressOf, displayName, initials, mailApi, mailUrls, shortTime, type MailFilter, type MailInfo, type MailSummary, type SearchField,
 } from './mailApi'
 import { MessageView } from './MessageView'
 import { InboxTabs } from './InboxTabs'
@@ -49,14 +52,15 @@ export function InboxPage() {
   const keep = params.toString() ? `?${params.toString()}` : ''
 
   const info = useQuery({ queryKey: ['mail-info'], queryFn: mailApi.info, refetchInterval: 15000 })
-  const mail = useInfiniteQuery({
-    queryKey: ['mail', filter],
-    queryFn: ({ pageParam }) => mailApi.list(filter, pageParam),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => last.nextBeforeId ?? undefined,
+  // Live polls the page on screen, and only that page is ever loaded.
+  const { wantedPage, upTo } = usePageAddress()
+  const mail = useQuery({
+    queryKey: ['mail', filter, wantedPage, upTo],
+    queryFn: () => mailApi.list(filter, wantedPage, upTo),
+    placeholderData: keepPreviousData,
+    refetchInterval: live ? 2000 : false,
   })
-  // Live: poll the first page only and merge it in, however far down the list has been scrolled.
-  useLiveHead(['mail', filter], () => mailApi.list(filter), live ? 2000 : false)
+  const paging = usePaging(mail, PANE_PAGE_SIZE)
 
   // The list and the unread badge; never the open message itself (opening it calls this).
   const refresh = () => {
@@ -71,6 +75,23 @@ export function InboxPage() {
       navigate(`/inbox${keep}`)
     },
   })
+  const markUnread = useMutation({ mutationFn: mailApi.markUnread, onSuccess: refresh })
+  const [deleting, setDeleting] = useState<MailSummary | null>(null)
+  const remove = useMutation({
+    mutationFn: mailApi.remove,
+    onSuccess: (_, removed) => {
+      setDeleting(null)
+      refresh()
+      if (removed === id) navigate(`/inbox${keep}`, { replace: true })
+    },
+  })
+  const rowMenu = (row: MailSummary): MenuEntry[] => [
+    { label: 'Mark unread', icon: <EnvelopeClosedIcon />, disabled: !row.isRead, onSelect: () => markUnread.mutate(row.id) },
+    { label: 'Download .eml', icon: <DownloadIcon />, download: mailUrls.eml(row.id) },
+    { label: 'Copy sender', icon: <CopyIcon />, disabled: !row.from, onSelect: () => copyText(addressOf(row.from)) },
+    'separator',
+    { label: 'Delete', icon: <TrashIcon />, color: 'red', onSelect: () => { remove.reset(); setDeleting(row) } },
+  ]
   const sample = useMutation({
     mutationFn: mailApi.sample,
     onSuccess: (result) => {
@@ -79,8 +100,8 @@ export function InboxPage() {
     },
   })
 
-  const rows = mail.data?.pages.flatMap((p) => p.items) ?? []
-  const first = mail.data?.pages[0]
+  const rows = mail.data?.items ?? []
+  const first = mail.data
   const filtered = !!search.trim()
   const empty = !!first && first.total === 0 && !filtered
   const fieldInfo = FIELDS.find((f) => f.value === field)!
@@ -107,7 +128,14 @@ export function InboxPage() {
 
       {info.data?.error && <ErrorCallout>{info.data.error}</ErrorCallout>}
       {mail.isError && <ErrorCallout>{mail.error.message}</ErrorCallout>}
-      {(clear.error ?? sample.error) && <ErrorCallout>{(clear.error ?? sample.error)!.message}</ErrorCallout>}
+      {(clear.error ?? sample.error ?? markUnread.error) && <ErrorCallout>{(clear.error ?? sample.error ?? markUnread.error)!.message}</ErrorCallout>}
+
+      {deleting && (
+        <ConfirmDialog title="Delete this message?" action="Delete" error={remove.error} busy={remove.isPending}
+          onClose={() => setDeleting(null)} onConfirm={() => remove.mutate(deleting.id)}>
+          “{deleting.subject || '(no subject)'}” is removed from the inbox for good.
+        </ConfirmDialog>
+      )}
 
       <InboxTabs />
 
@@ -171,45 +199,45 @@ export function InboxPage() {
         </div>
 
         <div className="inbox-panes" data-has-selection={id ? '' : undefined}>
-          <div className="inbox-list-pane" role="list" aria-label="Messages">
-            {mail.isPending ? (
-              <Flex justify="center" p="6"><Spinner size="3" /></Flex>
-            ) : rows.length === 0 ? (
-              <ListPlaceholder filtered={filtered} field={field} onClear={() => setParams({})} />
-            ) : (
-              <>
-                {rows.map((row) => (
-                  <Link key={row.id} to={`/inbox/${row.id}${keep}`} className="inbox-row" role="listitem"
-                    data-selected={row.id === id ? '' : undefined} aria-current={row.id === id ? 'true' : undefined}>
-                    <Avatar size="2" radius="full" variant="soft" color={row.isRead ? 'gray' : undefined}
-                      fallback={initials(row.from)} />
-                    <div className="inbox-row-body">
-                      <Flex justify="between" align="center" gap="3">
-                        <Text size="2" weight={row.isRead ? 'medium' : 'bold'} truncate>{displayName(row.from)}</Text>
-                        <Flex align="center" gap="2" flexShrink="0">
-                          {row.attachmentCount > 0 && <FileIcon color="var(--gray-10)" aria-label={`${row.attachmentCount} attachments`} />}
-                          <Text size="1" color={row.isRead ? 'gray' : 'indigo'} weight={row.isRead ? 'regular' : 'medium'}
-                            style={{ whiteSpace: 'nowrap' }}>{shortTime(row.receivedAt)}</Text>
+          <div className="inbox-list-side">
+            <div key={paging.page} className="inbox-list-pane" role="list" aria-label="Messages">
+              {mail.isPending ? (
+                <Flex justify="center" p="6"><Spinner size="3" /></Flex>
+              ) : rows.length === 0 ? (
+                <ListPlaceholder filtered={filtered} field={field} onClear={() => setParams({})} />
+              ) : (
+                rows.map((row) => (
+                  <RightClickMenu key={row.id} to={`/inbox/${row.id}${keep}`} entries={() => rowMenu(row)}>
+                    <Link to={`/inbox/${row.id}${keep}`} className="inbox-row" role="listitem"
+                      data-selected={row.id === id ? '' : undefined} aria-current={row.id === id ? 'true' : undefined}>
+                      <Avatar size="2" radius="full" variant="soft" color={row.isRead ? 'gray' : undefined}
+                        fallback={initials(row.from)} />
+                      <div className="inbox-row-body">
+                        <Flex justify="between" align="center" gap="3">
+                          <Text size="2" weight={row.isRead ? 'medium' : 'bold'} truncate>{displayName(row.from)}</Text>
+                          <Flex align="center" gap="2" flexShrink="0">
+                            {row.attachmentCount > 0 && <FileIcon color="var(--gray-10)" aria-label={`${row.attachmentCount} attachments`} />}
+                            <Text size="1" color={row.isRead ? 'gray' : 'indigo'} weight={row.isRead ? 'regular' : 'medium'}
+                              style={{ whiteSpace: 'nowrap' }}>{shortTime(row.receivedAt)}</Text>
+                          </Flex>
                         </Flex>
-                      </Flex>
-                      <Flex align="center" gap="2" mt="1">
-                        {!row.isRead && <span className="inbox-unread-dot" aria-label="Unread" />}
-                        <Text size="2" weight={row.isRead ? 'regular' : 'medium'} truncate>{row.subject || '(no subject)'}</Text>
-                      </Flex>
-                      <Text as="div" size="1" color="gray" mt="1" truncate>
-                        {row.preview ?? `To ${row.to || row.recipients}`}
-                      </Text>
-                    </div>
-                  </Link>
-                ))}
-                {mail.hasNextPage && (
-                  <Flex justify="center" p="3">
-                    <Button variant="soft" color="gray" onClick={() => mail.fetchNextPage()} loading={mail.isFetchingNextPage}>
-                      Load older mail
-                    </Button>
-                  </Flex>
-                )}
-              </>
+                        <Flex align="center" gap="2" mt="1">
+                          {!row.isRead && <span className="inbox-unread-dot" aria-label="Unread" />}
+                          <Text size="2" weight={row.isRead ? 'regular' : 'medium'} truncate>{row.subject || '(no subject)'}</Text>
+                        </Flex>
+                        <Text as="div" size="1" color="gray" mt="1" truncate>
+                          {row.preview ?? `To ${row.to || row.recipients}`}
+                        </Text>
+                      </div>
+                    </Link>
+                  </RightClickMenu>
+                ))
+              )}
+            </div>
+            {paging.pageCount > 1 && (
+              <div className="inbox-pager">
+                <Pager compact page={paging.page} pageCount={paging.pageCount} onPage={paging.goToPage} disabled={paging.disabled} label={paging.range} />
+              </div>
             )}
           </div>
 

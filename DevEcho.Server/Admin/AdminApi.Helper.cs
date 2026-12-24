@@ -1,9 +1,12 @@
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using DevEcho.Server.Calls;
 using DevEcho.Server.Data;
 using DevEcho.Server.Echo;
+using DevEcho.Server.Flows;
 using DevEcho.Server.Processing;
+using DevEcho.Server.Processing.Validation;
 using DevEcho.Server.State;
 using Microsoft.Extensions.Options;
 
@@ -58,7 +61,7 @@ public sealed record TemplatePreviewDto(
 
 public static partial class AdminApi
 {
-    private const int MaxHelperSteps = 50;
+    private const int MaxHelperSteps = 200;
 
     /// <summary>The Scriban template helper: works out the state a template sees and renders a draft against it.</summary>
     private static void MapTemplateHelper(RouteGroupBuilder api)
@@ -71,8 +74,8 @@ public static partial class AdminApi
                 input.ContentType,
                 input.Expression)));
 
-        api.MapPost("/templates/preview", async (TemplatePreviewInput input, FlowRunner runner, ScribanRenderer renderer,
-            IOptionsMonitor<DevEchoOptions> options, TimeProvider time, CancellationToken ct) =>
+        api.MapPost("/templates/preview", async (TemplatePreviewInput input, FlowRunner runner, ScribanRenderer renderer, FlowCache cache,
+            FlowCalls calls, IOptionsMonitor<DevEchoOptions> options, TimeProvider time, CancellationToken ct) =>
         {
             if (input.Flow is null || input.Branch is null)
             {
@@ -104,6 +107,9 @@ public static partial class AdminApi
                 Branches = [branch],
             };
 
+            // A step can name the flow it calls the way files do. One that names none we have says so when it runs.
+            (await calls.ForAsync(input.FlowId, ct)).Link(flowInput, new ValidationErrors());
+
             CompiledFlowAndRequest prepared;
             try
             {
@@ -117,7 +123,7 @@ public static partial class AdminApi
                 return ValidationProblem(new Dictionary<string, string[]> { ["pathTemplate"] = [ex.Message] });
             }
 
-            var run = runner.Start(prepared.Flow, prepared.Request, RunMode.Preview, forceBranchIndex: 0);
+            var run = runner.Start(prepared.Flow, prepared.Request, RunMode.Preview, forceBranchIndex: 0, flows: await cache.LookupAsync(ct));
             if (run is null)
             {
                 return ValidationProblem(new Dictionary<string, string[]> { ["branch"] = ["The branch could not be prepared."] });
@@ -125,7 +131,8 @@ public static partial class AdminApi
 
             run.Context.FakeOutsideCalls = input.FakeOutsideCalls;
             var sources = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            while (!run.Finished && run.Steps.Count < MaxHelperSteps)
+            // Never stop inside a called flow: the template belongs to this one. MaxCalls keeps that short.
+            while (!run.Finished && (run.Steps.Count < MaxHelperSteps || run.Frames.Count > 1))
             {
                 var seen = run.Context.Variables.ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.OrdinalIgnoreCase);
                 await runner.StepAsync(run, options.CurrentValue.MaxCapturedBodyLength, ct);
@@ -152,6 +159,12 @@ public static partial class AdminApi
             // Some settings see names their own step sets while it runs. They have no value yet, so they get sample ones.
             var step = input.ProcessorIndex < processors.Count ? processors[input.ProcessorIndex] : null;
             var samples = TemplateSamples.For(step?.Type, input.Field, run.Context);
+            var globals = new Dictionary<string, object?>(samples.Globals);
+            if (OutgoingSecrets.Samples(step?.Settings) is { } secretNames)
+            {
+                globals[OutgoingSecrets.FieldKey] = secretNames;
+            }
+
             foreach (var (key, value) in samples.Variables)
             {
                 run.Context.Variables[key] = value;
@@ -161,11 +174,11 @@ public static partial class AdminApi
             TemplateCheckDto? check = null;
             if (input.Template is not null)
             {
-                check = Check(renderer.RenderTraced(input.Template, run.Context, samples.Globals, input.Expression), input.ContentType, input.Expression);
+                check = Check(renderer.RenderTraced(input.Template, run.Context, globals, input.Expression), input.ContentType, input.Expression);
             }
 
             // Anything held for the store is thrown away: previews never change it.
-            var state = ScribanRenderer.DescribeState(run.Context, samples.Globals);
+            var state = ScribanRenderer.DescribeState(run.Context, globals);
             run.Context.Store.Rollback();
 
             return Results.Ok(new TemplatePreviewDto(

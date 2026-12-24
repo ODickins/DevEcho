@@ -25,8 +25,15 @@ public sealed record FlowDto(
     DateTime CreatedAt,
     DateTime UpdatedAt,
     IReadOnlyList<BranchDto> Branches,
-    TestRequestDto? ExampleRequest = null);
+    TestRequestDto? ExampleRequest = null,
+    string? Group = null,
+    bool? GroupEnabled = null);
 
+/// <param name="Group">Name of the flow's group, made if it doesn't exist. Empty for no group; left out, a saved flow stays where it is.</param>
+/// <param name="GroupEnabled">
+/// Whether the group is on, for export files. It applies when the group is made, or when an import replaces flows;
+/// otherwise the group keeps the state it has.
+/// </param>
 public sealed record FlowInput(
     string? Name,
     string? Description,
@@ -35,7 +42,9 @@ public sealed record FlowInput(
     int Priority,
     bool Enabled,
     IReadOnlyList<BranchDto>? Branches,
-    TestRequestDto? ExampleRequest = null);
+    TestRequestDto? ExampleRequest = null,
+    string? Group = null,
+    bool? GroupEnabled = null);
 
 /// <summary>Answer of POST {admin}/api/flows/validate. Errors are keyed by field path, like a 400 from save.</summary>
 /// <param name="ErrorMessage">A one-line summary such as "3 fields need fixing."; null when valid.</param>
@@ -54,9 +63,11 @@ public sealed record ProcessorFieldDto(
     double? Min,
     double? Max,
     bool Required = false,
-    string? Scriban = null);
+    string? Scriban = null,
+    bool CanBeSecret = false);
 
 /// <param name="Defaults">What the step uses for settings a saved flow leaves out; a new step starts from the fields' defaults instead.</param>
+/// <param name="RunsLast">Stands at the end of the branch, so new steps go in front of it.</param>
 public sealed record ProcessorTypeDto(
     string Type,
     string Name,
@@ -64,7 +75,8 @@ public sealed record ProcessorTypeDto(
     string Category,
     bool IsBodyWriter,
     IReadOnlyList<ProcessorFieldDto> Fields,
-    JsonObject? Defaults = null);
+    JsonObject? Defaults = null,
+    bool RunsLast = false);
 
 public sealed record HistorySummaryDto(
     Guid Id,
@@ -82,7 +94,9 @@ public sealed record HistorySummaryDto(
     string? ParentRequestId,
     IReadOnlyList<string> Tags);
 
-public sealed record HistoryPageDto(IReadOnlyList<HistorySummaryDto> Items, Guid? NextBeforeId);
+/// <param name="Total">How many requests match, over all pages. Only counted when a page number was asked for.</param>
+/// <param name="Page">The page these items are from, which is the last one when the number asked for is past the end.</param>
+public sealed record HistoryPageDto(IReadOnlyList<HistorySummaryDto> Items, Guid? NextBeforeId, int? Total = null, int? Page = null);
 
 public sealed record HistoryDetailDto(
     Guid Id,
@@ -140,8 +154,8 @@ public sealed record FlowTestInput(FlowInput? Flow, TestRequestDto? Request, Gui
 
 /// <summary>What a caller sending the test request would have received, and how we got there.</summary>
 /// <param name="HistoryId">The request's entry in history.</param>
-/// <param name="FlowName">The flow that answered; null when none did.</param>
-/// <param name="OtherFlow">True when that is a different flow than the one tested, because it comes first for this request.</param>
+/// <param name="FlowName">The tested flow when it answered; null when it didn't.</param>
+/// <param name="UsualFlowName">The flow that answers this request when it doesn't ask for the tested one by id; null when that is the tested one, or none.</param>
 /// <param name="ConnectionClosed">True when the flow closed the connection instead of finishing its answer.</param>
 /// <param name="BodyData">The body's bytes when it isn't text.</param>
 public sealed record FlowTestResultDto(
@@ -159,7 +173,7 @@ public sealed record FlowTestResultDto(
     string? StoreOutcome = null,
     Guid? HistoryId = null,
     string? FlowName = null,
-    bool OtherFlow = false,
+    string? UsualFlowName = null,
     bool ConnectionClosed = false,
     byte[]? BodyData = null);
 
@@ -177,7 +191,10 @@ public sealed record DebugStateInput(JsonObject? Vars, DebugResponseInput? Respo
 
 public sealed record DebugResponseInput(int? StatusCode, Dictionary<string, string>? Headers, string? ContentType, string? Body);
 
-public sealed record DebugProcessorDto(string Type, string Name, JsonObject? Settings);
+/// <param name="Key">Says which step it is in every run, unlike its place in the list: a flow's steps join the list once it is called.</param>
+/// <param name="Depth">0 for the flow that answers, 1 for a flow it calls, and so on.</param>
+/// <param name="FlowName">The flow the step belongs to.</param>
+public sealed record DebugProcessorDto(string Type, string Name, JsonObject? Settings, string Key, int Depth, string FlowName);
 
 public sealed record DebugSessionDto(
     string? SessionId,
@@ -199,7 +216,21 @@ public sealed record DebugSessionDto(
     bool Paused = false,
     Guid? HistoryId = null,
     string? FlowName = null,
-    bool OtherFlow = false);
+    string? UsualFlowName = null,
+    DebugExchangeDto? Exchange = null);
+
+/// <summary>A finished debug run as the caller saw it: the request that came in and the answer that reached them.</summary>
+/// <param name="ConnectionClosed">The flow closed the connection instead of finishing its answer.</param>
+public sealed record DebugExchangeDto(
+    string Method,
+    string Path,
+    string? QueryString,
+    IReadOnlyDictionary<string, string> RequestHeaders,
+    BodyDto RequestBody,
+    int StatusCode,
+    IReadOnlyDictionary<string, string> ResponseHeaders,
+    BodyDto ResponseBody,
+    bool ConnectionClosed);
 
 /// <summary>A stored body. <see cref="Data"/> is serialized as base64; it holds at most MaxCapturedBodyLength bytes.</summary>
 public sealed record BodyDto(byte[]? Data, long Size, string? ContentType, bool Truncated);

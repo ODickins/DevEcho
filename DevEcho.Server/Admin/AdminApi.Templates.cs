@@ -45,7 +45,7 @@ public static partial class AdminApi
 
         // Creates the template's flow. A flow already on the same method and path gets a 409 naming it, unless keepBoth.
         templates.MapPost("/create", async (FlowTemplateCreateInput input, IOptions<DevEchoOptions> options, IHostEnvironment environment,
-            DevEchoDbContext db, ProcessorRegistry registry, FlowValidator validator, SecretProtector secrets, FlowCache cache, TimeProvider time, CancellationToken ct) =>
+            DevEchoDbContext db, ProcessorRegistry registry, FlowValidator validator, FlowCalls calls, SecretProtector secrets, FlowCache cache, TimeProvider time, CancellationToken ct) =>
         {
             var folder = options.Value.ResolveTemplatesPath(environment.ContentRootPath);
             if (FlowTemplates.Find(folder, input.Id) is not { } file)
@@ -59,7 +59,7 @@ public static partial class AdminApi
                 return Results.BadRequest(new { errorMessage = $"Template \"{file.Id}\" has no flow." });
             }
 
-            if (Validate(flowInput, validator, paths) is { } problem)
+            if (Validate(flowInput, validator, paths, await calls.ForAsync(null, ct)) is { } problem)
             {
                 return problem;
             }
@@ -85,8 +85,7 @@ public static partial class AdminApi
             var now = time.GetUtcNow().UtcDateTime;
             var flow = new Flow { Id = Guid.CreateVersion7(), CreatedAt = now };
             Apply(flow, protectedInput, now);
-            db.Flows.Add(flow);
-            await db.SaveChangesAsync(ct);
+            await AddFlowAsync(flow, protectedInput, db, now, ct);
             cache.Invalidate();
             return Results.Created($"{paths.AdminPath}/api/flows/{flow.Id}", ToDto(flow));
         });

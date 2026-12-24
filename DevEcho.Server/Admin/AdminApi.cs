@@ -41,7 +41,7 @@ public static partial class AdminApi
         api.MapGet("/processors", (ProcessorRegistry registry) =>
             registry.All
                 .OrderBy(p => p.Name)
-                .Select(p => new ProcessorTypeDto(p.Type, p.Name, p.Description, p.Category, p.IsBodyWriter, p.Fields.Select(ToFieldDto).ToList(), p.DefaultSettings)));
+                .Select(p => new ProcessorTypeDto(p.Type, p.Name, p.Description, p.Category, p.IsBodyWriter, p.Fields.Select(ToFieldDto).ToList(), p.DefaultSettings, p.RunsLast)));
 
         api.MapPost("/templates/validate", (TemplateValidationInput input) =>
         {
@@ -51,6 +51,8 @@ public static partial class AdminApi
 
         MapTemplateHelper(api);
         MapFlows(api.MapGroup("/flows"), paths);
+        MapGroups(api.MapGroup("/flow-groups"), api.MapGroup("/flows"), paths);
+        MapVersions(api.MapGroup("/flows/{id:guid}/versions"), paths);
         MapTransfer(api.MapGroup("/flows"), paths);
         MapTemplates(api.MapGroup("/flow-templates"), paths);
         MapOpenApi(api.MapGroup("/openapi"), paths);
@@ -65,6 +67,7 @@ public static partial class AdminApi
         flows.MapGet("/", async (DevEchoDbContext db, CancellationToken ct) =>
         {
             var all = await db.Flows.AsNoTracking()
+                .Include(f => f.Group)
                 .Include(f => f.Branches.OrderBy(b => b.Order))
                 .ThenInclude(b => b.Processors.OrderBy(p => p.Order))
                 .AsSplitQuery()
@@ -78,9 +81,9 @@ public static partial class AdminApi
             return flow is null ? Results.NotFound() : Results.Ok(ToDto(flow));
         });
 
-        flows.MapPost("/", async (FlowInput input, DevEchoDbContext db, ProcessorRegistry registry, FlowValidator validator, FlowCache cache, TimeProvider time, SecretProtector secrets, CancellationToken ct) =>
+        flows.MapPost("/", async (FlowInput input, DevEchoDbContext db, ProcessorRegistry registry, FlowValidator validator, FlowCalls calls, FlowCache cache, TimeProvider time, SecretProtector secrets, CancellationToken ct) =>
         {
-            if (Validate(input, validator, paths) is { } problem)
+            if (Validate(input, validator, paths, await calls.ForAsync(null, ct)) is { } problem)
             {
                 return problem;
             }
@@ -90,38 +93,23 @@ public static partial class AdminApi
             var now = time.GetUtcNow().UtcDateTime;
             var flow = new Flow { Id = Guid.CreateVersion7(), CreatedAt = now };
             Apply(flow, input, now);
-            db.Flows.Add(flow);
-            await db.SaveChangesAsync(ct);
+            await AddFlowAsync(flow, input, db, now, ct);
             cache.Invalidate();
             return Results.Created($"{adminPath}/api/flows/{flow.Id}", ToDto(flow));
         });
 
-        flows.MapPut("/{id:guid}", async (Guid id, FlowInput input, DevEchoDbContext db, ProcessorRegistry registry, FlowValidator validator, FlowCache cache, TimeProvider time, SecretProtector secrets, CancellationToken ct) =>
+        flows.MapPut("/{id:guid}", async (Guid id, FlowInput input, DevEchoDbContext db, ProcessorRegistry registry, FlowValidator validator, FlowCalls calls, FlowCache cache, TimeProvider time, SecretProtector secrets, FlowVersions versions, CancellationToken ct) =>
         {
-            if (Validate(input, validator, paths) is { } problem)
+            if (Validate(input, validator, paths, await calls.ForAsync(id, ct)) is { } problem)
             {
                 return problem;
             }
 
             input = ProtectSecrets(input, registry, secrets);
 
-            // Branches and processors are replaced wholesale on every save, so only the flow row is loaded.
-            // One transaction: a failed save must not leave the flow with its old branches deleted.
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            var flow = await db.Flows.FirstOrDefaultAsync(f => f.Id == id, ct);
-            if (flow is null)
-            {
-                return Results.NotFound();
-            }
-
-            // The database cascades the delete to each branch's processors (EF turns SQLite foreign keys on).
-            await db.FlowBranches.Where(b => b.FlowId == id).ExecuteDeleteAsync(ct);
-            Apply(flow, input, time.GetUtcNow().UtcDateTime);
-            db.FlowBranches.AddRange(flow.Branches);
-            await db.SaveChangesAsync(ct);
-            await transaction.CommitAsync(ct);
+            var flow = await ReplaceFlowAsync(id, input, FlowVersion.ByEdit, db, versions, time.GetUtcNow().UtcDateTime, ct);
             cache.Invalidate();
-            return Results.Ok(ToDto(flow));
+            return flow is null ? Results.NotFound() : Results.Ok(ToDto(flow));
         });
 
         // Checks a flow without saving it: the editor calls this when a field loses focus and before saving.
@@ -147,15 +135,16 @@ public static partial class AdminApi
             }
         });
 
-        flows.MapPost("/validate", (FlowInput input, FlowValidator validator) =>
+        // flowId is the saved flow being edited, so we can tell when a flow it calls leads back to it.
+        flows.MapPost("/validate", async (FlowInput input, Guid? flowId, FlowValidator validator, FlowCalls calls, CancellationToken ct) =>
         {
-            var errors = CheckFlow(input, validator, paths);
+            var errors = CheckFlow(input, validator, paths, await calls.ForAsync(flowId, ct));
             return Results.Ok(new FlowValidationDto(errors.IsEmpty, errors.Summary(), errors.ToDictionary()));
         });
 
-        // Sends a request built in the UI through the same path as a real one, with the flow in the editor (saved or not)
-        // in place of its saved version. It is recorded in history like any other request.
-        flows.MapPost("/test", async (FlowTestInput input, HttpContext http, FlowValidator validator, EchoHandler echo,
+        // Sends a request built in the UI through the same path as a real one that asks for this flow by id, with the flow
+        // as it is in the editor (saved or not). It is recorded in history like any other request.
+        flows.MapPost("/test", async (FlowTestInput input, HttpContext http, DevEchoDbContext db, FlowValidator validator, FlowCalls calls, EchoHandler echo,
             TimeProvider time, CancellationToken ct) =>
         {
             if (input.Flow is null || input.Request is null)
@@ -163,13 +152,14 @@ public static partial class AdminApi
                 return ValidationProblem(new Dictionary<string, string[]> { ["flow"] = ["Send both a flow and a request."] });
             }
 
-            if (Validate(input.Flow, validator, paths) is { } problem)
+            if (Validate(input.Flow, validator, paths, await calls.ForAsync(input.FlowId, ct)) is { } problem)
             {
                 return problem;
             }
 
             var (compiled, request, methodMatched, pathMatched) = PrepareTest(input.Flow, input.Request, input.FlowId, time);
-            var simulated = Simulate(request, input.Request, http, ct);
+            await SetTestGroupAsync(compiled.Flow, input.Flow, db, ct);
+            var simulated = Simulate(request, input.Request, input.FlowId, http, ct);
             if (await echo.RunAsync(simulated, compiled, RunMode.Test) is not { Response: { } response, Entry: { } entry } exchange)
             {
                 return Results.Ok(new FlowTestResultDto(methodMatched, pathMatched, request.Route, null, null,
@@ -177,21 +167,22 @@ public static partial class AdminApi
             }
 
             var received = SimulatedRequest.ReceivedBody(simulated);
-            var headers = simulated.Response.Headers.ToDictionary(h => h.Key, h => h.Value.ToString(), StringComparer.OrdinalIgnoreCase);
-            ResponseExtras.AddToHistoryHeaders(headers, response);
+            var headers = ReceivedHeaders(simulated, response);
             var result = exchange.Result;
             return Results.Ok(new FlowTestResultDto(
                 methodMatched, pathMatched, exchange.Request.Route, result?.Branch?.Name, result?.BranchIndex,
                 simulated.Response.StatusCode, headers,
                 received.Length == 0 ? null : response.Body is null ? response.TextBody : System.Text.Encoding.UTF8.GetString(received),
                 entry.DurationMs, entry.Error, result?.Steps ?? [], result?.StoreOutcome,
-                entry.Id, exchange.Flow?.Name, exchange.Flow is not null && exchange.Flow != compiled.Flow,
+                entry.Id, exchange.Flow?.Name, exchange.UsualFlowName,
                 SimulatedRequest.ConnectionClosed(simulated),
                 response.Body is null && received.Length > 0 ? received : null));
         });
 
         flows.MapPost("/{id:guid}/duplicate", async (Guid id, DevEchoDbContext db, FlowCache cache, TimeProvider time, CancellationToken ct) =>
         {
+            // One transaction, so its group can't be deleted between reading the flow and saving the copy.
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
             var source = await LoadAsync(db, id, ct);
             if (source is null)
             {
@@ -209,6 +200,7 @@ public static partial class AdminApi
                 Priority = source.Priority,
                 ExampleRequest = source.ExampleRequest,
                 Enabled = false,
+                GroupId = source.GroupId,
                 CreatedAt = now,
                 UpdatedAt = now,
                 Branches = source.Branches.Select(b => new FlowBranch
@@ -228,14 +220,21 @@ public static partial class AdminApi
             };
             db.Flows.Add(copy);
             await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
             cache.Invalidate();
+            copy.Group = source.Group;
             return Results.Created($"{adminPath}/api/flows/{copy.Id}", ToDto(copy));
         });
 
         flows.MapDelete("/{id:guid}", async (Guid id, DevEchoDbContext db, FlowCache cache, StateStore store, CancellationToken ct) =>
         {
-            // Branches and processors go with it (database cascade). History keeps its rows: they carry the flow's name.
-            var deleted = await db.Flows.Where(f => f.Id == id).ExecuteDeleteAsync(ct);
+            // Branches, processors and earlier versions go with it (database cascade). History keeps its rows: they carry the flow's name.
+            var (deleted, problem) = await DeleteFlowsAsync([id], db, ct);
+            if (problem is not null)
+            {
+                return problem;
+            }
+
             cache.Invalidate();
             // Stores scoped to this flow would otherwise stay in memory and in StoreEntries with nothing able to reach them.
             store.Clear(id.ToString(), null);
@@ -243,8 +242,44 @@ public static partial class AdminApi
         });
     }
 
+    /// <summary>Deletes flows, unless one that stays calls one of them. Then nothing is deleted, and the answer says which.</summary>
+    private static async Task<(int Deleted, IResult? Problem)> DeleteFlowsAsync(IReadOnlyList<Guid> ids, DevEchoDbContext db, CancellationToken ct)
+    {
+        // One transaction, so no flow can start calling them in between.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var calls = await db.FlowProcessors.AsNoTracking()
+            .Where(p => p.Type.ToLower() == CallFlowProcessor.TypeName)
+            .Join(db.FlowBranches.Where(b => !ids.Contains(b.FlowId)), p => p.BranchId, b => b.Id, (p, b) => new { b.FlowId, Step = p })
+            .ToListAsync(ct);
+        var wanted = ids.ToHashSet();
+        var links = calls.Select(c => (c.FlowId, Target: FlowCalls.TargetOf(c.Step))).Where(c => c.Target is { } target && wanted.Contains(target)).ToList();
+        if (links.Count > 0)
+        {
+            var involved = links.SelectMany(l => new[] { l.FlowId, l.Target!.Value }).Distinct().ToList();
+            var names = await db.Flows.Where(f => involved.Contains(f.Id)).ToDictionaryAsync(f => f.Id, f => f.Name, ct);
+            var called = links[0].Target!.Value;
+            var callers = links.Where(l => l.Target == called).Select(l => l.FlowId).Distinct().ToList();
+            if (names.TryGetValue(called, out var name))
+            {
+                var by = string.Join(", ", callers.Take(3).Select(c => $"“{names[c]}”")) + (callers.Count > 3 ? $" and {callers.Count - 3} more" : string.Empty);
+                return (0, Results.Conflict(new
+                {
+                    errorMessage = $"We didn't delete anything: “{name}” is called by {by}. Take out the Call flow step there first, or delete those flows with it.",
+                    flowId = called,
+                    calledBy = callers,
+                }));
+            }
+        }
+
+        var deleted = await db.Flows.Where(f => ids.Contains(f.Id)).ExecuteDeleteAsync(ct);
+        await transaction.CommitAsync(ct);
+        return (deleted, null);
+    }
+
     private static void MapHistory(RouteGroupBuilder history)
     {
+        MapHistoryFlow(history);
+
         history.MapGet("/", async (
             DevEchoDbContext db,
             Guid? flowId,
@@ -254,6 +289,8 @@ public static partial class AdminApi
             bool? errorsOnly,
             string? tag,
             Guid? beforeId,
+            Guid? upToId,
+            int? page,
             int? take,
             CancellationToken ct) =>
         {
@@ -298,8 +335,23 @@ public static partial class AdminApi
                 query = query.Where(h => h.Id < before);
             }
 
+            // Numbered pages shift down with every new request, so whoever pages through them can pin the newest one.
+            if (upToId is { } upTo)
+            {
+                query = query.Where(h => h.Id <= upTo);
+            }
+
+            // Counting reads every match, so only callers that want numbered pages pay for it.
+            int? total = null;
+            if (page is not null)
+            {
+                total = await query.CountAsync(ct);
+            }
+
+            var (shownPage, skip) = PageNumbers.Locate(page, total ?? 0, pageSize);
             var items = await query
                 .OrderByDescending(h => h.Id)
+                .Skip(skip)
                 .Take(pageSize + 1)
                 .Select(h => new HistorySummaryDto(h.Id, h.Timestamp, h.FlowId, h.FlowName, h.BranchName, h.Method, h.Path, h.QueryString, h.StatusCode, h.DurationMs, h.Error != null, h.Kind, h.ParentRequestId, h.Tags.OrderBy(t => t.Id).Select(t => t.Tag).ToList()))
                 .ToListAsync(ct);
@@ -310,7 +362,7 @@ public static partial class AdminApi
                 items.RemoveAt(items.Count - 1);
             }
 
-            return new HistoryPageDto(items, hasMore ? items[^1].Id : null);
+            return new HistoryPageDto(items, hasMore ? items[^1].Id : null, total, shownPage);
         });
 
         history.MapGet("/{id:guid}", async (Guid id, Guid? flowId, bool? unmatched, DevEchoDbContext db, CancellationToken ct) =>
@@ -487,6 +539,7 @@ public static partial class AdminApi
 
     private static Task<Flow?> LoadAsync(DevEchoDbContext db, Guid id, CancellationToken ct) =>
         db.Flows.AsNoTracking()
+            .Include(f => f.Group)
             .Include(f => f.Branches.OrderBy(b => b.Order))
             .ThenInclude(b => b.Processors.OrderBy(p => p.Order))
             .AsSplitQuery()
@@ -547,8 +600,8 @@ public static partial class AdminApi
         return branches;
     }
 
-    private static IResult? Validate(FlowInput input, FlowValidator validator, ReservedPaths paths) =>
-        FlowErrors(input, validator, paths) is { } errors ? ValidationProblem(errors) : null;
+    private static IResult? Validate(FlowInput input, FlowValidator validator, ReservedPaths paths, FlowCallCheck calls) =>
+        FlowErrors(input, validator, paths, calls) is { } errors ? ValidationProblem(errors) : null;
 
     /// <summary>400 with the errors by field, and errorMessage summing them up, e.g. "3 fields need fixing."</summary>
     private static IResult ValidationProblem(ValidationErrors errors) =>
@@ -562,17 +615,19 @@ public static partial class AdminApi
         });
 
     /// <summary>Everything wrong with a flow, keyed by field path; null when it can be saved.</summary>
-    private static ValidationErrors? FlowErrors(FlowInput input, FlowValidator validator, ReservedPaths paths)
+    private static ValidationErrors? FlowErrors(FlowInput input, FlowValidator validator, ReservedPaths paths, FlowCallCheck? calls)
     {
-        var errors = CheckFlow(input, validator, paths);
+        var errors = CheckFlow(input, validator, paths, calls);
         return errors.IsEmpty ? null : errors;
     }
 
     /// <summary>Checks a whole flow: name, method, path, branches and every processor step. The same checks save uses.</summary>
-    private static ValidationErrors CheckFlow(FlowInput input, FlowValidator validator, ReservedPaths paths)
+    /// <param name="calls">Checks its Call flow steps, and turns the names of flows in them into ids. Null leaves that to the caller (import).</param>
+    private static ValidationErrors CheckFlow(FlowInput input, FlowValidator validator, ReservedPaths paths, FlowCallCheck? calls)
     {
         var adminPath = paths.AdminPath;
         var errors = new ValidationErrors();
+        calls?.Link(input, errors);
 
         if (string.IsNullOrWhiteSpace(input.Name))
         {
@@ -581,6 +636,11 @@ public static partial class AdminApi
         else if (input.Name.Trim().Length > 200)
         {
             errors.Add("name", "Name must be 200 characters or fewer.");
+        }
+
+        if (GroupNameProblem(input.Group) is { } groupProblem)
+        {
+            errors.Add("group", groupProblem);
         }
 
         ExampleRequests.Check(input.ExampleRequest, errors);
@@ -657,6 +717,8 @@ public static partial class AdminApi
             validator.ValidateBranch(branch.Processors, prefix, errors);
         }
 
+        calls?.Check(input, errors);
+
         return errors;
     }
 
@@ -678,7 +740,9 @@ public static partial class AdminApi
             b.Processors.OrderBy(p => p.Order).Select(p => new ProcessorStepDto(p.Type, p.Enabled, ParseOrNull(p.Settings) as JsonObject, p.Name)).ToList(),
             b.IsDraft))
         .ToList(),
-        ExampleRequests.Deserialize(f.ExampleRequest));
+        ExampleRequests.Deserialize(f.ExampleRequest),
+        f.Group?.Name,
+        f.Group?.Enabled);
 
     private static JsonNode? ParseOrNull(string? json)
     {

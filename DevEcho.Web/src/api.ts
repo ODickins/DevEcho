@@ -55,12 +55,65 @@ export interface Flow {
   branches: Branch[]
   /** A request that works against this flow. Values can be templates, such as {{ fake.email }}. */
   exampleRequest?: TestRequest | null
+  /** The name of its group; empty or null for none. Leave it out of a save to keep the current one. */
+  group?: string | null
+  /** Whether that group is on. A flow answers only while both are. */
+  groupEnabled?: boolean | null
 }
 
-export type FlowInput = Omit<Flow, 'id' | 'createdAt' | 'updatedAt'>
+export interface FlowGroup {
+  id: string
+  name: string
+  enabled: boolean
+  flows: number
+}
+
+/** What a flow looked like before a change. */
+export interface FlowVersion {
+  id: string
+  /** When a newer version took its place. */
+  replacedAt: string
+  replacedBy: 'edit' | 'import' | 'seed' | 'restore'
+  /** What that change touched, e.g. "Catch-all: Scriban body". */
+  summary: string
+}
+
+export interface FlowVersions {
+  /** Newest first. */
+  items: FlowVersion[]
+  /** How many we keep; 0 when versions are switched off. */
+  limit: number
+}
+
+/** One thing that differs between two versions of a flow. */
+export interface FlowChange {
+  kind: 'added' | 'removed' | 'changed'
+  /** null for the flow itself. */
+  branch: string | null
+  /** null when it's about the branch or the flow. */
+  stepNumber: number | null
+  step: string | null
+  fields: FlowFieldChange[]
+}
+
+export interface FlowFieldChange {
+  label: string
+  /** null when it wasn't there (a step uses its default then), empty when it was blank. */
+  before: string | null
+  after: string | null
+  format: 'text' | 'template' | 'code' | 'json'
+  /** A password in it changed. Passwords never leave the server, so before and after can look the same. */
+  hiddenChanged: boolean
+}
+
+/** The server's rule for group names: only the case of A to Z is ignored. */
+export const sameGroupName = (a: string, b: string) => foldCase(a) === foldCase(b)
+const foldCase = (name: string) => name.trim().replace(/[A-Z]/g, (c) => c.toLowerCase())
+
+export type FlowInput = Omit<Flow, 'id' | 'createdAt' | 'updatedAt' | 'groupEnabled'>
 
 export type FieldKind =
-  | 'text' | 'template' | 'code' | 'longText' | 'number' | 'expression' | 'headers' | 'select' | 'groupedSelect' | 'switch' | 'password' | 'file' | 'rows'
+  | 'text' | 'template' | 'code' | 'longText' | 'number' | 'expression' | 'headers' | 'select' | 'groupedSelect' | 'switch' | 'password' | 'file' | 'flow' | 'rows'
 
 export interface ProcessorField {
   key: string
@@ -81,12 +134,15 @@ export interface ProcessorField {
   required?: boolean
   /** A text field that runs as a Scriban template: one line (a URL, a key) or a block (a body). */
   scriban?: 'line' | 'block' | null
+  /** For 'headers' sent to other systems: a row with secret: true is stored encrypted and never shown again. */
+  canBeSecret?: boolean
 }
 
 export type ProcessorCategory = 'setup' | 'body' | 'calls' | 'checks' | 'data' | 'timing' | 'protocols' | 'response' | 'other'
 
 /** Steps in the Other group that the editor treats specially. */
 export const SECTION = 'section'
+export const CALL_FLOW = 'call-flow'
 export const TODO = 'todo'
 export const BREAKPOINT = 'breakpoint'
 export const LINK = 'link'
@@ -97,6 +153,8 @@ export interface ProcessorType {
   description: string
   category: ProcessorCategory
   isBodyWriter: boolean
+  /** Stands at the end of the branch, so new steps go in front of it. */
+  runsLast: boolean
   fields: ProcessorField[]
   /** What the step uses for settings a saved flow leaves out. */
   defaults?: JsonObject | null
@@ -131,6 +189,10 @@ export interface HistorySummary {
 export interface HistoryPage {
   items: HistorySummary[]
   nextBeforeId: string | null
+  /** How many requests match, over all pages. Only set when a page number was asked for. */
+  total: number | null
+  /** The page these are from: the last one when the number asked for is past the end. */
+  page: number | null
 }
 
 export interface StepLog {
@@ -148,6 +210,15 @@ export interface StepLog {
   body: string | null
   /** What a Snapshot step saved: vars, response and (optionally) store. */
   snapshot?: JsonObject | null
+  /** What Check response found that doesn't match the spec. */
+  problems?: string[] | null
+  /** It didn't run: an earlier step had answered, but a later step that always runs did. */
+  skipped?: boolean
+  /** 0 for the flow that answered, 1 for the steps of a flow it called, and so on. Left out in history from before Call flow. */
+  depth?: number
+  /** For a Call flow step: the flow it ran. Its steps come right after. */
+  calledFlowId?: string | null
+  calledFlow?: string | null
 }
 
 /** A body kept in history. `data` is base64 and holds at most MaxCapturedBodyLength bytes; `size` is the full size. */
@@ -186,6 +257,28 @@ export interface HistoryDetail {
   tags: string[]
 }
 
+export interface HistoryFlowChoices {
+  /** Match any id where the path had one. */
+  anyId: boolean
+  /** Answer the way the flow behind the request did, when that can be copied. */
+  copyAnswer: boolean
+}
+
+/** A flow made from a recorded request, not saved yet. */
+export interface HistoryFlow {
+  flow: FlowInput
+  hasIds: boolean
+  canCopyAnswer: boolean
+  /** Names of the values left out of the path and the example request. */
+  hiddenInRequest: string[]
+  /** Names in the copied answer that look like secrets; they are still in it. */
+  secretsInAnswer: string[]
+  /** Why part of the request isn't in the example. */
+  exampleNote: string | null
+  /** Another flow that matches the same request. */
+  overlap: { id: string; name: string; newFlowFirst: boolean } | null
+}
+
 export interface ServerInfo {
   adminPath: string
   redirectRootToAdmin: boolean
@@ -207,6 +300,10 @@ export interface HistoryFilter {
   /** Only requests a Tag request step gave this tag (any case). */
   tag?: string
   beforeId?: string
+  /** Leaves out requests newer than this one, so numbered pages hold still while new requests arrive. */
+  upToId?: string
+  /** From 1. */
+  page?: number
   take?: number
 }
 
@@ -238,10 +335,10 @@ export interface FlowTestResult {
   storeOutcome?: string | null
   /** The request's entry in History; null for paths flows never see. */
   historyId: string | null
-  /** The flow that answered; null when none did. */
+  /** The tested flow when it answered; null when it didn't. */
   flowName: string | null
-  /** A different flow than the one tested answered, because it comes first for this request. */
-  otherFlow: boolean
+  /** The flow that answers this request when it doesn't ask for the tested one by id, when that is another one. */
+  usualFlowName: string | null
   /** The flow closed the connection instead of finishing its answer. */
   connectionClosed: boolean
   /** The body as base64 when it isn't text. */
@@ -276,6 +373,11 @@ export interface DebugProcessor {
   type: string
   name: string
   settings: JsonObject | null
+  /** Says which step it is in every run. Its place in the list changes when a flow is called, as that flow's steps join in. */
+  key: string
+  depth: number
+  /** The flow the step belongs to. */
+  flowName: string
 }
 
 export interface DebugSession {
@@ -301,8 +403,23 @@ export interface DebugSession {
   /** Set once the run is finished and recorded. */
   historyId: string | null
   flowName: string | null
-  /** A different flow than the one in the editor answers, because it comes first for this request. */
-  otherFlow: boolean
+  /** The flow that answers this request when it doesn't ask for the one in the editor by id, when that is another one. */
+  usualFlowName: string | null
+  /** The request and the answer the caller received. Set once the run is finished; null for paths flows never see. */
+  exchange: DebugExchange | null
+}
+
+export interface DebugExchange {
+  method: string
+  path: string
+  queryString: string | null
+  requestHeaders: Record<string, string>
+  requestBody: StoredBody
+  statusCode: number
+  responseHeaders: Record<string, string>
+  responseBody: StoredBody
+  /** The flow closed the connection instead of finishing its answer. */
+  connectionClosed: boolean
 }
 
 export interface DebugStateInput {
@@ -438,7 +555,7 @@ function problemMessage(problem: { errorMessage?: string; title?: string } | nul
   return problem?.errorMessage ?? problem?.title ?? null
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await send(BASE + path, {
     ...init,
     headers: { 'Content-Type': 'application/json', ...init?.headers },
@@ -474,6 +591,8 @@ export interface FlowExport {
   fileName: string
   /** Secrets travel as {{ env.NAME }}; these variables must be set where the file is used. */
   envNames: string[]
+  /** Flows in the file: the picked ones and the ones they call. */
+  count: number
 }
 
 /** What to do when an imported flow has the same method and path as one that exists. */
@@ -483,6 +602,8 @@ export interface FlowImportResult {
   created: string[]
   replaced: string[]
   skipped: string[]
+  /** Not used, because a later flow in the file has the same method and path. */
+  repeated?: string[]
   problems: { index: number; name: string | null; errors: Record<string, string[]> }[]
 }
 
@@ -518,7 +639,11 @@ export interface OpenApiImportInput {
   pathPrefix: string
   /** Answer with the spec's examples where it has them, instead of fake data. */
   useExamples: boolean
+  /** End every branch with a Check response step that holds its part of the spec. */
+  checkAnswers: boolean
   onConflict: ImportConflict
+  /** Group for the new flows, made if it doesn't exist. Empty for none. */
+  group: string
 }
 
 /** What POST /flows/validate says about a draft: the same error keys a save would return, without saving. */
@@ -529,8 +654,8 @@ export interface FlowValidation {
 }
 
 export function flowToInput(flow: Flow): FlowInput {
-  const { name, description, method, pathTemplate, priority, enabled, branches, exampleRequest } = flow
-  return { name, description: description ?? '', method, pathTemplate, priority, enabled, branches, exampleRequest: exampleRequest ?? null }
+  const { name, description, method, pathTemplate, priority, enabled, branches, exampleRequest, group } = flow
+  return { name, description: description ?? '', method, pathTemplate, priority, enabled, branches, exampleRequest: exampleRequest ?? null, group: group ?? '' }
 }
 
 /** A file a Capture upload step kept. */
@@ -679,8 +804,9 @@ export const api = {
   updateFlow: (id: string, input: FlowInput) =>
     request<Flow>(`/flows/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
   /** Checks a draft with the same rules as a save, without saving it. */
-  validateFlow: (input: FlowInput, signal?: AbortSignal) =>
-    request<FlowValidation>('/flows/validate', { method: 'POST', body: JSON.stringify(input), signal }),
+  /** flowId is the saved flow being edited, so a call that leads back to it is caught. */
+  validateFlow: (input: FlowInput, flowId?: string, signal?: AbortSignal) =>
+    request<FlowValidation>(`/flows/validate${queryString({ flowId })}`, { method: 'POST', body: JSON.stringify(input), signal }),
   /** Sends a request through the server like a real one, with this flow (unsaved edits included) in place of its saved version. */
   testFlow: (flow: FlowInput, testRequest: TestRequest, flowId?: string) =>
     request<FlowTestResult>('/flows/test', { method: 'POST', body: JSON.stringify({ flow, request: testRequest, flowId }) }),
@@ -753,19 +879,38 @@ export const api = {
   duplicateFlow: (id: string) => request<Flow>(`/flows/${id}/duplicate`, { method: 'POST' }),
   deleteFlow: (id: string) => request<void>(`/flows/${id}`, { method: 'DELETE' }),
   deleteFlows: (ids: string[]) => request<{ deleted: number }>('/flows/delete', { method: 'POST', body: JSON.stringify({ ids }) }),
-  /** The seed-file format: a JSON array of flows. No ids exports every flow. */
-  exportFlows: async (ids: string[]): Promise<FlowExport> => {
+  flowVersions: (id: string) => request<FlowVersions>(`/flows/${id}/versions`),
+  /** What changed from a version to another one, or to the flow as it is now. */
+  flowVersionChanges: (id: string, versionId: string, to?: string) =>
+    request<FlowChange[]>(`/flows/${id}/versions/${versionId}/changes${to ? `?to=${to}` : ''}`),
+  /** Saves the flow as it was. What it replaces is kept as a version too. */
+  restoreFlowVersion: (id: string, versionId: string) => request<Flow>(`/flows/${id}/versions/${versionId}/restore`, { method: 'POST' }),
+  deleteFlowVersion: (id: string, versionId: string) => request<void>(`/flows/${id}/versions/${versionId}`, { method: 'DELETE' }),
+  deleteFlowVersions: (id: string) => request<{ deleted: number }>(`/flows/${id}/versions`, { method: 'DELETE' }),
+  flowGroups: () => request<FlowGroup[]>('/flow-groups'),
+  createFlowGroup: (name: string) => request<FlowGroup>('/flow-groups', { method: 'POST', body: JSON.stringify({ name }) }),
+  /** Changes only what is sent. */
+  updateFlowGroup: (id: string, change: { name?: string; enabled?: boolean }) =>
+    request<FlowGroup>(`/flow-groups/${id}`, { method: 'PATCH', body: JSON.stringify(change) }),
+  /** Its flows stay, in no group. */
+  deleteFlowGroup: (id: string) => request<void>(`/flow-groups/${id}`, { method: 'DELETE' }),
+  /** Into a group by name, made if it doesn't exist; an empty name takes them out of any. */
+  moveFlows: (ids: string[], group: string) =>
+    request<{ moved: number }>('/flows/group', { method: 'POST', body: JSON.stringify({ ids, group }) }),
+  /** The seed-file format: a JSON array of flows. */
+  exportFlows: async (which: { ids: string[] } | { groupId: string }): Promise<FlowExport> => {
     const response = await send(`${BASE}/flows/export`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(which),
     })
     if (!response.ok) throw new ApiError(response.status, `${response.status} ${response.statusText}`)
     const text = await response.text()
     const fileName = /filename="?([^";]+)"?/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? 'devecho-flows.json'
     const envNames = [...new Set([...text.matchAll(/\{\{\s*env\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g)].map((m) => m[1]))]
-    return { text, fileName, envNames }
+    return { text, fileName, envNames, count: (JSON.parse(text) as unknown[]).length }
   },
-  importFlows: (flows: unknown, onConflict: ImportConflict) =>
-    request<FlowImportResult>(`/flows/import?onConflict=${onConflict}`, { method: 'POST', body: JSON.stringify(flows) }),
+  /** `group` puts every flow in that group ('' for none), and only flows already in it can clash. Undefined goes by the file. */
+  importFlows: (flows: unknown, onConflict: ImportConflict, group?: string) =>
+    request<FlowImportResult>(`/flows/import?onConflict=${onConflict}${group === undefined ? '' : `&group=${encodeURIComponent(group)}`}`, { method: 'POST', body: JSON.stringify(flows) }),
   /** Renders an example request's templates (fake data and so on) into a request that can be sent. */
   renderExample: (example: TestRequest, signal?: AbortSignal) =>
     request<TestRequest>('/flows/example', { method: 'POST', body: JSON.stringify(example), signal }),
@@ -788,6 +933,9 @@ export const api = {
   /** `scope` keeps Newer/Older inside the flow filter the list was showing. */
   historyEntry: (id: string, scope: { flowId?: string; unmatched?: boolean } = {}) =>
     request<HistoryDetail>(`/history/${id}${queryString(scope)}`),
+  /** A flow that answers a recorded request, with secrets left out. Send it to createFlow to keep it. */
+  historyFlow: (id: string, choices: HistoryFlowChoices) =>
+    request<HistoryFlow>(`/history/${id}/flow?anyId=${choices.anyId}&copyAnswer=${choices.copyAnswer}`),
   stats: (range: StatsRange, flowId?: string) =>
     request<Stats>(`/stats?range=${range}${flowId ? `&flowId=${flowId}` : ''}`),
   mailStats: (range: StatsRange) => request<MailStats>(`/stats/mail?range=${range}`),
@@ -809,7 +957,7 @@ export const PROCESSOR_GROUPS: { category: ProcessorCategory; label: string; hin
   { category: 'body', label: 'Body writers', hint: 'One per branch: these write the response body.' },
   { category: 'protocols', label: 'Protocols', hint: 'GraphQL, SOAP, WebSocket, gRPC and sign-in. Steps that answer count as the body writer.' },
   { category: 'response', label: 'Response tweaks', hint: 'Change the response another step wrote: cookies and compression.' },
-  { category: 'calls', label: 'Calls', hint: 'Call other systems, now or later.' },
+  { category: 'calls', label: 'Calls', hint: 'Call other flows and systems, now or later.' },
   { category: 'checks', label: 'Checks', hint: 'Check the request, or fail on purpose.' },
   { category: 'data', label: 'Data', hint: 'Variables, stores, tokens, fake data and logging.' },
   { category: 'timing', label: 'Timing', hint: 'Delays.' },

@@ -1,13 +1,14 @@
 name: nuget
 
-# Builds, tests and packs DevEcho.Aspire.Hosting (the .NET Aspire integration) on every push and pull request.
+# Builds, tests and packs our NuGet packages on every push and pull request: DevEcho.Aspire.Hosting (the .NET Aspire
+# integration) and DevEcho.Testing (the client for automated tests).
 #   Pull requests and branch pushes: the .nupkg is kept as a workflow artifact (version 0.0.0-ci.<run>, image sha-<short sha>).
 #   Tags v1.2.3: version 1.2.3, defaulting to image ghcr.io/odickins/devecho:1.2.3 (the ci workflow publishes it from
 #   the same tag), pushed to nuget.org.
 #
 # nuget.org publishing uses Trusted Publishing (no long-lived API key). One-off setup on nuget.org:
 #   Account > Trusted Publishing > add a policy for repository ODickins/DevEcho, workflow file nuget.yml,
-#   then add a repository variable NUGET_USER holding the nuget.org user name that owns the policy.
+#   allowing new packages (or DevEcho.*), then add a repository variable NUGET_USER holding the nuget.org user name that owns the policy.
 #
 # Actions are pinned by commit SHA (the tag in the trailing comment); Dependabot keeps them current.
 
@@ -57,11 +58,17 @@ jobs:
 
       - name: Build (Release, warnings are errors)
         shell: pwsh
-        run: dotnet build DevEcho.Aspire.Hosting.Tests -c Release -warnaserror -p:Version=${{ steps.version.outputs.version }} -p:DevEchoImageTag=${{ steps.version.outputs.imageTag }}
+        run: |
+          dotnet build DevEcho.Aspire.Hosting.Tests -c Release -warnaserror -p:Version=${{ steps.version.outputs.version }} -p:DevEchoImageTag=${{ steps.version.outputs.imageTag }}
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet build DevEcho.Testing.Tests -c Release -warnaserror -p:Version=${{ steps.version.outputs.version }}
 
       - name: Test
         shell: pwsh
-        run: dotnet test --project DevEcho.Aspire.Hosting.Tests -c Release --no-build
+        run: |
+          dotnet test --project DevEcho.Aspire.Hosting.Tests -c Release --no-build
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet test --project DevEcho.Testing.Tests -c Release --no-build
 
       - name: Sample AppHost builds
         shell: pwsh
@@ -69,7 +76,10 @@ jobs:
 
       - name: Pack
         shell: pwsh
-        run: dotnet pack DevEcho.Aspire.Hosting -c Release -o out -p:Version=${{ steps.version.outputs.version }} -p:DevEchoImageTag=${{ steps.version.outputs.imageTag }}
+        run: |
+          dotnet pack DevEcho.Aspire.Hosting -c Release -o out -p:Version=${{ steps.version.outputs.version }} -p:DevEchoImageTag=${{ steps.version.outputs.imageTag }}
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet pack DevEcho.Testing -c Release -o out -p:Version=${{ steps.version.outputs.version }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

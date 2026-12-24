@@ -9,6 +9,32 @@ Checks the body against a **JSON schema**, an **OpenAPI** description (JSON or Y
 
 To write a schema quickly, press **Build from a sample** above the Schema box. Paste a JSON body your API should accept, or press **Use last request** to take the body of the latest request this flow received. We work out the types (string, integer, number, boolean), nested objects, array items and common string formats such as dates, emails and UUIDs, and mark every field in the sample as required (switch that off if you like). Edit the result in the schema editor afterwards.
 
+## Check response
+Mocks drift: someone edits a body, the real API gains a required field, and nobody notices until the app meets the real thing. Check response holds the answer that's about to go out against an **OpenAPI** spec (3.x or Swagger 2.0, JSON or YAML) and tells you when they differ. It checks:
+
+- **the status code**: the spec lists it, as itself, as a range such as `4XX`, or as `default`
+- **headers** the spec requires, and the type of the ones it describes
+- **the content type**
+- **the JSON body**: required properties, types, enums, formats, lengths, patterns. For XML we only check that it's well-formed.
+
+Paste the spec under **OpenAPI description**. We find the operation by the request's method and path. If the flow's path starts with something the spec doesn't have, and it isn't in the spec's server addresses either, put that in **Path prefix**. If you [import a spec](/guides/openapi-import), switch on **Check answers against the spec** and every flow gets this step with just its own part of the spec.
+
+It goes at the **end of the branch**, and runs even when an earlier step has already answered, so an Auth check's 401 is checked too. A branch where a step failed isn't checked: that's already an error in History.
+
+**When they differ** decides what happens:
+
+- **Send the answer, flag it in History**: your app gets the answer as usual. In History the request is tagged `spec mismatch`, and its page lists what's wrong. Click the tag to see every request that has it. The answer also gets an `X-DevEcho-Spec-Mismatch` header with the first problem, unless diagnostic headers are off.
+- **Answer 500 with what's wrong**: for test runs, where a mock that doesn't match should fail loudly.
+
+Use **Test** to try it before you save: the result says so above the body.
+
+Things to know:
+
+- References to other files or addresses are never fetched. We accept anything in their place, and the step's note names them. Bundle the spec into one file to check those too.
+- Extra properties are fine unless the spec says `additionalProperties: false`, as JSON Schema has it.
+- Bodies over 2 MB aren't looked into. The spec itself can be up to 5 MB.
+- Broken answers (Fault injection), WebSockets and CORS preflights aren't checked.
+
 ## Auth check
 - **Bearer JWT**: checks the signature with a shared secret (HS256) or an RSA public key (RS256), plus issuer, audience and expiry. The claims are saved in `vars.auth`.
 - **Basic auth**: a list of usernames and passwords. Passwords are stored encrypted, like other secrets.

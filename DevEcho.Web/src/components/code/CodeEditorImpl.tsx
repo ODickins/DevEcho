@@ -14,7 +14,7 @@ let catalogueLoaded = false
 let functionsLoaded = false
 
 /** Follows the Radix Themes appearance (the closest .dark / .light theme root). */
-function useDark(ref: React.RefObject<HTMLElement | null>) {
+export function useDark(ref: React.RefObject<HTMLElement | null>) {
   const [dark, setDark] = useState(false)
   useEffect(() => {
     const root = ref.current?.closest('.radix-themes')

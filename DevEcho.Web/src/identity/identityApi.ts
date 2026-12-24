@@ -190,7 +190,15 @@ export interface SamlTestResult {
   xml: string
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export interface ProviderExport {
+  text: string
+  fileName: string
+  count: number
+  /** Apps whose client secret is in the file, as "Provider / App". */
+  secretApps: string[]
+}
+
+async function send(path: string, init?: RequestInit): Promise<Response> {
   let response: Response
   try {
     response = await fetch(BASE + path, { ...init, headers: { 'Content-Type': 'application/json', ...init?.headers } })
@@ -212,6 +220,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiError(response.status, message, errors)
   }
 
+  return response
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await send(path, init)
   return response.status === 204 ? (undefined as T) : ((await response.json()) as T)
 }
 
@@ -224,6 +237,17 @@ export const identityApi = {
   update: (id: string, input: ProviderInput) => request<Provider>(`/providers/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
   remove: (id: string) => request<void>(`/providers/${id}`, { method: 'DELETE' }),
   importProviders: (json: string) => request<ProviderSummary[]>('/providers/import', { method: 'POST', body: json }),
+  exportProviders: async (ids: string[]): Promise<ProviderExport> => {
+    const response = await send('/providers/export', { method: 'POST', body: JSON.stringify({ ids }) })
+    const text = await response.text()
+    const providers = JSON.parse(text) as { name: string; config: IdentityConfig }[]
+    return {
+      text,
+      fileName: /filename="?([^";]+)"?/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? 'devecho-identity.json',
+      count: providers.length,
+      secretApps: providers.flatMap((p) => p.config.apps.filter((a) => a.clientSecret).map((a) => `${p.name} / ${a.name}`)),
+    }
+  },
   exportUrl: (id: string) => `${BASE}/providers/${id}/export`,
   certificateUrl: (id: string) => `${BASE}/providers/${id}/certificate`,
   activity: (id: string) => request<Activity[]>(`/providers/${id}/activity`),

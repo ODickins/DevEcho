@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Dialog, Badge, Box, Button, Card, Code, DropdownMenu, Flex, Heading, IconButton, Select, Switch, Text, TextArea,
+  Dialog, Badge, Box, Button, Callout, Card, Code, Flex, Heading, Link as TextLink, Select, Switch, Text, TextArea,
   TextField,
 } from '@radix-ui/themes'
-import { CopyIcon, CounterClockwiseClockIcon, DotsHorizontalIcon, TrashIcon } from '@radix-ui/react-icons'
+import { CopyIcon, CounterClockwiseClockIcon, IdCardIcon, LayersIcon, Link2Icon, TrashIcon } from '@radix-ui/react-icons'
 import {
   ApiError, api, flowToInput, HTTP_METHODS, RESPONSE_SETUP, type Branch, type Flow, type FlowInput, type FlowValidation,
   type ProcessorType,
@@ -15,6 +15,7 @@ import {
   visibleErrors, type Errors,
 } from '../validation'
 import { ValidationScope, type ValidationApi } from './ValidationScope'
+import { copyText, MoreMenu } from './ActionMenu'
 import { BranchCard, newStep } from './BranchCard'
 import { BranchPicker } from './BranchPicker'
 import { TestDialog } from './TestDialog'
@@ -22,6 +23,9 @@ import { DebugDialog } from './DebugDialog'
 import { ExampleRequestCard } from './ExampleRequestCard'
 import { FlowScope } from './helper/HelperScope'
 import { ScribanHelp } from './ScribanHelp'
+import { FlowVersionsDialog } from './FlowVersions'
+import { GroupField } from './GroupField'
+import { flowCallers, nameList } from '../flowCalls'
 import { FieldError } from './FieldError'
 import { ErrorCallout, PageBody, PageHeader } from './Page'
 
@@ -44,6 +48,7 @@ function emptyFlow(types: ProcessorType[] | undefined): FlowInput {
     pathTemplate: '/',
     priority: 0,
     enabled: true,
+    group: '',
     branches: [newBranch('Catch-all', types, true)],
   }
 }
@@ -64,8 +69,11 @@ export function FlowEditor({ flow }: { flow?: Flow }) {
   const [saveError, setSaveError] = useState<string | null>(null)
   const [checkingSave, setCheckingSave] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [showVersions, setShowVersions] = useState(false)
   // The step to open after a failed save: BranchCard selects it when seq changes.
   const [jump, setJump] = useState<{ branch: number; step: number | null; seq: number } | null>(null)
+  // An unchanged group isn't sent: it may have been renamed or deleted elsewhere since the editor opened.
+  const outgoing: FlowInput = flow && draft.group === original.group ? { ...draft, group: undefined } : draft
   const dirty = JSON.stringify(draft) !== JSON.stringify(original)
 
   // Checking the draft: each request bumps seq and aborts the one before, so an older answer never wins.
@@ -88,7 +96,7 @@ export function FlowEditor({ flow }: { flow?: Flow }) {
     const mine = ++checkSeq.current
     lastChecked.current = body
     try {
-      const result = await api.validateFlow(input, controller.signal)
+      const result = await api.validateFlow(input, flow?.id, controller.signal)
       if (mine !== checkSeq.current) return 'stale'
       setErrors(result.errors ?? {})
       return result
@@ -142,13 +150,14 @@ export function FlowEditor({ flow }: { flow?: Flow }) {
     update({ branches: next })
     validation.remap('branches', order)
     validation.touch(exact('branches'))
-    setSelected(index + delta)
+    // The open branch stays open, wherever it now is.
+    setSelected(order.indexOf(selectedIndex))
   }
   const removeBranch = (index: number) => {
     update({ branches: draft.branches.filter((_, i) => i !== index) })
     validation.remap('branches', indexes(draft.branches.length).filter((i) => i !== index))
     validation.touch(exact('branches'))
-    setSelected(Math.max(0, index - 1))
+    setSelected(index <= selectedIndex ? Math.max(0, selectedIndex - 1) : selectedIndex)
   }
   const addBranch = () => {
     // New branches go just above the Catch-all, which always stays last.
@@ -220,7 +229,7 @@ export function FlowEditor({ flow }: { flow?: Flow }) {
 
   /** Save checks the draft first and only sends it when the server finds nothing to fix. */
   const trySave = async () => {
-    const input = draft
+    const input = outgoing
     setShowAll(true)
     setSaveError(null)
     setCheckingSave(true)
@@ -269,9 +278,15 @@ export function FlowEditor({ flow }: { flow?: Flow }) {
   })
 
 
+  const flows = useQuery({ queryKey: ['flows'], queryFn: api.flows, enabled: !!flow })
+  const callersById = useMemo(() => flowCallers(flows.data), [flows.data])
+  const callers = (flow && callersById.get(flow.id)) ?? []
+
   const title = flow ? (flow.name || 'Unnamed flow') : (draft.name || 'New flow')
   const statusBadge = dirty
     ? <Badge color="amber" variant="soft" radius="full">Unsaved changes</Badge>
+    : draft.enabled && flow?.group && flow.groupEnabled === false
+      ? <Badge color="gray" variant="soft" radius="full">Group is off</Badge>
     : draft.enabled
       ? <Badge color="green" variant="soft" radius="full">Enabled</Badge>
       : <Badge color="gray" variant="soft" radius="full">Off</Badge>
@@ -285,21 +300,14 @@ export function FlowEditor({ flow }: { flow?: Flow }) {
         actions={
           <>
             {flow && (
-              <DropdownMenu.Root>
-                <DropdownMenu.Trigger>
-                  <IconButton variant="ghost" color="gray" size="3" aria-label="More actions">
-                    <DotsHorizontalIcon />
-                  </IconButton>
-                </DropdownMenu.Trigger>
-                <DropdownMenu.Content align="end">
-                  <DropdownMenu.Item asChild>
-                    <Link to={`/history?flowId=${flow.id}`}><CounterClockwiseClockIcon /> View history</Link>
-                  </DropdownMenu.Item>
-                  <DropdownMenu.Item onSelect={() => duplicate.mutate()}><CopyIcon /> Duplicate</DropdownMenu.Item>
-                  <DropdownMenu.Separator />
-                  <DropdownMenu.Item color="red" onSelect={() => setConfirmDelete(true)}><TrashIcon /> Delete flow</DropdownMenu.Item>
-                </DropdownMenu.Content>
-              </DropdownMenu.Root>
+              <MoreMenu label="More actions" size="3" entries={[
+                { label: 'View history', icon: <CounterClockwiseClockIcon />, to: `/history?flowId=${flow.id}` },
+                { label: 'Earlier versions', icon: <LayersIcon />, onSelect: () => setShowVersions(true) },
+                { label: 'Duplicate', icon: <CopyIcon />, onSelect: () => duplicate.mutate() },
+                { label: 'Copy flow id', icon: <IdCardIcon />, onSelect: () => copyText(flow.id) },
+                'separator',
+                { label: 'Delete flow', icon: <TrashIcon />, color: 'red', onSelect: () => setConfirmDelete(true) },
+              ]} />
             )}
             {dirty && (
               <Button variant="outline" color="gray" highContrast
@@ -307,8 +315,8 @@ export function FlowEditor({ flow }: { flow?: Flow }) {
                 Discard
               </Button>
             )}
-            <TestDialog flow={draft} flowId={flow?.id} onSaveExample={(exampleRequest) => update({ exampleRequest })} />
-            <DebugDialog flow={draft} flowId={flow?.id} />
+            <TestDialog flow={outgoing} flowId={flow?.id} onSaveExample={(exampleRequest) => update({ exampleRequest })} />
+            <DebugDialog flow={outgoing} flowId={flow?.id} />
             <Button disabled={!dirty && !!flow} loading={checkingSave || save.isPending} onClick={trySave}>
               {flow ? 'Save flow' : 'Create flow'}
             </Button>
@@ -316,16 +324,20 @@ export function FlowEditor({ flow }: { flow?: Flow }) {
         }
       />
 
+      {flow && <FlowVersionsDialog flow={flow} dirty={dirty} open={showVersions} onOpenChange={setShowVersions} />}
+
       {flow && (
         <Dialog.Root open={confirmDelete} onOpenChange={setConfirmDelete}>
           <Dialog.Content maxWidth="440px">
             <Dialog.Title>Delete “{flow.name}”?</Dialog.Title>
             <Dialog.Description size="2">
-              Requests to {flow.pathTemplate} will stop matching this flow. We keep its history until retention removes it.
+              {callers.length > 0
+                ? `${nameList(callers)} ${callers.length === 1 ? 'calls' : 'call'} this flow. Take out the Call flow step there first.`
+                : `Requests to ${flow.pathTemplate} will stop matching this flow. Its earlier versions go too. We keep its history until retention removes it.`}
             </Dialog.Description>
             <Flex gap="3" mt="5" justify="end">
               <Dialog.Close><Button variant="soft" color="gray">Cancel</Button></Dialog.Close>
-              <Dialog.Close><Button color="red" onClick={() => remove.mutate()}>Delete flow</Button></Dialog.Close>
+              <Dialog.Close><Button color="red" disabled={callers.length > 0} onClick={() => remove.mutate()}>Delete flow</Button></Dialog.Close>
             </Flex>
           </Dialog.Content>
         </Dialog.Root>
@@ -334,6 +346,18 @@ export function FlowEditor({ flow }: { flow?: Flow }) {
       {saveError && <ErrorCallout mb="4">{saveError}</ErrorCallout>}
       {duplicate.isError && <ErrorCallout mb="4">{duplicate.error.message}</ErrorCallout>}
       {remove.isError && <ErrorCallout mb="4">{remove.error.message}</ErrorCallout>}
+
+      {callers.length > 0 && (
+        <Callout.Root size="1" color="gray" mb="4">
+          <Callout.Icon><Link2Icon /></Callout.Icon>
+          <Callout.Text>
+            Called by {callers.slice(0, 5).map((f, i) => (
+              <span key={f.id}>{i > 0 && ', '}<TextLink asChild><Link to={`/flows/${f.id}`}>{f.name}</Link></TextLink></span>
+            ))}{callers.length > 5 && ` and ${callers.length - 5} more`}. Changes here change what {callers.length === 1 ? 'it answers' : 'they answer'},
+            and the calls work even while this flow is off.
+          </Callout.Text>
+        </Callout.Root>
+      )}
 
       <Flex direction="column" gap="5">
         <Card size={{ initial: '2', sm: '3' }}>
@@ -345,6 +369,13 @@ export function FlowEditor({ flow }: { flow?: Flow }) {
                     onChange={(e) => update({ name: e.target.value })} onBlur={() => validation.touch('name')} />
                 </Text>
                 <FieldError errors={errorsWithin(shown, 'name')} />
+              </Box>
+              <Box width="220px">
+                <Text as="div" size="2" weight="medium" className="form-label">Group
+                  <GroupField value={draft.group ?? null} onChange={(group) => { update({ group }); validation.check() }}
+                    onBlur={() => validation.touch('group')} />
+                </Text>
+                <FieldError errors={errorsWithin(shown, 'group')} />
               </Box>
               <Text as="label" size="2" weight="medium" style={{ paddingBottom: 6 }}>
                 <Flex gap="2" align="center">
@@ -422,8 +453,9 @@ export function FlowEditor({ flow }: { flow?: Flow }) {
             withErrors={branchesWithErrors}
             onSelect={(i) => { setJump(null); setSelected(i) }}
             onAdd={addBranch}
-            onMove={(delta) => moveBranch(selectedIndex, delta)}
-            onRemove={() => removeBranch(selectedIndex)}
+            onMove={moveBranch}
+            onRemove={removeBranch}
+            onSwitch={(i, enabled) => { updateBranch(i, { ...draft.branches[i], enabled }); validation.check() }}
           />
 
           {selectedBranch && (

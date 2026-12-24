@@ -3,6 +3,7 @@ import { ArrowLeftIcon, ArrowRightIcon, Cross2Icon, LockClosedIcon } from '@radi
 import type { ProcessorField, ProcessorStep, ProcessorType } from '../api'
 import { effectiveSettings, isFieldVisible, ProcessorFieldEditor } from './ProcessorFieldEditor'
 import { ProcessorExtras } from './ProcessorExtras'
+import { RightClickMenu, type MenuEntry } from './ActionMenu'
 import { FieldError } from './FieldError'
 import { StepTitle } from './StepTitle'
 import { onLeave, useValidation } from './ValidationScope'
@@ -21,9 +22,11 @@ interface Props {
   onChange: (step: ProcessorStep) => void
   onMove: (delta: number) => void
   onRemove: () => void
+  /** What right-clicking the header offers. */
+  menu: () => MenuEntry[]
 }
 
-export function ProcessorCard({ step, type, index, locked, canMoveUp, canMoveDown, errorPrefix, errors, onChange, onMove, onRemove }: Props) {
+export function ProcessorCard({ step, type, index, locked, canMoveUp, canMoveDown, errorPrefix, errors, onChange, onMove, onRemove, menu }: Props) {
   const settings = step.settings ?? {}
   const prefix = errorPrefix
   const validation = useValidation()
@@ -32,6 +35,8 @@ export function ProcessorCard({ step, type, index, locked, canMoveUp, canMoveDow
   const fields = type?.fields.filter((field) => isFieldVisible(field, shown)) ?? []
   // Errors no field below shows (an unknown type, a hidden setting, a rule across settings): listed under the header.
   const otherErrors = unclaimedStepErrors(errors, prefix, fields.map((f) => f.key))
+  // A saved secret belongs to where the step sends. Any setting can change that, so its error shows as soon as one is left.
+  const sentSecrets = fields.filter((f) => JSON.stringify(settings[f.key] ?? '').includes('"enc:to:')).map((f) => f.key)
   const setField = (field: ProcessorField, value: unknown) => {
     const before = settings[field.key]
     onChange({ ...step, settings: { ...settings, [field.key]: value } })
@@ -41,51 +46,53 @@ export function ProcessorCard({ step, type, index, locked, canMoveUp, canMoveDow
 
   return (
     <Card size="1" variant="surface" style={{ padding: 0, opacity: step.enabled ? 1 : 0.6 }}>
-      <Flex className="proc-head" justify="between" align="center" gap="3">
-        <Flex gap="3" align="center" style={{ minWidth: 0 }}>
-          <Badge variant="soft" radius="full" size="2" className="num-badge num-badge-lg">
-            {index + 1}
-          </Badge>
-          <Box style={{ minWidth: 0 }}>
-            <Flex gap="2" align="center" wrap="wrap">
-              <StepTitle name={step.name} fallback={type?.name ?? step.type} invalid={!!errors[`${prefix}.name`]}
-                onChange={(name) => { onChange({ ...step, name }); validation.touch(`${prefix}.name`) }} />
-              {step.name?.trim() && <Text size="1" color="gray">{type?.name ?? step.type}</Text>}
-              {type?.isBodyWriter && <Badge size="1" variant="soft">Body writer</Badge>}
-            </Flex>
-            <Text as="div" size="1" color="gray" truncate>
-              {type?.description ?? 'This processor type is not available on the server.'}
-            </Text>
-          </Box>
-        </Flex>
-        {locked ? (
-          <Tooltip content="Every branch starts with Response setup. It always runs and can't be moved or removed.">
-            <Flex gap="1" align="center" flexShrink="0">
-              <LockClosedIcon color="var(--gray-10)" />
-              <Text size="1" color="gray">Always first</Text>
-            </Flex>
-          </Tooltip>
-        ) : (
-          <Flex gap="3" align="center" flexShrink="0">
-            <Tooltip content={step.enabled ? 'On: this step runs' : 'Off: this step is skipped'}>
-              <Switch size="1" checked={step.enabled}
-                onCheckedChange={(enabled) => { onChange({ ...step, enabled }); validation.check() }}
-                aria-label="Run this processor" />
-            </Tooltip>
-            <Flex gap="1" align="center">
-              <IconButton size="2" variant="ghost" color="gray" disabled={!canMoveUp} onClick={() => onMove(-1)} aria-label="Move earlier">
-                <ArrowLeftIcon />
-              </IconButton>
-              <IconButton size="2" variant="ghost" color="gray" disabled={!canMoveDown} onClick={() => onMove(1)} aria-label="Move later">
-                <ArrowRightIcon />
-              </IconButton>
-              <IconButton size="2" variant="ghost" color="gray" onClick={onRemove} aria-label="Remove processor">
-                <Cross2Icon />
-              </IconButton>
-            </Flex>
+      <RightClickMenu entries={menu}>
+        <Flex className="proc-head" justify="between" align="center" gap="3">
+          <Flex gap="3" align="center" style={{ minWidth: 0 }}>
+            <Badge variant="soft" radius="full" size="2" className="num-badge num-badge-lg">
+              {index + 1}
+            </Badge>
+            <Box style={{ minWidth: 0 }}>
+              <Flex gap="2" align="center" wrap="wrap">
+                <StepTitle name={step.name} fallback={type?.name ?? step.type} invalid={!!errors[`${prefix}.name`]}
+                  onChange={(name) => { onChange({ ...step, name }); validation.touch(`${prefix}.name`) }} />
+                {step.name?.trim() && <Text size="1" color="gray">{type?.name ?? step.type}</Text>}
+                {type?.isBodyWriter && <Badge size="1" variant="soft">Body writer</Badge>}
+              </Flex>
+              <Text as="div" size="1" color="gray" truncate>
+                {type?.description ?? 'This processor type is not available on the server.'}
+              </Text>
+            </Box>
           </Flex>
-        )}
-      </Flex>
+          {locked ? (
+            <Tooltip content="Every branch starts with Response setup. It always runs and can't be moved or removed.">
+              <Flex gap="1" align="center" flexShrink="0">
+                <LockClosedIcon color="var(--gray-10)" />
+                <Text size="1" color="gray">Always first</Text>
+              </Flex>
+            </Tooltip>
+          ) : (
+            <Flex gap="3" align="center" flexShrink="0">
+              <Tooltip content={step.enabled ? 'On: this step runs' : 'Off: this step is skipped'}>
+                <Switch size="1" checked={step.enabled}
+                  onCheckedChange={(enabled) => { onChange({ ...step, enabled }); validation.check() }}
+                  aria-label="Run this processor" />
+              </Tooltip>
+              <Flex gap="1" align="center">
+                <IconButton size="2" variant="ghost" color="gray" disabled={!canMoveUp} onClick={() => onMove(-1)} aria-label="Move earlier">
+                  <ArrowLeftIcon />
+                </IconButton>
+                <IconButton size="2" variant="ghost" color="gray" disabled={!canMoveDown} onClick={() => onMove(1)} aria-label="Move later">
+                  <ArrowRightIcon />
+                </IconButton>
+                <IconButton size="2" variant="ghost" color="gray" onClick={onRemove} aria-label="Remove processor">
+                  <Cross2Icon />
+                </IconButton>
+              </Flex>
+            </Flex>
+          )}
+        </Flex>
+      </RightClickMenu>
 
       <Flex direction="column" gap="4" p="4">
         <FieldError errors={otherErrors.length ? otherErrors : undefined} />
@@ -93,7 +100,7 @@ export function ProcessorCard({ step, type, index, locked, canMoveUp, canMoveDow
         <div className="field-grid">
           {fields.map((field) => (
             <div key={field.key} className={`field-cell field-${fieldSize(field)}`}
-              onBlur={onLeave(() => validation.touch(`${prefix}.${field.key}`))}>
+              onBlur={onLeave(() => [field.key, ...sentSecrets].forEach((key) => validation.touch(`${prefix}.${key}`)))}>
               <ProcessorFieldEditor
                 field={field}
                 value={shown[field.key]}

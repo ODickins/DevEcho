@@ -6,6 +6,7 @@ import {
   closestCenter, DndContext, DragOverlay, KeyboardSensor, PointerSensor, useDraggable, useDroppable, useSensor, useSensors,
   type DragOverEvent, type DragStartEvent,
 } from '@dnd-kit/core'
+import { RightClickMenu, type MenuEntry } from './ActionMenu'
 import { BREAKPOINT, SECTION, TODO, type ProcessorStep, type ProcessorType } from '../api'
 
 /** Steps whose pill looks different: a Section heads the pills after it, a To do is amber, a Breakpoint has a red dot. */
@@ -38,6 +39,8 @@ interface Props {
   hasErrors: (index: number) => boolean
   onSelect: (index: number) => void
   onReorder: (from: number, to: number) => void
+  /** What right-clicking a pill offers. */
+  menuFor: (index: number) => MenuEntry[]
   /** Rendered after the last pill, e.g. the Add processor menu. */
   children?: ReactNode
 }
@@ -55,7 +58,7 @@ const idFor = (step: ProcessorStep) => {
  * One pill per processor, in run order. Click a pill to open it. Drag a pill to move it: the others stay put,
  * its old place stays empty and a bar shows where it will land; on drop everything slides into place.
  */
-export function ProcessorPills({ steps, typesByName, selected, lockedIndex, hasErrors, onSelect, onReorder, children }: Props) {
+export function ProcessorPills({ steps, typesByName, selected, lockedIndex, hasErrors, onSelect, onReorder, menuFor, children }: Props) {
   const sensors = useSensors(
     // A small distance, so a plain click still selects instead of starting a drag.
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -147,6 +150,7 @@ export function ProcessorPills({ steps, typesByName, selected, lockedIndex, hasE
               drop={i === target && target !== from ? (target < from ? 'before' : 'after') : null}
               register={(node) => { if (node) nodes.current.set(stepIds[i], node); else nodes.current.delete(stepIds[i]) }}
               onSelect={() => onSelect(i)}
+              menu={() => menuFor(i)}
             />
           )
           if (kind !== 'section') return pill
@@ -198,9 +202,10 @@ interface PillProps {
   drop: 'before' | 'after' | null
   register: (node: HTMLElement | null) => void
   onSelect: () => void
+  menu: () => MenuEntry[]
 }
 
-function Pill({ id, title, index, name, kind, locked, enabled, selected, error, placeholder, drop, register, onSelect }: PillProps) {
+function Pill({ id, title, index, name, kind, locked, enabled, selected, error, placeholder, drop, register, onSelect, menu }: PillProps) {
   const drag = useDraggable({ id, disabled: locked })
   const dropZone = useDroppable({ id })
   const setRef = (node: HTMLButtonElement | null) => {
@@ -211,7 +216,7 @@ function Pill({ id, title, index, name, kind, locked, enabled, selected, error, 
   // The locked pill can't be dragged, but it can still be opened, so it isn't marked disabled.
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { 'aria-disabled': _disabled, ...attributes } = drag.attributes
-  const pill = (
+  const face = (
     <PillFace
       ref={setRef}
       {...attributes}
@@ -229,8 +234,16 @@ function Pill({ id, title, index, name, kind, locked, enabled, selected, error, 
       title={title}
     />
   )
-  if (locked) return <Tooltip content="Response setup always runs first, so it can't be moved.">{pill}</Tooltip>
-  return pill
+  return (
+    <RightClickMenu entries={menu}>
+      {locked ? (
+        // The tooltip doesn't pass props on, so the menu needs an element of its own.
+        <span role="presentation" className="proc-pill-slot" style={{ display: 'inline-flex' }}>
+          <Tooltip content="Response setup always runs first, so it can't be moved.">{face}</Tooltip>
+        </span>
+      ) : face}
+    </RightClickMenu>
+  )
 }
 
 interface FaceProps extends Omit<React.ComponentPropsWithoutRef<'button'>, 'color'> {
@@ -248,7 +261,7 @@ interface FaceProps extends Omit<React.ComponentPropsWithoutRef<'button'>, 'colo
 }
 
 /** How a pill looks; used both in the row and for the copy that follows the pointer while dragging. */
-function PillFace({ index, name, kind, locked, enabled, selected, error, placeholder, dragging, drop, ref, className, ...rest }: FaceProps) {
+function PillFace({ index, name, kind, locked, enabled, selected, error, placeholder, dragging, drop, ref, className, style, ...rest }: FaceProps) {
   const classes = ['proc-pill', placeholder && 'proc-pill-placeholder', drop && `proc-pill-drop-${drop}`, className].filter(Boolean).join(' ')
   return (
     <Button
@@ -263,6 +276,7 @@ function PillFace({ index, name, kind, locked, enabled, selected, error, placeho
       highContrast={kind === 'section' && !selected && enabled && !error}
       className={classes}
       style={{
+        ...style,
         cursor: locked ? 'pointer' : dragging ? 'grabbing' : 'grab',
         boxShadow: dragging ? 'var(--shadow-5)' : undefined,
         opacity: enabled || selected ? 1 : 0.7,

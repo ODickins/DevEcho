@@ -27,6 +27,8 @@ Set these as environment variables (in `docker-compose.yml`) or in `appsettings.
 | `DevEcho__SeedFile` | empty | A JSON file of flows to add at every start. See [Seed flows and use with Aspire](/guides/seed-and-aspire). |
 | `DevEcho__SeedMode` | `add` | `add` keeps flows you changed in the UI; `replace` lets the file win on every start. |
 | `DevEcho__MaxCapturedUploadBytes` | `1073741824` | Most bytes Capture upload steps keep in total (1 GB). Past it, the oldest captured files are deleted. `0` means no limit. |
+| `DevEcho__MaxFlowVersions` | `50` | How many earlier versions of each flow are kept, to compare with and go back to. `0` keeps none, and removes the ones there are when DevEcho starts. |
+| `DevEcho__MaxFlowVersionBytes` | `20971520` | Most bytes the earlier versions of one flow take up together. The oldest go first; the latest one always stays. `0` means no limit. |
 | `DevEcho__AdminHosts__0` | empty | Extra host names the admin UI may be opened on, such as `devecho.internal` or `*.dev.example.com`. See below. |
 | `DevEcho__SandboxMockPages` | `true` | Mock replies that are web pages (HTML, SVG, XML) get a sandbox `Content-Security-Policy`, so their scripts can't use the admin UI on the same address. Set a CSP header in the flow to use your own. |
 | `DevEcho__BlockedOutboundNetworks__0` | cloud metadata ranges | Networks Proxy, Webhook, Callback later and Send email steps may never call. The defaults block cloud metadata addresses (`169.254.0.0/16` and friends). |

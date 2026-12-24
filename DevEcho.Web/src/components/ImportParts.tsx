@@ -9,13 +9,17 @@ const CONFLICTS: { value: ImportConflict; title: string; text: string }[] = [
 ]
 
 /** What to do about flows that already answer the same method and path. */
-export function ConflictPicker({ value: conflict, onChange }: { value: ImportConflict; onChange: (value: ImportConflict) => void }) {
+export function ConflictPicker({ value: conflict, onChange, title = 'When a flow with the same method and path exists' }: {
+  value: ImportConflict
+  onChange: (value: ImportConflict) => void
+  title?: string
+}) {
   return (
     <Box>
-      <Text as="div" size="2" weight="medium" mb="2">When a flow with the same method and path exists</Text>
+      <Text as="div" size="2" weight="medium" mb="2">{title}</Text>
       <RadioCards.Root value={conflict} onValueChange={(v) => onChange(v as ImportConflict)} columns={{ initial: '1', sm: '3' }} gap="2">
         {CONFLICTS.map((c) => (
-          <RadioCards.Item key={c.value} value={c.value} style={{ alignItems: 'start' }}>
+          <RadioCards.Item key={c.value} value={c.value} style={{ alignItems: 'start', justifyContent: 'start' }}>
             <Flex direction="column" gap="1">
               <Text size="2" weight="medium">{c.title}</Text>
               <Text size="1" color="gray">{c.text}</Text>
@@ -29,7 +33,8 @@ export function ConflictPicker({ value: conflict, onChange }: { value: ImportCon
 
 /** What an import did: added, replaced, left alone and refused. */
 export function ImportSummary({ result }: { result: FlowImportResult }) {
-  const lines: [string, string[]][] = [['Added', result.created], ['Replaced', result.replaced], ['Already there, left alone', result.skipped]]
+  const lines: [string, string[]][] = [['Added', result.created], ['Replaced', result.replaced], ['Already there, left alone', result.skipped],
+    ['Not used, a later one in the file has the same method and path', result.repeated ?? []]]
   return (
     <Box mt="4">
       <ScrollArea type="auto" scrollbars="vertical" style={{ maxHeight: 260 }}>
